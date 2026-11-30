@@ -261,8 +261,8 @@ player**. **Settings > Play clips** makes your video player the default
 instead. **Trim** cuts the start or end off: drag the handles on the trim
 bar, or play to the spot and press **Start here** (I) or **End here** (O),
 then **Save trim**. The clip as recorded is kept, and **As recorded** (called
-Undo trim before 0.19.0) puts it back. A clip with microphone sound loses the
-sound when trimmed or marked up. Right-click
+Undo trim before 0.19.0) puts it back. Microphone sound is kept through trims
+and marks (0.22.0; before that a trim dropped it). Right-click
 also adds **Save as GIF...**
 (at most 60 seconds, 10 frames a second, 800 pixels wide), and Copy, Save
 as, Show in folder and Remove work on the video. Exported reports show the
@@ -273,13 +273,18 @@ video; the clip stays in the lab folder.
 labels, numbered steps, callouts, the pen and highlighter, spotlight, magnify,
 blur boxes and Redact, with the same tools and colours as a snip. Pause on the
 moment that matters (or leave it at the start), press **Mark up**, draw on
-that frame, choose **For the whole clip** or **From 0:04.2 to the end**, and
-**Save marks**. The marks are drawn into every frame of the clip, so they show
-in any video player, in a chat and in the GIF. A blur or a redaction covers
-the same area of each frame, blurring what is there in that frame. Crop,
-Text, the colour picker, Quick redact and the evidence stamp are not offered
-on a clip. The clip as recorded is kept, so **As recorded** takes the marks
-(and any trim) off again.
+that frame, set **Show the marks from ... until ...** (**From here** takes the
+moment you paused on; **until** "the end" keeps them to the end), and **Save
+marks**. The marks are drawn into every frame of that stretch, so they show in
+any video player, in a chat and in the GIF. A blur or a redaction covers the
+same area of each frame, blurring what is there in that frame. Crop, Text, the
+colour picker, Quick redact and the evidence stamp are not offered on a clip.
+
+The marks stay editable (0.22.0): **Mark up** again opens them as marks, to
+move, recolour, erase, add to or re-time, and **Remove marks** takes them off
+and keeps any trim. Each change draws the clip again from the recording, so
+trims and marks never pile up. **As recorded** takes every edit off. A clip
+marked before 0.22.0 has its marks drawn in for good; new marks go on top.
 
 - **Microphone**: off unless **Record the microphone** is ticked in Settings.
   The bar says "mic on" while it records. System sound is not recorded.

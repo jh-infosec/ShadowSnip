@@ -623,8 +623,8 @@ class ClipPlayer(QWidget):
         self.pause()
         self.trim_bar.set_length(self._length_ms)
         self.trim_bar.set_position(self.slider.value())
-        has_sound = self._player is not None and self._player.hasAudio()
-        self.trim_note.setVisible(has_sound)
+        # Sound is kept through a trim from 0.22.0, so there is nothing to warn about.
+        self.trim_note.setVisible(False)
         self._show_trim_controls(True)
         self._on_trim_range(self.trim_bar.start, self.trim_bar.end)
         self.setFocus()
@@ -690,15 +690,15 @@ class ClipPlayer(QWidget):
         frames = clips.frames_of(self.video, fps=1, max_seconds=1, max_width=1_000_000)
         return frames[0][0] if frames else None
 
-    def _markup_dialog(self, frame: QImage, at_ms: int):
+    def _markup_dialog(self, frame: QImage, at_ms: int, existing: dict | None = None, offset_ms: int = 0):
         """The Mark up window (one place, so the tests can stand in)."""
         from clipmarks import ClipMarkupDialog
 
-        return ClipMarkupDialog(frame, at_ms, clips.format_length(self._length_ms / 1000), format_ms(at_ms),
-                                self.annotation_prefs, self.window())
+        return ClipMarkupDialog(frame, at_ms, self._length_ms, self.annotation_prefs, self.window(),
+                                existing=existing, offset_ms=offset_ms)
 
     def begin_markup(self) -> None:
-        """Draw on a frame; Save marks writes them onto the clip."""
+        """Draw on a frame (or change the clip's marks); Save marks writes them into the clip."""
         if self.video is None or self._busy:
             return
         if not self.video.is_file():
@@ -706,16 +706,29 @@ class ClipPlayer(QWidget):
             return
         self.pause()
         at_ms = 0 if self._at_end else self.slider.value()
-        frame = self.current_frame()
+        edits = cliptrim.load_edits(self.video)
+        existing = edits.get("marks") if edits else None
+        offset = edits["trim"][0] if edits and edits.get("trim") else 0
+        frame = None
+        if existing:
+            # The clip now has the marks drawn in: take the picture from the original.
+            frame = clips.frame_at(cliptrim.untrimmed_of(self.video), offset + at_ms)
+        if frame is None or frame.isNull():
+            frame = self.current_frame()
         if frame is None or frame.isNull():
             self.notice.emit("Could not read a picture from this clip to draw on")
             return
-        dialog = self._markup_dialog(frame, at_ms)
-        if not dialog.exec() or not dialog.has_marks():
+        dialog = self._markup_dialog(frame, at_ms, existing, offset)
+        if not dialog.exec():
             return
-        self.save_marks(dialog.transform())
+        if getattr(dialog, "removed", False):
+            self.save_marks(None)
+        elif dialog.has_marks():
+            record = dialog.record() if hasattr(dialog, "record") else None
+            self.save_marks(record if record is not None else dialog.transform())
 
-    def save_marks(self, transform) -> None:
+    def save_marks(self, marks) -> None:
+        """Write the clip with these marks (a record from the dialog; None takes them off)."""
         video, poster = self.video, self.video.with_suffix(".png")
         length = self._length_ms
         self._release_for_change(video)
@@ -725,7 +738,11 @@ class ClipPlayer(QWidget):
             self.time.setText(f"Marking... {int(fraction * 100)}%")
 
         try:
-            seconds = cliptrim.mark(video, transform, length, progress=progress)
+            if callable(marks):          # a bare transform (0.19.0 callers)
+                seconds = cliptrim._trim_as_is(video, 0, max(length, cliptrim.MIN_KEEP_MS) + 1000,
+                                               progress, marks)
+            else:
+                seconds = cliptrim.mark(video, marks, progress=progress)
         except cliptrim.TrimError as exc:
             self._set_busy(False)
             self.load(video, vault.load_image(poster))
@@ -733,8 +750,11 @@ class ClipPlayer(QWidget):
             return
         self._set_busy(False)
         self.load(video, vault.load_image(poster))
-        self.notice.emit(f"Marks added to the clip ({clips.format_length(seconds)}). "
-                         "As recorded puts it back.")
+        if marks is None:
+            self.notice.emit(f"Marks taken off the clip ({clips.format_length(seconds)}).")
+        else:
+            self.notice.emit(f"Marks saved on the clip ({clips.format_length(seconds)}). Mark up changes them; "
+                             "As recorded takes every edit off.")
         self.changed.emit(str(video))
 
     def undo_trim(self) -> None:

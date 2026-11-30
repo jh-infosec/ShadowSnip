@@ -332,6 +332,30 @@ vectors came out 0.1 low. `tests/test_cvss40.py` hashes all base scores
 against a digest made with Red Hat's package and checks 400 stored samples
 with threat and environmental metrics.
 
+## Clip edits (0.22.0)
+
+A clip's edits are data: `<clip>.clip.json` holds `{"trim": [start_ms,
+end_ms] | null, "marks": marks_record | null}`, times in the clip as
+recorded, written with `storage.write_atomic` (so sealed in an encrypted lab)
+and moved by `clips.move_with`. `cliptrim.render(video, edits)` always
+re-encodes from `<clip>.untrimmed.mp4` (made on the first edit) with the trim
+range and `clipmarks.transform_from(marks)`; `trim` turns a range in the
+clip as it plays now into recording times by adding the current trim start,
+and `mark` swaps the marks. A clip with an original but no record (edited
+before 0.22.0) goes through `_trim_as_is`, the old re-encode of the clip as
+it is. `marks_record` stores the doc's ops with `edits.op_to_dict`, the same
+serialisation editable snips use, and `doc_from` rebuilds them; the Mark up
+window shows times in the clip as it plays now (`offset_ms`) and loads kept
+marks onto a clean frame from the original (`clips.frame_at`).
+
+Sound: `reencode` gives the player a `QAudioBufferOutput` in one fixed
+format (48 kHz, stereo, 16-bit) and, when the source has sound, the capture
+session a `QAudioBufferInput` and the recorder an AAC track. The input is
+made without a format, as `QVideoFrameInput` is: on PySide6 6.11 one made
+with a format refuses every buffer. Decoded buffers carry their time in the source, so they are kept
+between start and end, moved back by the start, queued, and sent as the
+encoder takes them, exactly like the frames.
+
 ## Exam mode (0.21.0)
 
 `exam.py` is plain data: a profile (`PROFILES`: OSCP+, CPTS, custom) makes a
