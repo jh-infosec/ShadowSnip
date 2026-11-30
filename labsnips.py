@@ -616,6 +616,14 @@ class SnipViewer(QWidget):
         QShortcut(QKeySequence("Space"), self, lambda: self.player.toggle() if self._clip is not None else None)
 
     # -- the tools ----------------------------------------------------------------
+    def set_exam(self, record: dict | None, labels_of=None) -> None:
+        """Show the lab's exam in the Exam tab, or hide the tab (None)."""
+        self.exam_panel.set_exam(record, labels_of)
+        had = self.tabs.isTabVisible(3)
+        self.tabs.setTabVisible(3, record is not None)
+        if record is not None and not had:
+            self.tabs.setCurrentIndex(3)
+
     def set_lab_mode(self, lab: bool) -> None:
         """Lab wording, or plain wording for the recent snips outside a lab."""
         self.setWindowTitle("ShadowSnip - lab snip" if lab else "ShadowSnip - recent snip")
@@ -1464,6 +1472,12 @@ class LabSnipsPanel(QWidget):
         self.tabs.addTab(self.list, "Snips")
         self.tabs.addTab(outline_page, "Outline")
         self.tabs.addTab(preview_page, "Preview")
+        # 0.21.0: the Exam tab, shown while the lab has an exam (see examwindow.py).
+        from examwindow import ExamPanel
+
+        self.exam_panel = ExamPanel()
+        self.tabs.addTab(self.exam_panel, "Exam")
+        self.tabs.setTabVisible(3, False)
         self.tabs.currentChanged.connect(self._on_tab_changed)
         # documentMode draws a light base line under the tabs that reads as a
         # stray white rule on the dark theme.
@@ -1583,6 +1597,14 @@ class LabSnipsPanel(QWidget):
         self.btn_removed.setText(f"Removed ({count})" if count else "Removed")
 
     # -- lab or recent ---------------------------------------------------------
+    def set_exam(self, record: dict | None, labels_of=None) -> None:
+        """Show the lab's exam in the Exam tab, or hide the tab (None)."""
+        self.exam_panel.set_exam(record, labels_of)
+        had = self.tabs.isTabVisible(3)
+        self.tabs.setTabVisible(3, record is not None)
+        if record is not None and not had:
+            self.tabs.setCurrentIndex(3)
+
     def set_lab_mode(self, lab: bool) -> None:
         """A running lab's snips, or (False) the recent snips outside a lab."""
         lab = bool(lab)
@@ -1721,8 +1743,9 @@ class LabSnipsPanel(QWidget):
     def _on_tab_changed(self, index: int) -> None:
         # The rendered report is for reading, so it gets the full height; the
         # snip editor comes back on the Snips and Outline tabs, where clicking
-        # a snip is how you pick what to edit.
-        self.detail.setVisible(index != 2)
+        # a snip is how you pick what to edit. The Exam checklist (0.21.0)
+        # gets the full height too.
+        self.detail.setVisible(index not in (2, 3))
         if index == 2 and self._md_stale:
             self._show_markdown()
 

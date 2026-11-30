@@ -332,6 +332,30 @@ vectors came out 0.1 low. `tests/test_cvss40.py` hashes all base scores
 against a digest made with Red Hat's package and checks 400 stored samples
 with threat and environmental metrics.
 
+## Exam mode (0.21.0)
+
+`exam.py` is plain data: a profile (`PROFILES`: OSCP+, CPTS, custom) makes a
+record with the start, the exam and report lengths, the pass marks and the
+targets, each with items (label, points, flag, proof snip, checks, done).
+`lab.exam_of` / `lab.set_exam` keep it in lab.json under "exam" (encrypted
+with the lab, like everything else there). `phase`, `status_text` and
+`due_warning` are the clock; `score` the tally; `check_proof(text, ip, flag,
+profile)` the proof check, on the text OCR reads from a snip: a 32-hex or
+`HTB{...}` flag, the IP, an IP command and a read command, by regular
+expression. `report_basename`, `make_archive` (7-Zip's command line) and
+`md5_of` hand it in.
+
+`examwindow.py` has `ExamSetupDialog` (profile, ID, times, marks, targets
+table, End exam mode) and `ExamPanel`, the fourth tab of the lab panel
+(`LabSnipsPanel.set_exam`), which only shows and signals. The app owns the
+rest: `_refresh_exam` shows the record and runs a one-second `QTimer` that
+updates the clock and raises the warnings; `check_exam_proof` reads the snip
+through `vault.load_image`, runs OCR on a thread (as the Text tool does) and
+records the result with `exam.set_item`; `export_exam_report` exports the
+PDF through `report.export` with exam front matter and packs it.
+`report.model` adds `"proof"` rows when the lab has an exam, and all three
+formats put the **Exam proof** table before the findings summary.
+
 ## Install and share (0.20.0)
 
 **Start at sign-in** (`autostart.py`) writes or deletes one per-user entry:
