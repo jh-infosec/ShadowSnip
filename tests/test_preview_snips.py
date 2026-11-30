@@ -254,7 +254,11 @@ def test_a_window_left_off_every_screen_comes_back(window):
     window.move(-20000, -20000)
     window.open_window()
     assert window._on_a_screen()
-    assert _screen_area().intersects(window.frameGeometry())
+    # Any screen will do: with two monitors it may come back on the second.
+    from PySide6.QtGui import QGuiApplication
+
+    assert any(screen.availableGeometry().intersects(window.frameGeometry())
+               for screen in QGuiApplication.screens())
     window.hide()
 
 

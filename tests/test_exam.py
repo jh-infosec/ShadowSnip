@@ -350,14 +350,13 @@ def test_the_exam_report_has_the_proof_table_and_its_name(shadow, tmp_path, monk
     s.export_exam_report()
     pdf = out / "OSCP-OS-12345-Exam-Report.pdf"
     assert pdf.is_file() and pdf.read_bytes()[:4] == b"%PDF"
-    from pypdf import PdfReader
-
-    text = " ".join("".join(page.extract_text() for page in PdfReader(str(pdf)).pages).split())
-    assert "Exam proof" in text and FLAG in text and "Exam Report" in text
     if exam.find_7z():
         assert (out / "OSCP-OS-12345-Exam-Report.7z").is_file() and "MD5:" in shown[0]
     else:
         assert "Not packed" in shown[0]
+    pypdf = pytest.importorskip("pypdf")   # a test-only package: pip install -r requirements-dev.txt
+    text = " ".join("".join(page.extract_text() for page in pypdf.PdfReader(str(pdf)).pages).split())
+    assert "Exam proof" in text and FLAG in text and "Exam Report" in text
 
 
 def test_no_candidate_id_no_report(shadow, tmp_path, monkeypatch):
