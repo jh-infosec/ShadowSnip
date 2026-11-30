@@ -377,6 +377,21 @@ def _wait(predicate, ms=15000) -> bool:
     return bool(predicate())
 
 
+def _frames_of(video, **kwargs):
+    """clips.frames_of, read again if a clip just written gives nothing at first.
+
+    GitHub's Windows runner once read no frames at all straight after a
+    mark-up, and the same test passed on the next run.
+    """
+    frames = []
+    for _attempt in range(3):
+        frames = clips.frames_of(video, **kwargs)
+        if frames:
+            return frames
+        _wait(lambda: False, 500)
+    return frames
+
+
 def _green_clip(folder: Path, seconds=2.0) -> Path:
     import recorder
     from PySide6.QtGui import QGuiApplication
@@ -409,7 +424,7 @@ def test_marks_go_on_every_frame_and_come_off_again(tmp_path):
     recorded = video.read_bytes()
     seconds = cliptrim.mark(video, clipmarks.marks_record(_doc_with_box()))
     assert seconds > 1.5
-    frames = clips.frames_of(video, fps=10, max_width=10_000)
+    frames = _frames_of(video, fps=10, max_width=10_000)
     assert len(frames) >= 10
     assert all(_red_at(image, 20, 40) for image, _at in frames)
     assert all(image.pixelColor(120, 75).green() > 150 for image, _at in frames)
@@ -448,5 +463,5 @@ def test_mark_up_from_the_player(tmp_path, monkeypatch):
     assert seen["frame"].width() == 160 and seen["at"] == 0
     assert changed == [str(video)]
     assert widget.btn_untrim.isVisibleTo(widget) and widget.btn_untrim.text() == "As recorded"
-    frames = clips.frames_of(video, fps=5, max_width=10_000)
+    frames = _frames_of(video, fps=5, max_width=10_000)
     assert frames and _red_at(frames[-1][0], 20, 40)

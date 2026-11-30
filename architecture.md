@@ -497,7 +497,11 @@ parent and a Python owner PySide freed it twice at interpreter exit (heap
 corruption in roughly half the test runs). `lablock.SessionWatcher` uses a
 native event filter for `WM_WTSSESSION_CHANGE`/`WM_POWERBROADCAST` after
 `WTSRegisterSessionNotification` on the main window, and logind's `Lock` and
-`PrepareForSleep` over the system D-Bus on Linux.
+`PrepareForSleep` over the system D-Bus on Linux. Those two are hooked up in
+`_connect_logind`, with the slot names passed through `SLOT()`: PySide's
+string-based `QDBusConnection.connect` reads the first character as Qt's
+method-type marker, so a bare `"_on_lock()"` asks for `on_lock()` and fails
+(0.18.0 to 0.23.0).
 
 Hidden names: `vault.lock()` calls `hide_names()` when `lab.key` says
 `hide_names`. It writes `lab.names` (encrypted: hidden relative path to real

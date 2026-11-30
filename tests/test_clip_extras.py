@@ -33,6 +33,21 @@ def _wait(predicate, ms=15000) -> bool:
     return bool(predicate())
 
 
+def _frames_of(video, **kwargs):
+    """clips.frames_of, read again if a clip just written gives nothing at first.
+
+    GitHub's Windows runner once read no frames at all straight after a
+    mark-up, and the same test passed on the next run.
+    """
+    frames = []
+    for _attempt in range(3):
+        frames = clips.frames_of(video, **kwargs)
+        if frames:
+            return frames
+        _wait(lambda: False, 500)
+    return frames
+
+
 def _clip(folder: Path, seconds: float = 2.0, tone: bool = False, name: str = "clip.mp4") -> Path:
     """A clip whose green shade counts the frames up (and, with `tone`, a 440 Hz tone)."""
     from PySide6.QtMultimedia import (
@@ -186,7 +201,7 @@ def test_the_record_moves_with_the_clip(tmp_path):
 def test_marks_for_a_stretch_only(tmp_path):
     video = _clip(tmp_path, 3.0)
     cliptrim.mark(video, clipmarks.marks_record(_box(), 1000, 2000))
-    frames = clips.frames_of(video, fps=5, max_width=10_000)
+    frames = _frames_of(video, fps=5, max_width=10_000)
     at = 0
     seen = []
     for image, ms in frames:
@@ -204,7 +219,7 @@ def test_marks_stay_editable_and_never_pile_up(tmp_path):
     assert first and len(first["ops"]) == 1
     # Change them: a box somewhere else. The old one must be gone, not drawn under.
     cliptrim.mark(video, clipmarks.marks_record(_box("#ff0000", (100, 20, 140, 60))))
-    frames = clips.frames_of(video, fps=5, max_width=10_000)
+    frames = _frames_of(video, fps=5, max_width=10_000)
     assert frames and all(_red_at(img, 100, 40) and not _red_at(img, 20, 40) for img, _ in frames)
     assert cliptrim.untrimmed_of(video).read_bytes() == recorded
     # Take them off: back to the recording, record gone.
@@ -227,10 +242,10 @@ def test_marks_and_trim_together_and_remove_marks_keeps_the_trim(tmp_path):
     cliptrim.mark(video, clipmarks.marks_record(_box()))
     edits = cliptrim.load_edits(video)
     assert edits["trim"] == [1000, 3000] and edits["marks"]
-    assert all(_red_at(img) for img, _ in clips.frames_of(video, fps=5, max_width=10_000))
+    assert all(_red_at(img) for img, _ in _frames_of(video, fps=5, max_width=10_000))
     cliptrim.mark(video, None)
     assert cliptrim.load_edits(video) == {"trim": [1000, 3000], "marks": None}
-    assert not any(_red_at(img) for img, _ in clips.frames_of(video, fps=5, max_width=10_000))
+    assert not any(_red_at(img) for img, _ in _frames_of(video, fps=5, max_width=10_000))
     assert 1.7 < cliptrim._length(video) < 2.3
 
 

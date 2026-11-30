@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QRect
+from PySide6.QtCore import QObject, QRect
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QDialog
 
@@ -121,6 +121,38 @@ def test_session_watcher_reports_lock_and_sleep():
     watcher._on_lock()
     watcher._on_sleep(True)
     watcher._on_sleep(False)
+    assert seen == ["when the session locked", "as the computer went to sleep"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="logind is Linux only")
+def test_logind_signals_reach_the_watcher():
+    """The D-Bus hookup itself, on the session bus standing in for logind.
+
+    0.23.0 and earlier passed slot names without SLOT(), so Qt printed
+    "Could not connect ... to on_lock()" and the lab never locked with the
+    computer on Linux.
+    """
+    QtDBus = pytest.importorskip("PySide6.QtDBus")
+    bus = QtDBus.QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        pytest.skip("no D-Bus session bus")
+    watcher = lablock.SessionWatcher.__new__(lablock.SessionWatcher)
+    QObject.__init__(watcher)
+    seen = []
+    watcher.locking.connect(seen.append)
+    assert watcher._connect_logind(bus, service="")
+    bus.send(QtDBus.QDBusMessage.createSignal(
+        "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", "Lock"))
+    sleep = QtDBus.QDBusMessage.createSignal(
+        "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep")
+    sleep.setArguments([True])
+    bus.send(sleep)
+    import time
+
+    deadline = time.monotonic() + 3
+    while len(seen) < 2 and time.monotonic() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.02)
     assert seen == ["when the session locked", "as the computer went to sleep"]
 
 
