@@ -1,6 +1,33 @@
 # Changelog
 
-## Latest: 0.21.0
+## Latest: 0.22.0
+
+Clip extras.
+
+**Added**: **marks for a stretch of a clip**: Mark up has **Show the marks
+from ... until ...**, with **From here** for the moment paused on.
+
+**Added**: **marks stay editable**. A clip's trim and marks are kept in
+`<clip>.clip.json` beside it (encrypted in an encrypted lab, moved and
+removed with it), and every edit draws the clip again from the recording.
+**Mark up** again opens the marks as marks; **Remove marks** takes them off
+and keeps the trim; a second trim counts from the first instead of
+re-encoding an already trimmed clip. Clips edited before 0.22.0 keep working
+as they did.
+
+**Added**: **sound kept through trims and marks**. The re-encode passes the
+clip's decoded sound to the encoder with the pictures (Qt's
+`QAudioBufferOutput` and `QAudioBufferInput`), so a clip recorded with the
+microphone keeps it. The "trimmed clip will have no sound" note is gone.
+
+New: `cliptrim.render`, `load_edits`/`save_edits`, `clipmarks.marks_record`,
+`doc_from`, `transform_from`, `clips.frame_at`.
+
+**Fixed (tests)**: the exam report test skips its PDF text check where the
+PDF has no readable text (GitHub's Windows runner) or pypdf is missing; the
+off-screen window test accepts any monitor.
+
+## 0.21.0
 
 The exam release.
 

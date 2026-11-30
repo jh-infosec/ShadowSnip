@@ -82,23 +82,22 @@ marks drawn into video clips.
 
 ## Clips, still open
 
-- Marks that show for a stretch of the clip (from one moment to another),
-  not only from a moment to the end.
-- Marks kept editable on a clip, as they are on a snip; for now they are
-  drawn in, and As recorded is the way back.
-- Keeping microphone sound through a trim or mark-up.
+- Several sets of marks on one clip, each with its own stretch.
 
 ## Done in v0.21.0 - exam mode
 
 A clock, a proof checklist with a check of each proof snip, the score, and
 the exam report named and packed as OffSec asks.
 
+## Done in v0.22.0 - clip extras
+
+Marks for a stretch of a clip, marks kept editable with each edit drawn
+again from the recording, and microphone sound kept through trims and marks.
+
 ## Next, in this order
 
-1. **Clip extras**: marks for a stretch of a clip, marks kept editable, and
-   microphone sound kept through trims and marks.
-2. **Terminal capture**: a terminal session recorded as text into the lab.
-3. **Wider install**: an AppImage, an apt repository, the workflow on Node 24
+1. **Terminal capture**: a terminal session recorded as text into the lab.
+2. **Wider install**: an AppImage, an apt repository, the workflow on Node 24
    actions.
 
 ## Done in v0.20.0 - install and share

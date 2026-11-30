@@ -350,19 +350,18 @@ def test_nothing_drawn_is_nothing_to_save():
 def test_the_markup_window_leaves_out_crop_and_text():
     frame = QImage(160, 90, QImage.Format.Format_RGB32)
     frame.fill(QColor("grey"))
-    dialog = clipmarks.ClipMarkupDialog(frame, 1500, "0:03", "0:01.5")
+    dialog = clipmarks.ClipMarkupDialog(frame, 1500, 3000)
     for kind in clipmarks.LEFT_OUT:
         assert dialog.tools.buttons[kind].isHidden()
     assert dialog.tools.btn_quick.isHidden()
-    assert not dialog.btn_save.isEnabled()
-    assert dialog.when.count() == 2 and dialog.when.itemData(1) == 1500
+    assert not dialog.btn_save.isEnabled() and dialog.btn_remove.isHidden()
+    assert dialog.from_ms() == 0 and dialog.until_ms() is None
     dialog.canvas.doc.add(Mark(dialog.canvas.doc.new_id(), "rect", "#ff0000", QPointF(5, 5), QPointF(50, 50),
                                width=4.0))
     dialog.canvas.edited.emit()
     assert dialog.btn_save.isEnabled()
-    dialog.when.setCurrentIndex(1)
+    dialog.btn_from_here.click()
     assert dialog.from_ms() == 1500
-    assert clipmarks.ClipMarkupDialog(frame, 0, "0:03", "0:00").when.count() == 1
 
 
 def _wait(predicate, ms=15000) -> bool:
@@ -408,7 +407,7 @@ def _green_clip(folder: Path, seconds=2.0) -> Path:
 def test_marks_go_on_every_frame_and_come_off_again(tmp_path):
     video = _green_clip(tmp_path)
     recorded = video.read_bytes()
-    seconds = cliptrim.mark(video, clipmarks.overlay(_doc_with_box()), 2000)
+    seconds = cliptrim.mark(video, clipmarks.marks_record(_doc_with_box()))
     assert seconds > 1.5
     frames = clips.frames_of(video, fps=10, max_width=10_000)
     assert len(frames) >= 10
@@ -428,6 +427,8 @@ def test_mark_up_from_the_player(tmp_path, monkeypatch):
     seen = {}
 
     class StandIn:
+        removed = False
+
         def __init__(self, frame, at_ms):
             seen["frame"], seen["at"] = frame, at_ms
 
@@ -437,10 +438,10 @@ def test_mark_up_from_the_player(tmp_path, monkeypatch):
         def has_marks(self):
             return True
 
-        def transform(self):
-            return clipmarks.overlay(_doc_with_box(), from_ms=0)
+        def record(self):
+            return clipmarks.marks_record(_doc_with_box())
 
-    monkeypatch.setattr(widget, "_markup_dialog", lambda frame, at_ms: StandIn(frame, at_ms))
+    monkeypatch.setattr(widget, "_markup_dialog", lambda frame, at_ms, existing=None, offset_ms=0: StandIn(frame, at_ms))
     changed = []
     widget.changed.connect(changed.append)
     widget.begin_markup()

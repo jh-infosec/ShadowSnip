@@ -140,18 +140,69 @@ def move_with(image_source: Path, image_target: Path) -> None:
         os.replace(video, target)
     except OSError:
         return
-    # A trimmed clip's original goes with it (0.14.2, see cliptrim).
-    kept = video.with_name(video.stem + ".untrimmed" + SUFFIX)
-    if kept.is_file():
-        try:
-            os.replace(kept, target.with_name(target.stem + ".untrimmed" + SUFFIX))
-        except OSError:
-            pass
+    # A trimmed clip's original goes with it (0.14.2, see cliptrim), and
+    # its record of trim and marks (0.22.0).
+    for extra, suffix in ((video.with_name(video.stem + ".untrimmed" + SUFFIX), ".untrimmed" + SUFFIX),
+                          (video.with_name(video.stem + ".clip.json"), ".clip.json")):
+        if extra.is_file():
+            try:
+                os.replace(extra, target.with_name(target.stem + suffix))
+            except OSError:
+                pass
 
 
 # -- GIF export ---------------------------------------------------------------------------------
 class GifError(RuntimeError):
     pass
+
+
+def frame_at(video: Path, at_ms: int, timeout_ms: int = 8000) -> QImage | None:
+    """The picture at `at_ms` in the clip (0.22.0: a clean frame to draw marks on)."""
+    from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+
+    import vault
+
+    player = QMediaPlayer()
+    sink = QVideoSink()
+    player.setVideoSink(sink)
+    loop = QEventLoop()
+    found: dict = {}
+    want_us = max(0, int(at_ms)) * 1000
+
+    def on_frame(frame):
+        if "image" in found or not frame.isValid():
+            return
+        if frame.startTime() + 70_000 < want_us:   # still before it: keep going
+            return
+        image = frame.toImage()
+        if not image.isNull():
+            found["image"] = image.copy()
+            loop.quit()
+
+    def on_status(status):
+        if status == QMediaPlayer.MediaStatus.LoadedMedia:
+            if want_us:
+                player.setPosition(int(at_ms))
+            player.play()
+        elif status in (QMediaPlayer.MediaStatus.EndOfMedia, QMediaPlayer.MediaStatus.InvalidMedia):
+            loop.quit()
+
+    sink.videoFrameChanged.connect(on_frame)
+    player.mediaStatusChanged.connect(on_status)
+    try:
+        vault.media_source(player, video)
+    except OSError:
+        return None
+    QTimer.singleShot(timeout_ms, loop.quit)
+    if player.mediaStatus() == QMediaPlayer.MediaStatus.LoadedMedia:
+        on_status(QMediaPlayer.MediaStatus.LoadedMedia)
+    loop.exec()
+    player.stop()
+    from PySide6.QtCore import QUrl
+
+    player.setSource(QUrl())
+    return found.get("image")
 
 
 def frames_of(video: Path, fps: int = GIF_FPS, max_seconds: int = GIF_MAX_SECONDS,
