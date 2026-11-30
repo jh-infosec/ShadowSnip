@@ -1,6 +1,29 @@
 # Changelog
 
-## Latest: 0.22.0
+## Latest: 0.23.0
+
+Terminal capture.
+
+**Added**: **terminal sessions recorded as text**. **Record a terminal...**
+(tray menu, or the new **Sessions** button beside **Add output**) opens a
+recorded terminal window: PowerShell with Start-Transcript on Windows, your
+terminal program running `script` on Linux. `shadowsnip --capture [name]`
+records the terminal it is typed in (Linux, or from source). On `exit` the
+session is cleaned (colour codes, backspaces, cursor moves, zsh redraws and
+right prompts, PowerShell's transcript header) and kept in the lab's
+`sessions` folder, encrypted in an encrypted lab.
+
+**Added**: **the Sessions window**: sessions newest first, each split into
+commands, searchable through commands and output, with **File into the
+report...** going through the command output window, and **Copy** / **Copy
+session**.
+
+New modules `termcapture.py` (cleaning, splitting into commands, recording)
+and `sessionview.py`; `main.py` takes `--capture` and `--capture-run`, and
+hands a finished session to the running copy. The prompt pattern the command
+output window uses now lives in `termcapture.PROMPT`.
+
+## 0.22.0
 
 Clip extras.
 

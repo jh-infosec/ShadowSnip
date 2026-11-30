@@ -645,6 +645,41 @@ changed in **Exam settings...**, and your exam guide is the authority.
 **End exam mode** there stops the clock and hides the tab; the snips, notes
 and the record of what was found stay in the lab.
 
+### Terminal sessions
+
+A whole terminal session, recorded as text and kept with the lab (0.23.0), so
+every command you ran and what it printed can be found again, copied, or put
+in the report without retyping it from a screenshot.
+
+- **Record a terminal...** (tray menu, or **Sessions** beside **Add output**)
+  opens a new terminal window that ShadowSnip records: PowerShell with its
+  own transcript on Windows; on Linux your terminal program (xfce4-terminal,
+  qterminal, gnome-terminal, konsole or xterm) running `script`, which every
+  Kali and Debian has.
+- On Linux, `shadowsnip --capture smb-enum` in a terminal you already have
+  open records that one, named `smb-enum` (`python main.py --capture` from
+  source, on either system).
+
+Type `exit` to stop. The session is cleaned of colour codes and line editing
+(a typo fixed with backspace comes out as what ran; zsh's redraws, completion
+listings and the clock on the right are dropped) and saved in the lab's
+`sessions` folder, encrypted in an encrypted lab. Without a lab it goes to
+`sessions` in the save folder; without ShadowSnip running, `--capture` saves
+it there itself and says where.
+
+**Sessions** lists them, newest first, and splits each into commands (it
+knows bash, zsh, Kali's two-line prompt, PowerShell, cmd.exe, and learns
+any prompt a session repeats). The search box finds a command or anything in
+its output. **File into the report...** (or a double-click) opens the usual
+command output window with that command and its output filled in, so you
+check it for secrets before it goes into lab.md as a code block; **Copy** and
+**Copy session** put it on the clipboard. Nothing from a session reaches the
+report by itself.
+
+While it records, the raw session is in ShadowSnip's private temporary
+folder (RAM on Linux), not the lab. Full-screen programs (vim, less, htop)
+come out as whatever text they left; the commands around them are fine.
+
 ### Methodology sections
 
 **Phases** beside the Section box lays out **Recon**, **Enumeration**,

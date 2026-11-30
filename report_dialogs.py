@@ -36,15 +36,10 @@ import lab
 REMOVE = 2
 
 _HOSTISH = re.compile(r"^(\d{1,3}(\.\d{1,3}){3}(:\d+)?|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)$")
-# A shell prompt at the start of pasted output: "$ cmd", "# cmd", or Kali's
-# two-line prompt ending "└─$ cmd".
-_PROMPT = re.compile(
-    r"^\s*(?:"
-    r"(?:.*[└╰]─+|[\w.-]+@[\w.-]+:\S*|\[[^\]]*\])?[$#]\s+"  # bash-style
-    r"|PS [^>]*>\s*"  # PowerShell
-    r"|[A-Za-z]:\\[^>]*>"  # cmd.exe
-    r")(\S.*)$"
-)
+# A shell prompt at the start of pasted output: "$ cmd", "# cmd", Kali's
+# two-line prompt ending "└─$ cmd", PowerShell and cmd.exe. One pattern with
+# terminal sessions (0.23.0), see termcapture.py.
+from termcapture import PROMPT as _PROMPT  # noqa: E402
 
 
 def guess_host(path: str) -> str:

@@ -1,0 +1,18 @@
+Script started on 2026-11-30 09:45:39+02:00 [COMMAND="zsh -i" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="-1" LINES="-1"]
+[1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[J[34m┌──([1m[34m[31mkali㉿kali[0m[31m[34m)-[[1m[34m[39m/tmp/claude-0/proto[0m[34m]
+[34m└─[1m[34m[34m$[0m[34m[39m [K[68C[32m9:45:39[39m[75D[?2004heecho hello[?2004l
+hello
+[1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[J[34m┌──([1m[34m[31mkali㉿kali[0m[31m[34m)-[[1m[34m[39m/tmp/claude-0/proto[0m[34m]
+[34m└─[1m[34m[34m$[0m[34m[39m [K[68C[32m9:45:40[39m[75D[?2004hlls -lx  a /etc/host
+[Jhost.conf  hostname   hosts[A[0m[27m[24m[0m[39m[4Cls -a /etc/host[K[53C[32m9:45:40[39m[0m[39m[60D[?2004l
+[Jls: cannot access '/etc/host': No such file or directory
+[1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[J[34m┌──([1m[34m[31mkali㉿kali[0m[31m[34m)-[[1m[34m[39m/tmp/claude-0/proto[0m[34m]
+[34m└─[1m[34m[34m$[0m[34m[39m [K[68C[32m9:45:41[39m[75D[?2004hpprintf 'a\tb\n'[?2004l
+a	b
+[1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[J[34m┌──([1m[34m[31mkali㉿kali[0m[31m[34m)-[[1m[34m[39m/tmp/claude-0/proto[0m[34m]
+[34m└─[1m[34m[34m$[0m[34m[39m [K[68C[32m9:45:41[39m[75D[?2004heech[3Co done[?2004l
+done
+[1m[7m#[27m[1m[0m                                                                                [0m[27m[24m[J[34m┌──([1m[34m[31mkali㉿kali[0m[31m[34m)-[[1m[34m[39m/tmp/claude-0/proto[0m[34m]
+[34m└─[1m[34m[34m$[0m[34m[39m [K[68C[32m9:45:42[39m[75D[?2004heexit[?2004l
+
+Script done on 2026-11-30 09:45:43+02:00 [COMMAND_EXIT_CODE="0"]

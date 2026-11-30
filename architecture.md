@@ -332,6 +332,32 @@ vectors came out 0.1 low. `tests/test_cvss40.py` hashes all base scores
 against a digest made with Red Hat's package and checks 400 stored samples
 with threat and environmental metrics.
 
+## Terminal capture (0.23.0)
+
+`termcapture.py` has no Qt in it. `clean(raw)` is a small screen model: rows
+of characters and a cursor moved by CR, backspace and the CSI moves shells
+use (A, B, C, D, G), with erases (K, J, P, X) and inserts (@); OSC titles and
+other escapes are dropped, then `script`'s start and done lines and
+PowerShell's transcript frame. `commands(text)` splits on prompts:
+`PROMPT` (bash user@host, Kali's `└─$`, PowerShell, cmd.exe), plus any
+one-word prompt the session repeats three times (`learned_prompts`), with a
+zsh right prompt trimmed off the command. Recording: `record_here` runs
+`script -q -f <raw>` (Python's pty module if missing) or, on Windows, a
+PowerShell with Start-Transcript; `open_recorded_terminal` opens a new window
+(the first terminal program found, running `<shadowsnip> --capture-run
+<raw>`, which touches `<raw>.done` at the end; on Windows a new console
+PowerShell, watched as a process). Raw recordings live in `vault.private_temp`.
+
+The app: `record_terminal` opens one and polls once a second for the end;
+`file_session` cleans the raw file and writes `sessions/<time>_<name>.session.txt`
+through `storage.write_atomic` (sealed in an encrypted lab), asking to unlock
+a locked lab and keeping the session pending until it is. `main.py
+--capture` records in place and sends `session:<raw path>\n<name>` over the
+single-instance socket; with nothing listening it saves the cleaned session
+in the save folder itself. `sessionview.SessionsDialog` only reads (through
+`vault.read_text`) and signals; filing goes through `file_output(text=...)`,
+the same command output window as Ctrl+Alt+O.
+
 ## Clip edits (0.22.0)
 
 A clip's edits are data: `<clip>.clip.json` holds `{"trim": [start_ms,

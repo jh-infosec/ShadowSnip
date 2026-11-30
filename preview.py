@@ -186,6 +186,8 @@ class PreviewWindow(QWidget):
     # to the snip on screen?), the methodology phases, and the export.
     finding_requested = Signal(str)
     output_requested = Signal(bool)
+    # 0.23.0: the Terminal sessions window.
+    sessions_requested = Signal()
     methodology_requested = Signal()
     export_requested = Signal()
     # The snip on screen was marked up: the edited image, to save everywhere.
@@ -545,10 +547,23 @@ class PreviewWindow(QWidget):
             )
         )
 
+        self.btn_sessions = QPushButton("Sessions")
+        self.btn_sessions.setToolTip(
+            "Recorded terminal sessions: search them, and file a command and its output into the "
+            "report. Record a terminal... starts one."
+        )
+        self.btn_sessions.clicked.connect(self.sessions_requested.emit)
+
+        output_row = QHBoxLayout()
+        output_row.setContentsMargins(0, 0, 0, 0)
+        output_row.setSpacing(6)
+        output_row.addWidget(self.btn_output, 1)
+        output_row.addWidget(self.btn_sessions, 1)
+
         note_buttons = QVBoxLayout()
         note_buttons.setContentsMargins(0, 0, 0, 0)
         note_buttons.addWidget(self.btn_note)
-        note_buttons.addWidget(self.btn_output)
+        note_buttons.addLayout(output_row)
         note_buttons.addWidget(self.attach_note)
         note_buttons.addStretch(1)
 

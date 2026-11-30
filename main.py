@@ -10,6 +10,8 @@
     python main.py --show    always open the window, even straight after login
     python main.py --note    jot a note into the running lab (what the Linux
                              quick-note shortcut runs)
+    python main.py --capture [name]  record this terminal until exit, then file
+                             the session with the running lab (0.23.0)
     python main.py --output  file copied or highlighted command output into
                              the running lab as a code block
 
@@ -48,6 +50,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 import config
+from pathlib import Path
 import countdown
 from app import ShadowSnipApp, build_icon
 
@@ -279,7 +282,52 @@ def _quit_on_signals(app, shadow) -> None:
     app._signal_pulse = pulse  # kept alive with the application
 
 
+def _capture(argv: list[str]) -> int:
+    """`--capture [name]`: record this terminal, then hand the session to ShadowSnip (0.23.0).
+
+    `--capture-run <path>`: the same inside a window ShadowSnip opened, which
+    watches for the session to end itself.
+    """
+    import termcapture
+
+    if "--capture-run" in argv:
+        index = argv.index("--capture-run")
+        if index + 1 >= len(argv):
+            print("--capture-run needs the file to record to", file=sys.stderr)
+            return 2
+        return termcapture.run_capture_child(Path(argv[index + 1]))
+    index = argv.index("--capture")
+    name = argv[index + 1] if index + 1 < len(argv) and not argv[index + 1].startswith("-") else ""
+    import vault
+
+    raw = vault.private_temp() / termcapture.session_name(name).replace(termcapture.SUFFIX, ".raw")
+    print(f"ShadowSnip is recording this terminal{' as ' + name if name else ''}. Type exit to stop.",
+          flush=True)
+    termcapture.record_here(raw)
+    from PySide6.QtCore import QCoreApplication
+
+    app = QCoreApplication(sys.argv[:1])
+    answer = _hand_off_to_running_instance(b"session:" + str(raw).encode("utf-8") + b"\n" + name.encode("utf-8"))
+    del app
+    if answer == "done":
+        print("Session handed to ShadowSnip: Terminal sessions... in the tray menu lists it.")
+        return 0
+    # Nothing running: keep it in the save folder's sessions.
+    cfg = config.load()
+    target = Path(cfg["save_dir"]) / termcapture.SESSIONS / termcapture.session_name(name)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(termcapture.clean(termcapture.read_raw(raw)), encoding="utf-8")
+    try:
+        raw.unlink()
+    except OSError:
+        pass
+    print(f"ShadowSnip is not running, so the session was saved as {target}")
+    return 0
+
+
 def main() -> int:
+    if "--capture" in sys.argv[1:] or "--capture-run" in sys.argv[1:]:
+        return _capture(sys.argv[1:])
     want_snip = "--snip" in sys.argv[1:]
     want_note = "--note" in sys.argv[1:] and not want_snip
     want_output = "--output" in sys.argv[1:] and not (want_snip or want_note)
@@ -368,6 +416,10 @@ def main() -> int:
                 QTimer.singleShot(0, shadow.file_output)
             elif payload.startswith(b"record"):
                 QTimer.singleShot(0, shadow.request_record)
+            elif payload.startswith(b"session:"):
+                # A terminal recorded with --capture has ended (0.23.0).
+                raw_path, _, name = payload[8:].decode("utf-8", "replace").partition("\n")
+                QTimer.singleShot(0, lambda: shadow.file_session(raw_path.strip(), name.strip()))
             elif payload.startswith(b"tray"):
                 pass  # a login start that found this copy running: stay put
             else:
