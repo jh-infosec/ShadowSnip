@@ -1,6 +1,33 @@
 # Changelog
 
-## Latest: 0.20.0
+## Latest: 0.21.0
+
+The exam release.
+
+**Added**: **exam mode** for OSCP+, HTB CPTS or a custom exam, from **Exam
+mode...** in the tray menu, kept with the lab in lab.json:
+
+- a clock for the exam and then the report window, in the new **Exam** tab,
+  the window title and the tray tooltip, with tray warnings as it runs down;
+- a checklist of every target and what to collect there, with points, flags,
+  proof snips and the score against the pass mark;
+- **Check snip on screen as proof**: reads the proof snip and says whether
+  it shows the flag, the target's IP, `ip addr`/`ifconfig`/`ipconfig` and the
+  `cat`/`type` command, which OSCP+ needs for the points; fills in the flag
+  and ticks the item when it does;
+- **Exam report...**: the PDF named as the exam asks
+  (`OSCP-OS-12345-Exam-Report.pdf`), with an **Exam proof** table first,
+  packed into the `.7z` with no password when 7-Zip is installed, with the
+  archive's MD5 for the upload page.
+
+New modules `exam.py` (the record, clock, score and proof check) and
+`examwindow.py` (the setup window and the Exam tab). The HTML and Word
+reports also carry the Exam proof table for a lab with an exam.
+
+**Fixed**: a snip list refresh queued by the folder watcher no longer fails
+on a window already closed (it printed two tracebacks in the test run).
+
+## 0.20.0
 
 The install and share release.
 

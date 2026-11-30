@@ -123,6 +123,19 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
         if report.subtitle(data):
             out.add(f'<p style="color:{_DIM}; margin-top:0;">{_esc(report.subtitle(data))}</p>')
 
+    if data.get("proof"):
+        out.add('<h2 style="font-size:15pt;">Exam proof</h2>')
+        out.add(f'<table width="100%" cellspacing="0" cellpadding="5" border="1" '
+                f'style="border-color:{_RULE}; border-style:solid;">')
+        out.add(f'<tr style="color:{_DIM};">'
+                + "".join(f'<th align="left">{_esc(c)}</th>' for c in report.PROOF_COLUMNS) + "</tr>")
+        for row in data["proof"]:
+            cells = report.proof_cells(row)
+            out.add("<tr>" + "".join(
+                f'<td style="font-family:monospace; font-size:8pt;">{_esc(c)}</td>' if i == 4 and row["flag"]
+                else f"<td>{_esc(c)}</td>" for i, c in enumerate(cells)) + "</tr>")
+        out.add("</table>")
+
     if data["findings"]:
         out.add('<h2 style="font-size:15pt;">Findings summary</h2>')
         out.add(f'<table width="100%" cellspacing="0" cellpadding="5" border="1" '

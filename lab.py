@@ -505,6 +505,34 @@ def set_report_details(cfg: dict, title: str, client: str) -> None:
     _save_state(target, state, cfg)
 
 
+def exam_of(cfg: dict) -> dict | None:
+    """The running lab's exam (0.21.0), or None. See exam.py."""
+    import exam as exam_mod
+
+    target = active_folder(cfg)
+    state = _load_state(target) if target is not None else {}
+    return exam_mod.normalise(state.get("exam")) if state.get("exam") else None
+
+
+def set_exam(cfg: dict, data: dict | None) -> dict | None:
+    """Keep the exam with the lab, in lab.json; None ends exam mode for it."""
+    import exam as exam_mod
+
+    target = active_folder(cfg)
+    if target is None:
+        return None
+    state = _load_state(target)
+    if not state:
+        return None
+    clean = exam_mod.normalise(data) if data is not None else None
+    if clean is None:
+        state.pop("exam", None)
+    else:
+        state["exam"] = clean
+    _save_state(target, state, cfg)
+    return clean
+
+
 def set_clip_seconds(cfg: dict, filename: str, seconds) -> bool:
     """A clip in the active lab was trimmed: record its new length and re-render lab.md."""
     target = active_folder(cfg)

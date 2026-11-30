@@ -603,6 +603,43 @@ and it can be dragged, edited and removed like any note. Nothing is filed
 without that look first, so a stray hotkey press can never put a clipboard
 full of secrets into the report.
 
+### Exam mode
+
+For a certification exam (OSCP+, HTB CPTS, or your own), 0.21.0. With a lab
+running, **Exam mode...** in the tray menu starts one: pick the exam, type
+your candidate ID (your OSID for OSCP+), check the start time, and fill in
+each target's IP as you learn it. The lab is the exam's evidence, as usual;
+exam mode adds:
+
+- **The clock**: time left of the exam, then of the report window, in the
+  Exam tab, the window's title and the tray tooltip. The tray warns at 4
+  hours, 1 hour and 15 minutes left, when the exam ends, and 2 hours and
+  30 minutes before the report is due.
+- **The checklist**, in the **Exam** tab beside Snips, Outline and Preview:
+  every target and what to collect there (OSCP+: local.txt and proof.txt on
+  three standalone machines, then the AD set), with points, the flag, its
+  proof snip, and the score against the pass mark (70 of 100 for OSCP+).
+  Tick an item, or double-click its flag to type it.
+- **The proof check**: take the proof snip, pick the item, and press **Check
+  snip on screen as proof** (or select the snip in the Snips tab first).
+  ShadowSnip reads the snip and says whether it shows the flag, the target's
+  IP, `ip addr` / `ifconfig` / `ipconfig`, and the file being read with
+  `cat` or `type`, which OSCP+ needs to give the points at all. A flag it
+  reads is filled in, and a snip that shows everything ticks the item. One
+  that does not says what is missing, while the shell is still open to take
+  it again. It reads the picture, so check the flag it filled in.
+- **The exam report**: **Exam report...** writes the PDF with a cover, the
+  contents, an **Exam proof** table (each target, flag and proof snip) and
+  then the whole lab, named as the exam asks (`OSCP-OS-12345-Exam-Report.pdf`).
+  For OSCP+ it also packs it into `OSCP-OS-12345-Exam-Report.7z` with no
+  password, using 7-Zip if it is installed, and shows the archive's MD5 to
+  compare with OffSec's upload page and warns past its 200 MB limit.
+
+The profiles are starting points: every time, mark and target can be
+changed in **Exam settings...**, and your exam guide is the authority.
+**End exam mode** there stops the clock and hides the tab; the snips, notes
+and the record of what was found stay in the lab.
+
 ### Methodology sections
 
 **Phases** beside the Section box lays out **Recon**, **Enumeration**,

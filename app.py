@@ -104,6 +104,13 @@ class ShadowSnipApp(QObject):
         self.preview.snip_remove_requested.connect(self.remove_lab_snips)
         self.preview.snip_copy_requested.connect(self.copy_lab_snip)
         self.preview.copy_as_requested.connect(self.copy_snip_as)
+        exam_panel = self.preview.snips_panel.exam_panel
+        exam_panel.proof_requested.connect(self.check_exam_proof)
+        exam_panel.done_toggled.connect(lambda t, i, on: self._change_exam_item(t, i, done=on))
+        exam_panel.flag_edited.connect(lambda t, i, text: self._change_exam_item(t, i, flag=text))
+        exam_panel.setup_requested.connect(self.open_exam_setup)
+        exam_panel.report_requested.connect(self.export_exam_report)
+        exam_panel.snip_requested.connect(self._show_exam_snip)
         self.preview.snip_copy_as_requested.connect(self.copy_lab_snip_as)
         self.preview.lab_snip_loading.connect(self._before_viewer_loads)
         self.preview.lab_snip_edited.connect(self.save_lab_snip_edit)
@@ -249,6 +256,9 @@ class ShadowSnipApp(QObject):
         self.action_export = QAction("Export report...", self)
         self.action_export.triggered.connect(self.export_report)
         menu.addAction(self.action_export)
+        self.action_exam = QAction("Exam mode...", self)
+        self.action_exam.triggered.connect(self.open_exam_setup)
+        menu.addAction(self.action_exam)
 
         self.action_encrypt = QAction("Encrypt this lab...", self)
         self.action_encrypt.triggered.connect(self.toggle_lab_encryption)
@@ -340,6 +350,7 @@ class ShadowSnipApp(QObject):
         self.action_output.setEnabled(notes_live)
         self.action_finding.setEnabled(notes_live)
         self.action_export.setEnabled(notes_live)
+        self.action_exam.setEnabled(notes_live)
         self.action_output.setText(
             f"File command output...\t{hotkey_mod.describe(self.cfg['output_hotkey'])}"
         )
@@ -412,11 +423,19 @@ class ShadowSnipApp(QObject):
 
         Outside a lab the list shows the recent snips in the history folder.
         """
+        import shiboken6
+
+        # A refresh queued by the folder watcher can land after the window is
+        # gone (a test that has finished with its copy of ShadowSnip): nothing
+        # left to fill.
+        if not shiboken6.isValid(self.preview) or not shiboken6.isValid(self.preview.snips_panel.btn_removed):
+            return
         name = lab.active_name(self.cfg)
         self.preview.snips_panel.set_removed_count(self._removed_count())
         if not name:
             if self.cfg.get("lab_snip_list", True):
                 self.preview.set_lab_snips(storage.history_rows(self.cfg), self._last_history_file)
+            self._refresh_exam()
             return
         self.tray.setToolTip(self._lab_tooltip(name))
         if not self.cfg.get("lab_snip_list", True):
@@ -430,6 +449,7 @@ class ShadowSnipApp(QObject):
         except (OSError, ValueError):
             md_text = ""
         self.preview.set_lab_outline(lab.outline(self.cfg), md_text, folder)
+        self._refresh_exam()
 
     def show_window(self) -> None:
         """Bring the window up for a relaunch or a tray click.
@@ -1507,6 +1527,248 @@ class ShadowSnipApp(QObject):
         self.preview.set_status(f"Report exported to {written}")
         try:
             storage.open_file(written)
+        except OSError:
+            pass
+
+    # -- exam mode (0.21.0) -------------------------------------------------------------------
+    def _exam(self) -> dict | None:
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return None
+        try:
+            return lab.exam_of(self.cfg)
+        except (OSError, ValueError):
+            return None
+
+    def _snip_label(self, filename: str) -> str:
+        for row in lab.snip_rows(self.cfg):
+            if row.get("file") == filename:
+                number = row.get("number")
+                return f"{number:03d}" if isinstance(number, int) else filename
+        return filename
+
+    def _refresh_exam(self) -> None:
+        """Show the lab's exam (or none) and run the clock while there is one."""
+        import shiboken6
+
+        if not shiboken6.isValid(self.preview):
+            return
+        record = self._exam()
+        self.preview.snips_panel.set_exam(record, self._snip_label if record else None)
+        timer = getattr(self, "_exam_timer", None)
+        if record is None:
+            if timer is not None:
+                timer.stop()
+            return
+        if timer is None:
+            timer = self._exam_timer = QTimer(self)
+            timer.setInterval(1000)
+            timer.timeout.connect(self._tick_exam)
+            self._exam_last_tick = datetime.now()
+        if not timer.isActive():
+            self._exam_last_tick = datetime.now()
+            timer.start()
+        self._tick_exam()
+
+    def _tick_exam(self) -> None:
+        import exam as exam_mod
+        import shiboken6
+
+        record = getattr(self, "_exam_cached", None)
+        now = datetime.now()
+        if record is None or now.second == 0:   # re-read the record once a minute, not every second
+            record = self._exam_cached = self._exam()
+        if record is None or not shiboken6.isValid(self.preview):
+            if getattr(self, "_exam_timer", None) is not None:
+                self._exam_timer.stop()
+            return
+        status = exam_mod.status_text(record, now)
+        self.preview.snips_panel.exam_panel.set_clock(status)
+        self.preview.set_exam_clock(status)
+        name = lab.active_name(self.cfg)
+        if name:
+            self.tray.setToolTip(f"{self._lab_tooltip(name)}\n{status}")
+        warning = exam_mod.due_warning(record, getattr(self, "_exam_last_tick", now), now)
+        self._exam_last_tick = now
+        if warning:
+            self.tray.showMessage("ShadowSnip exam", warning, build_icon(), 15000)
+
+    def _save_exam(self, record: dict | None) -> None:
+        try:
+            lab.set_exam(self.cfg, record)
+        except (lab.LabError, OSError) as exc:
+            self._warn(f"Could not save the exam: {exc}")
+            return
+        self._exam_cached = None
+        self._refresh_exam()
+        if record is None:
+            self.preview.set_exam_clock("")
+
+    def open_exam_setup(self) -> None:
+        """Start an exam for the running lab, or change or end the one it has."""
+        if not self._needs_record("Exam mode"):
+            return
+        import examwindow
+
+        current = self._exam()
+        dialog = examwindow.ExamSetupDialog(current, lab.active_name(self.cfg), self._dialog_parent())
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        record = dialog.record()
+        if record is None and current is not None:
+            if QMessageBox.question(self._dialog_parent(), "End exam mode",
+                                    "Stop the exam clock and the checklist for this lab? Its snips, notes and "
+                                    "the record of what was found stay.") != QMessageBox.StandardButton.Yes:
+                return
+        self._save_exam(record)
+        self.show_window()
+
+    def _show_exam_snip(self, filename: str) -> None:
+        panel = self.preview.snips_panel
+        panel.select(filename)
+        panel.expand()
+
+    def _change_exam_item(self, t_index: int, i_index: int, **changes) -> None:
+        import exam as exam_mod
+
+        record = self._exam()
+        if record is None:
+            return
+        try:
+            record = exam_mod.set_item(record, t_index, i_index, **changes)
+        except IndexError:
+            return
+        self._save_exam(record)
+        self.preview.snips_panel.exam_panel.select(t_index, i_index)
+
+    def check_exam_proof(self, t_index: int, i_index: int) -> None:
+        """Read the snip on screen (or the one selected) and check it as this item's proof."""
+        import exam as exam_mod
+        import ocr
+        import threading
+        import vault
+
+        record = self._exam()
+        if record is None:
+            return
+        filename = self.preview.selected_snip() or self._last_lab_file
+        folder = lab.active_folder(self.cfg)
+        path = lab.image_in(folder, filename) if folder is not None and filename else None
+        panel = self.preview.snips_panel.exam_panel
+        if path is None:
+            panel.show_result("Take the proof snip first (or select it in the Snips tab), then check it.")
+            return
+        image = vault.load_image(path)
+        if image.isNull():
+            panel.show_result(f"Could not read snip {self._snip_label(filename)}.")
+            return
+        from PySide6.QtCore import QBuffer, QIODevice
+
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        image.save(buffer, "PNG")
+        png = bytes(buffer.data())
+        panel.show_result(f"Reading snip {self._snip_label(filename)}...")
+        box: dict = {}
+
+        def work():
+            try:
+                box["text"] = ocr.text_of(ocr.recognise(png))
+            except Exception as exc:  # noqa: BLE001 - shown in the panel
+                box["error"] = str(exc)
+
+        threading.Thread(target=work, name="shadowsnip-proof", daemon=True).start()
+        poll = QTimer(self)
+        poll.setInterval(100)
+
+        def collect():
+            if "text" not in box and "error" not in box:
+                return
+            poll.stop()
+            poll.deleteLater()
+            self._finish_exam_proof(t_index, i_index, filename, box)
+
+        poll.timeout.connect(collect)
+        poll.start()
+
+    def _finish_exam_proof(self, t_index: int, i_index: int, filename: str, box: dict) -> None:
+        import exam as exam_mod
+        import shiboken6
+
+        if not shiboken6.isValid(self.preview):
+            return
+        panel = self.preview.snips_panel.exam_panel
+        if "error" in box:
+            panel.show_result(f"Could not read the snip: {box['error']}")
+            return
+        record = self._exam()
+        if record is None:
+            return
+        try:
+            target = record["targets"][t_index]
+            item = target["items"][i_index]
+        except IndexError:
+            return
+        result = exam_mod.check_proof(box["text"], target["ip"], item["flag"], record["profile"])
+        changes = {"snip": filename, "checks": result["checks"]}
+        if not item["flag"] and len(result["flags"]) == 1:
+            changes["flag"] = result["flags"][0]
+            result = exam_mod.check_proof(box["text"], target["ip"], changes["flag"], record["profile"])
+            changes["checks"] = result["checks"]
+        if not result["missing"]:
+            changes["done"] = True
+        self._change_exam_item(t_index, i_index, **changes)
+        where = f"{target['name']} {item['label']}, snip {self._snip_label(filename)}: "
+        extra = ""
+        if not target["ip"] and result["ips"]:
+            extra = f" Addresses seen: {', '.join(result['ips'][:4])} (add the target's IP in Exam settings to check it)."
+        panel.show_result(where + exam_mod.proof_summary(result) + extra)
+
+    def export_exam_report(self) -> None:
+        """The exam's PDF, named as the exam asks, with the proof table first; packed if it asks."""
+        import exam as exam_mod
+        import vault
+
+        record = self._exam()
+        if record is None:
+            return
+        folder = lab.active_folder(self.cfg)
+        base = exam_mod.report_basename(record)
+        if "XXXXX" in base:
+            self._warn("Fill in your candidate ID in Exam settings first: the report's file name needs it.")
+            return
+        start = report.default_path(folder, "pdf").parent
+        chosen = QFileDialog.getExistingDirectory(self._dialog_parent(), "Folder for the exam report", str(start))
+        if not chosen:
+            return
+        pdf = Path(chosen) / f"{base}.pdf"
+        meta = {"title": exam_mod.report_title(record), "client": exam_mod.label(record),
+                "author": record["candidate_id"], "cover": True, "toc": True}
+        try:
+            written = report.export(folder, "pdf", pdf, scope="full", meta=meta)
+        except report.ExportError as exc:
+            self._warn(str(exc))
+            return
+        lines = [f"Report: {written}"]
+        if exam_mod.profile_of(record)["archive"]:
+            archive = written.with_suffix(".7z")
+            try:
+                exam_mod.make_archive(written, archive)
+            except OSError as exc:
+                lines.append(f"Not packed: {exc}")
+                lines.append("Command: " + " ".join(f'"{part}"' if " " in part else part
+                                                    for part in exam_mod.archive_command(written.name, archive.name)))
+            else:
+                size = archive.stat().st_size
+                lines.append(f"Archive: {archive}")
+                lines.append(f"MD5: {exam_mod.md5_of(archive)}  (compare it with the upload page's)")
+                if size > exam_mod.ARCHIVE_LIMIT:
+                    lines.append(f"Too big to upload: {size / 1048576:.0f} MB, the limit is 200 MB.")
+        if vault.is_encrypted_lab(folder):
+            lines.append("This report is not encrypted: it is for handing in.")
+        self.preview.set_status(lines[0])
+        QMessageBox.information(self._dialog_parent(), "Exam report", "\n".join(lines))
+        try:
+            storage.reveal(written)
         except OSError:
             pass
 

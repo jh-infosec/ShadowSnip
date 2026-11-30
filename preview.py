@@ -862,6 +862,12 @@ class PreviewWindow(QWidget):
         self.snips_panel.set_rows(rows, current_file)
         self.recent.set_rows(rows)
 
+    def set_exam_clock(self, text: str) -> None:
+        """The exam clock in the window's title while an exam runs (0.21.0)."""
+        base = self._title_base if hasattr(self, "_title_base") else self.windowTitle()
+        self._title_base = base
+        self.setWindowTitle(f"{base}  -  {text}" if text else base)
+
     def set_recent_strip(self, on: bool) -> None:
         """Settings > Appearance: show the recent strip under the picture (0.19.0)."""
         self.recent.set_wanted(on)

@@ -148,8 +148,10 @@ def test_the_preview_scales_images_to_fit(tmp_path):
 def test_the_panel_has_the_three_tabs():
     panel = labsnips.LabSnipsPanel()
     assert [panel.tabs.tabText(i) for i in range(panel.tabs.count())] == [
-        "Snips", "Outline", "Preview",
+        "Snips", "Outline", "Preview", "Exam",
     ]
+    # The Exam tab (0.21.0) only shows while the lab has an exam.
+    assert not panel.tabs.isTabVisible(3)
     moves = []
     panel.move_requested.connect(lambda *a: moves.append(a))
     panel.outline.move_requested.emit("snip:a.png", "s", "")

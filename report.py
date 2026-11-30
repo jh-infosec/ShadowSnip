@@ -152,12 +152,25 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
     findings = lab.findings_of_state(state)
     if scope == "findings":
         blocks = _findings_only(blocks, findings)
+    proof = []
+    if state.get("exam"):
+        import exam as exam_mod
+
+        record = exam_mod.normalise(state["exam"])
+        numbers = {str(e.get("file", "")): e.get("number") for e in state.get("entries", []) if e.get("file")}
+
+        def label_of(filename):
+            number = numbers.get(filename)
+            return f"{number:03d}" if isinstance(number, int) else filename
+
+        proof = exam_mod.proof_rows(record, label_of) if record else []
     return {
         "name": str(state.get("name", folder.name)),
         "started": str(state.get("started", "")).replace("T", " ")[:19],
         "scope": scope,
         "meta": normalise_meta(meta, str(state.get("name", folder.name)), scope),
         "findings": findings,
+        "proof": proof,
         "blocks": blocks,
     }
 
@@ -370,12 +383,23 @@ def severity_counts(findings: list[dict]) -> list[tuple[str, int]]:
 def contents(data: dict, deepest: int = 3) -> list[tuple[int, str, str]]:
     """(level, text, anchor) for the table of contents: the summary, then section headings."""
     out = []
+    if data.get("proof"):
+        out.append((2, "Exam proof", "exam-proof"))
     if data["findings"]:
         out.append((2, "Findings summary", "findings-summary"))
     for index, block in enumerate(data["blocks"]):
         if block["type"] == "heading" and block["level"] <= deepest:
             out.append((block["level"], block["text"], f"h{index}"))
     return out
+
+
+PROOF_COLUMNS = ("Target", "IP", "Proof", "Points", "Flag", "Snip")
+
+
+def proof_cells(row: dict) -> tuple[str, ...]:
+    """One row of the Exam proof table (0.21.0), as text."""
+    return (row["target"], row["ip"] or "-", row["item"], str(row["points"]) if row["points"] else "-",
+            row["flag"] or ("(not found)" if not row["done"] else "-"), row["snip"] or "-")
 
 
 def subtitle(data: dict) -> str:
@@ -421,6 +445,16 @@ def to_html(data: dict) -> bytes:
         for level, text, anchor in contents(data):
             out.append(f'<li class="l{level}"><a href="#{anchor}">{_esc(text)}</a></li>')
         out.append("</ol></nav>")
+    if data.get("proof"):
+        out.append('<h2 id="exam-proof">Exam proof</h2>')
+        out.append('<table class="summary"><thead><tr>'
+                   + "".join(f"<th>{_esc(c)}</th>" for c in PROOF_COLUMNS) + "</tr></thead><tbody>")
+        for row in data["proof"]:
+            cells = proof_cells(row)
+            out.append("<tr>" + "".join(
+                f'<td><code>{_esc(c)}</code></td>' if i == 4 and row["flag"] else f"<td>{_esc(c)}</td>"
+                for i, c in enumerate(cells)) + "</tr>")
+        out.append("</tbody></table>")
     if data["findings"]:
         out.append('<h2 id="findings-summary">Findings summary</h2>')
         out.append('<table class="summary"><thead><tr><th>#</th><th>Finding</th>'
@@ -696,6 +730,22 @@ def to_docx(data: dict, template=None) -> bytes:
         heading("Contents", 1)
         _toc_field(doc, OxmlElement, qn)
         page_break()
+
+    if data.get("proof"):
+        heading("Exam proof", 1)
+        table = doc.add_table(rows=1, cols=len(PROOF_COLUMNS))
+        grid(table)
+        table.alignment = WD_TABLE_ALIGNMENT.LEFT
+        for cell, text in zip(table.rows[0].cells, PROOF_COLUMNS):
+            cell.text = ""
+            cell.paragraphs[0].add_run(text).bold = True
+        for row in data["proof"]:
+            for index, (cell, text) in enumerate(zip(table.add_row().cells, proof_cells(row))):
+                cell.text = ""
+                run = cell.paragraphs[0].add_run(text)
+                if index == 4 and row["flag"]:
+                    run.font.name = "Consolas"
+        doc.add_paragraph()
 
     if data["findings"]:
         heading("Findings summary", 1)
