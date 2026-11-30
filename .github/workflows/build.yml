@@ -3,15 +3,23 @@
 # attaches them to a GitHub release for that tag:
 #
 #   ShadowSnip-<tag>-windows.exe
-#   ShadowSnip-<tag>-linux.tar.gz   (binary, install.sh, icon, README)
-#   shadowsnip_<version>_amd64.deb  (Kali / Debian / Ubuntu, 0.20.0: build_deb.sh)
+#   ShadowSnip-<tag>-x86_64.AppImage (any Linux, 0.24.0: build_appimage.sh)
+#   ShadowSnip-<tag>-linux.tar.gz    (binary, install.sh, icon, README)
+#   shadowsnip_<version>_amd64.deb   (Kali / Debian / Ubuntu, 0.20.0: build_deb.sh)
 #   SHA256SUMS.txt
 #
 # The release page's text is that version's CHANGELOG section, the downloads
 # and their SHA-256 (release_notes.py).
 #
+# Then, if the APT_SIGNING_KEY secret is set, it publishes the .deb as a
+# signed apt repository on GitHub Pages (aptrepo.py, 0.24.0), so
+# `apt upgrade` brings the new version. Without the secret that job does
+# nothing and the release is published as before. Setting it up is in
+# BUILD.md, "The apt repository".
+#
 # PyInstaller only builds for the system it runs on, which is why each build
-# runs on its own platform here.
+# runs on its own platform here. Every action is on its Node 24 major (0.24.0):
+# GitHub removed Node 20 from its runners in September 2026.
 
 name: test and build
 
@@ -37,23 +45,29 @@ jobs:
       # No display on CI machines; Qt renders off screen instead.
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
       # libpulse0: PySide6's QtMultimedia (video clips) will not load without it.
       # tesseract-ocr: so the test that reads real text runs (Copy text and
       # Quick redact use it on Linux); without it that one test skips.
+      # dbus: dbus-run-session, so the test of logind's lock and sleep signals
+      # (0.23.1) has a session bus to send them on.
       - name: Qt's system libraries (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libfontconfig1 libdbus-1-3 libpulse0 tesseract-ocr
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libfontconfig1 libdbus-1-3 libpulse0 tesseract-ocr dbus
       - name: Install
         run: pip install -r requirements-dev.txt
-      - name: Run the tests
+      - name: Run the tests (Windows)
+        if: runner.os == 'Windows'
         run: python -m pytest -q
+      - name: Run the tests (Linux)
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- python -m pytest -q
 
   build:
     name: build (${{ matrix.os }})
@@ -64,8 +78,8 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -97,7 +111,8 @@ jobs:
           chmod +x "pkg/$name/ShadowSnip" "pkg/$name/install.sh"
           tar -C pkg -czf "out/$name.tar.gz" "$name"
           bash build_deb.sh dist/ShadowSnip "${GITHUB_REF_NAME}" out
-      - uses: actions/upload-artifact@v4
+          bash build_appimage.sh dist/ShadowSnip "${GITHUB_REF_NAME}" out
+      - uses: actions/upload-artifact@v7
         with:
           name: shadowsnip-${{ runner.os }}
           path: out/*
@@ -108,9 +123,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      # The release page tells people about the apt repository only when it
+      # is being published with this release.
+      APT_REPO: ${{ secrets.APT_SIGNING_KEY != '' && '1' || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
@@ -118,8 +137,49 @@ jobs:
         run: |
           (cd out && sha256sum -- * > SHA256SUMS.txt)
           python3 release_notes.py "${GITHUB_REF_NAME}" out/SHA256SUMS.txt > notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           name: ShadowSnip ${{ github.ref_name }}
           body_path: notes.md
           files: out/*
+
+  apt:
+    name: apt repository
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}apt/
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    env:
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+    steps:
+      - name: No signing key
+        if: env.APT_SIGNING_KEY == ''
+        run: echo "::notice::No APT_SIGNING_KEY secret, so the apt repository was not published. BUILD.md says how to set it up."
+      - uses: actions/checkout@v7
+        if: env.APT_SIGNING_KEY != ''
+      - uses: actions/download-artifact@v8
+        if: env.APT_SIGNING_KEY != ''
+        with:
+          name: shadowsnip-Linux
+          path: out
+      - name: Build and sign the repository
+        if: env.APT_SIGNING_KEY != ''
+        run: |
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
+          python3 aptrepo.py site/apt out/*.deb
+          printf '<!doctype html><meta http-equiv="refresh" content="0; url=apt/"><a href="apt/">ShadowSnip apt repository</a>\n' > site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        if: env.APT_SIGNING_KEY != ''
+        with:
+          path: site
+      - id: deploy
+        if: env.APT_SIGNING_KEY != ''
+        uses: actions/deploy-pages@v5

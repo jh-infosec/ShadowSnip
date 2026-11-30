@@ -68,7 +68,8 @@ GitHub has a download for each:
 | Platform | Download | Install |
 | --- | --- | --- |
 | Windows | `ShadowSnip-<version>-windows.exe` | Run it. No installer, no Python needed. |
-| Kali, Debian, Ubuntu | `shadowsnip_<version>_amd64.deb` | `sudo apt install ./shadowsnip_<version>_amd64.deb`, then `shadowsnip` (0.20.0) |
+| Kali, Debian, Ubuntu | `shadowsnip_<version>_amd64.deb` | `sudo apt install ./shadowsnip_<version>_amd64.deb`, then `shadowsnip` (0.20.0), or the apt repository below |
+| Any Linux | `ShadowSnip-<version>-x86_64.AppImage` | `chmod +x` it and run it. Nothing to install (0.24.0) |
 | Other Linux | `ShadowSnip-<version>-linux.tar.gz` | Unpack it and run `./install.sh` (add `--autostart` to start in the tray at login) |
 
 Each release page lists what changed, which file is for which system, and
@@ -77,6 +78,30 @@ the SHA-256 of every download (also in `SHA256SUMS.txt`): check one with
 The `.deb` installs to `/opt/shadowsnip` with a `shadowsnip` command and a
 menu entry, and pulls in the system packages Qt needs; `sudo apt remove
 shadowsnip` takes it off again and leaves your snips and labs alone.
+
+**The apt repository** (0.24.0), for Kali, Debian and Ubuntu: add it once
+and `sudo apt upgrade` brings each new version.
+
+```bash
+sudo curl -fsSLo /usr/share/keyrings/shadowsnip.gpg https://jh-infosec.github.io/ShadowSnip/apt/shadowsnip.gpg
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/shadowsnip.gpg] https://jh-infosec.github.io/ShadowSnip/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/shadowsnip.list
+sudo apt update && sudo apt install shadowsnip
+```
+
+The repository has its own signing key, and `signed-by` means apt trusts
+that key for this repository only, not for your system's packages. Check
+its fingerprint against the one on the
+[repository page](https://jh-infosec.github.io/ShadowSnip/apt/) with
+`gpg --show-keys /usr/share/keyrings/shadowsnip.gpg`. To stop using it,
+delete `/etc/apt/sources.list.d/shadowsnip.list` and the keyring file.
+
+**The AppImage** runs on any x86_64 Linux with X11. Start at sign-in and the
+Xfce hotkeys point at the AppImage file itself, so keep it where it is (or
+turn the setting off and on again after moving it). It carries its own
+FUSE library and only needs the `fusermount` program, which desktop installs
+have; if it says none was found, `sudo apt install fuse3`, or run it with
+`--appimage-extract-and-run`.
 
 **Start at sign-in**: Settings > Appearance > **Start ShadowSnip in the tray
 when I sign in** (0.20.0). On Windows it adds a shortcut to your Startup

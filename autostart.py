@@ -49,6 +49,18 @@ def entry_path() -> Path:
 
 
 # -- what it runs --------------------------------------------------------------------------------
+def appimage() -> str | None:
+    """The .AppImage file this copy runs from (0.24.0), or None.
+
+    An AppImage runs from a mount under /tmp that is gone once it exits, so
+    `sys.executable` is no use in anything written down for later (the login
+    entry, a hotkey, a recorded terminal). The AppImage runtime puts the
+    file's own path in $APPIMAGE.
+    """
+    path = os.environ.get("APPIMAGE", "")
+    return path if path and os.path.isfile(path) else None
+
+
 def program() -> list[str]:
     """How to start this copy of ShadowSnip: the built program, or Python and main.py.
 
@@ -56,6 +68,9 @@ def program() -> list[str]:
     install.sh or the .deb puts there), since it also sets up the binary's
     environment.
     """
+    image = appimage()
+    if image:
+        return [image]
     if sys.platform != "win32":
         launcher = shutil.which("shadowsnip")
         if launcher:
@@ -72,6 +87,9 @@ def program() -> list[str]:
 
 
 def _icon() -> str:
+    if appimage():
+        # The icon inside the AppImage's mount is gone after it exits.
+        return "shadowsnip"
     here = Path(__file__).resolve().parent
     for candidate in (here / "shadowsnip.png", Path(sys.executable).with_name("shadowsnip.png")):
         if candidate.is_file():

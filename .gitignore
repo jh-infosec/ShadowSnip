@@ -19,3 +19,7 @@ V[0-9]*/
 # ShadowSnip runtime output, in case anyone points a save dir into the repo
 labs/
 latest.*
+
+# The apt signing key make_apt_key.sh writes: a GitHub secret, never a commit
+shadowsnip-apt-signing-key.asc
+*.AppImage

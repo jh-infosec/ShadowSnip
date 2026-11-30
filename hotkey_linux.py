@@ -118,7 +118,12 @@ def xfce_accelerator(spec: str) -> str:
 
 
 def _program() -> list[str]:
-    """How to start this install of ShadowSnip: the frozen build, or Python and main.py."""
+    """How to start this install of ShadowSnip: the AppImage, the frozen build, or Python and main.py."""
+    import autostart
+
+    image = autostart.appimage()
+    if image:
+        return [image]
     if getattr(sys, "frozen", False):
         return [sys.executable]
     return [sys.executable, str(Path(__file__).resolve().with_name("main.py"))]
