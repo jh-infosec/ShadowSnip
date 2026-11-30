@@ -62,6 +62,11 @@ settings_dialog.py   tabbed settings form (fits the screen) and hotkey recorder
 skins.py             the Original, Steel, Split and Console looks: recoloured stylesheets,
                      the painted window background, colours for painted parts
 install.sh           Linux installer: launcher, menu entry, autostart
+build_deb.sh         the .deb, from the PyInstaller binary (0.20.0)
+build_appimage.sh    the AppImage, from the same binary (0.24.0)
+aptrepo.py           the signed apt repository published on GitHub Pages (0.24.0)
+make_apt_key.sh      makes the repository's signing key, once (0.24.0)
+release_notes.py     the release page's text, from CHANGELOG.md
 .github/workflows/   tests on Windows and Linux; builds both on a version tag
 ```
 
@@ -428,6 +433,41 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Wider install (0.24.0)
+
+**The AppImage** (`build_appimage.sh`) is an AppDir around the same
+PyInstaller binary: `AppRun` sets `GIO_MODULE_DIR` to an empty folder, as
+the .deb's launcher does, and execs `usr/bin/ShadowSnip`. appimagetool is
+pinned to release 1.9.1, checked against its SHA-256 before it runs, and run
+with `--appimage-extract-and-run` because GitHub's runners have no FUSE. An
+AppImage runs from a mount under /tmp that disappears on exit, so
+`sys.executable` is useless for anything written down for later.
+`autostart.appimage()` returns `$APPIMAGE` (set by the AppImage runtime)
+when it names a real file, and `autostart.program()` and
+`hotkey_linux._program()` put it first, ahead of a `shadowsnip` on the
+PATH. Those two are what the login entry, the Xfce shortcuts and terminal
+capture use.
+
+**The apt repository** (`aptrepo.py`) is written fresh on each release:
+`pool/` holds the one .deb, `dists/stable/main/binary-amd64/Packages(.gz)`
+lists it with its size and hashes (fields read with `dpkg-deb -f`), and
+`dists/stable/Release` lists the hashes of those, clearsigned as `InRelease`
+and detached as `Release.gpg`. The public key goes beside it as
+`shadowsnip.gpg` (binary, for `/usr/share/keyrings`) and `shadowsnip.asc`,
+with an `index.html` of the setup commands and the fingerprint. It is pure
+Python plus `dpkg-deb` and `gpg`, rather than `apt-ftparchive` or `reprepro`,
+so it needs nothing the runner does not have and its tests run wherever
+those two exist. It refuses to build unsigned: `[trusted=yes]` is the habit
+it would otherwise teach. Only the newest version is kept, because GitHub
+Pages holds one site and the releases page already keeps every version.
+
+The workflow's `apt` job runs after `release`, imports the key from the
+`APT_SIGNING_KEY` secret, builds into `site/apt` and deploys it with
+`upload-pages-artifact` and `deploy-pages`. Without the secret each step is
+skipped and the job only leaves a notice; `release` sets `APT_REPO=1` for
+`release_notes.py` only when the secret exists, so a release page never
+points at a repository that was not published.
 
 ## Faster day to day (0.19.0)
 

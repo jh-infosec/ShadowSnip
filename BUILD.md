@@ -97,10 +97,55 @@ choice in Settings. To build one yourself from a PyInstaller build:
 bash build_deb.sh dist/ShadowSnip 0.20.0 out/
 ```
 
+## The AppImage (0.24.0)
+
+Every release has `ShadowSnip-v<version>-x86_64.AppImage`, made from the
+same binary by `build_appimage.sh`:
+
+```bash
+bash build_appimage.sh dist/ShadowSnip 0.24.0 out/
+```
+
+It downloads appimagetool 1.9.1 and checks its SHA-256 first (set
+`APPIMAGETOOL=/path/to/appimagetool` to use your own copy), and needs no
+FUSE to build.
+
+## The apt repository (0.24.0)
+
+The release workflow publishes the .deb as a signed apt repository at
+https://jh-infosec.github.io/ShadowSnip/apt once three things are set up.
+Until then releases publish exactly as before. Once only:
+
+1. **The signing key.** On Kali (or in Git Bash on Windows), in any folder
+   outside the repository:
+
+   ```bash
+   bash make_apt_key.sh
+   ```
+
+   It writes `shadowsnip-apt-signing-key.asc`. On GitHub, the repository's
+   **Settings > Secrets and variables > Actions > New repository secret**:
+   name `APT_SIGNING_KEY`, value the whole file. Keep a copy in your
+   password manager, then delete the file. (`.gitignore` lists it, in case
+   it lands in the repository folder.)
+2. **Pages.** **Settings > Pages > Build and deployment > Source: GitHub
+   Actions.**
+3. **Tags may deploy.** **Settings > Environments > github-pages >
+   Deployment branches and tags**: add a tag rule `v*`. Pages only allows
+   the default branch at first, and releases are deployed from their tag.
+
+The next tag then publishes the repository and the release page gains the
+apt lines. To build one by hand (it signs with the only secret key in your
+keyring, or the one `--key` names):
+
+```bash
+python3 aptrepo.py site/apt out/shadowsnip_0.24.0_amd64.deb
+```
+
 ## Releases
 
 Pushing a `v*` tag runs the whole workflow: the tests on Windows and Linux,
-then both builds, the `.deb`, `SHA256SUMS.txt`, and a release named
+then both builds, the `.deb`, the AppImage, `SHA256SUMS.txt`, and a release named
 "ShadowSnip v0.20.0" whose text is that version's section of CHANGELOG.md,
 the download table and the checksums (`release_notes.py`). So write the
 CHANGELOG section before tagging; `python release_notes.py v0.20.0` shows
@@ -140,9 +185,10 @@ git tag v0.6.0
 git push origin v0.6.0
 ```
 
-The release then carries `ShadowSnip-v0.6.0-windows.exe` and
+The release then carries `ShadowSnip-v0.6.0-windows.exe`,
 `ShadowSnip-v0.6.0-linux.tar.gz` (the binary, `install.sh`, the icon and the
-README).
+README), and since 0.20.0 the `.deb` and checksums, since 0.24.0 the
+AppImage. With the signing key set up, the apt repository follows.
 
 ## Before tagging: the Windows check
 

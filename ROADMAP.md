@@ -8,16 +8,15 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 ## Next
 
-**Wider install**: an AppImage for Linux outside the Debian family, an apt
-repository so `apt upgrade` brings new versions, and the GitHub workflow on
-the Node 24 versions of its actions.
+Not chosen yet: every bundle picked so far has shipped. Likely candidates
+from the open list below: Wayland capture, the executive summary and
+clickable contents in the PDF, the commands' times in terminal capture, and
+copy on select under RDP and VM clipboard redirection.
 
 ## Still open
 
 ### Install and share
 
-- An AppImage, for Linux outside the Debian family.
-- A Kali/apt repository, so `apt upgrade` brings new versions.
 - Signing the Windows .exe, so SmartScreen stops warning on first run (needs
   a code-signing certificate).
 
@@ -145,6 +144,11 @@ the Node 24 versions of its actions.
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.24.0 - wider install
+
+An AppImage for any Linux, a signed apt repository so `apt upgrade` brings
+new versions, and the workflow on the Node 24 versions of its actions.
 
 ### v0.23.1 - locking with the computer on Linux
 

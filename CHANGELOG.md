@@ -1,6 +1,47 @@
 # Changelog
 
-## Latest: 0.23.1
+## Latest: 0.24.0
+
+Wider install.
+
+**Added**: **an AppImage**, `ShadowSnip-v<version>-x86_64.AppImage`, for
+Linux outside the Debian family: one file, `chmod +x` and run, nothing to
+install. It carries the same binary as the .deb and the .tar.gz. Run from
+an AppImage, ShadowSnip writes the AppImage's own path (not the temporary
+mount it runs from) into the login entry, the Xfce hotkeys and recorded
+terminals, so all three keep working after it exits.
+
+**Added**: **a signed apt repository** on GitHub Pages, so `sudo apt
+upgrade` brings each new version on Kali, Debian and Ubuntu:
+
+```
+sudo curl -fsSLo /usr/share/keyrings/shadowsnip.gpg https://jh-infosec.github.io/ShadowSnip/apt/shadowsnip.gpg
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/shadowsnip.gpg] https://jh-infosec.github.io/ShadowSnip/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/shadowsnip.list
+sudo apt update && sudo apt install shadowsnip
+```
+
+The repository is signed with its own key (`signed-by`, so it is trusted for
+ShadowSnip's repository only) and holds the newest version. It is published
+by the release workflow once the `APT_SIGNING_KEY` secret is set up
+(BUILD.md, "The apt repository"); until then releases publish as before and
+the release page leaves the apt lines out.
+
+**Changed**: the GitHub workflow runs on the Node 24 versions of its
+actions (checkout v7, setup-python v7, upload-artifact v7,
+download-artifact v8, action-gh-release v3), since GitHub removed Node 20
+from its runners in September 2026. The Linux tests run under
+`dbus-run-session`, so 0.23.1's test of logind's lock and sleep signals
+runs in CI too.
+
+New: `build_appimage.sh` (appimagetool pinned to 1.9.1 and checked against
+its SHA-256), `aptrepo.py` (the repository: Packages, Release, InRelease,
+Release.gpg, the public key and a page with the commands) and
+`make_apt_key.sh` (makes the signing key, once). `autostart.appimage()`
+gives the AppImage's path; `release_notes.py` lists the AppImage and, with
+`APT_REPO=1`, the repository.
+
+## 0.23.1
 
 Locking with the computer works on Linux.
 

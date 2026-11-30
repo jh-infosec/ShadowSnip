@@ -2,6 +2,9 @@
 
     python release_notes.py v0.20.0 [SHA256SUMS.txt] > notes.md
 
+With APT_REPO=1 in the environment it adds how to use the apt repository
+(0.24.0), which the workflow sets only when that repository is published.
+
 Writes the version's CHANGELOG section, then which download is for which
 system and how to install it, then the SHA-256 of every file attached, so
 the release page says what changed and a download can be checked:
@@ -14,6 +17,7 @@ The GitHub workflow runs it in the release job.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -36,9 +40,20 @@ def section(changelog: str, version: str) -> str:
     return "\n".join(body).strip()
 
 
-def downloads(tag: str) -> str:
+# 0.24.0: the signed apt repository on GitHub Pages (aptrepo.py builds it).
+APT_PAGE = "https://jh-infosec.github.io/ShadowSnip/apt"
+APT_SETUP = "\n".join([
+    f"sudo curl -fsSLo /usr/share/keyrings/shadowsnip.gpg {APT_PAGE}/shadowsnip.gpg",
+    f'echo "deb [arch=amd64 signed-by=/usr/share/keyrings/shadowsnip.gpg] {APT_PAGE} stable main" \\',
+    "  | sudo tee /etc/apt/sources.list.d/shadowsnip.list",
+    "sudo apt update && sudo apt install shadowsnip",
+])
+
+
+def downloads(tag: str, apt: bool = False) -> str:
+    """The downloads table; with `apt`, the repository lines too (only once it exists)."""
     version = tag.lstrip("v")
-    return "\n".join([
+    lines = [
         "## Downloads",
         "",
         "| System | File | Install |",
@@ -46,9 +61,24 @@ def downloads(tag: str) -> str:
         f"| Windows 10 / 11 | `ShadowSnip-{tag}-windows.exe` | Run it. No installer, no Python |",
         f"| Kali, Debian, Ubuntu | `shadowsnip_{version}_amd64.deb` | "
         f"`sudo apt install ./shadowsnip_{version}_amd64.deb`, then `shadowsnip` |",
+        f"| Any Linux (X11) | `ShadowSnip-{tag}-x86_64.AppImage` | "
+        f"`chmod +x` it and run it. Nothing to install |",
         f"| Other Linux (X11) | `ShadowSnip-{tag}-linux.tar.gz` | Unpack it and run `./install.sh` |",
         "",
         "Linux needs an X11 session; Kali's default Xfce is one.",
+    ]
+    if not apt:
+        return "\n".join(lines)
+    return "\n".join(lines + [
+        "",
+        "### Or from the apt repository",
+        "",
+        "Add it once, and `sudo apt upgrade` brings each new version "
+        f"({APT_PAGE}):",
+        "",
+        "```",
+        APT_SETUP,
+        "```",
     ])
 
 
@@ -73,10 +103,10 @@ def checksums(sums_text: str) -> str:
     ])
 
 
-def notes(tag: str, changelog: str, sums_text: str = "") -> str:
+def notes(tag: str, changelog: str, sums_text: str = "", apt: bool = False) -> str:
     version = tag.lstrip("v")
     body = section(changelog, version) or f"See CHANGELOG.md for {tag}."
-    parts = [body, downloads(tag)]
+    parts = [body, downloads(tag, apt)]
     sums = checksums(sums_text)
     if sums:
         parts.append(sums)
@@ -90,7 +120,10 @@ def main(argv: list[str]) -> int:
     tag = argv[0]
     sums = Path(argv[1]).read_text(encoding="utf-8") if len(argv) > 1 else ""
     changelog = (HERE / "CHANGELOG.md").read_text(encoding="utf-8")
-    sys.stdout.write(notes(tag, changelog, sums))
+    # The workflow sets APT_REPO=1 when the APT_SIGNING_KEY secret exists, so
+    # the repository is published with this release (0.24.0).
+    apt = os.environ.get("APT_REPO") == "1"
+    sys.stdout.write(notes(tag, changelog, sums, apt))
     return 0
 
 
