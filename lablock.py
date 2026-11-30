@@ -34,7 +34,7 @@ import ctypes
 import sys
 import time
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import SLOT, QAbstractNativeEventFilter, QObject, QTimer, Signal, Slot
 
 CHECK_MS = 20_000
 MINUTES_RANGE = (0, 240)
@@ -210,11 +210,22 @@ class SessionWatcher(QObject):
         bus = QDBusConnection.systemBus()
         if not bus.isConnected():
             return
-        ok_lock = bus.connect("org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
-                              "org.freedesktop.login1.Session", "Lock", self, "_on_lock()")
-        ok_sleep = bus.connect("org.freedesktop.login1", "/org/freedesktop/login1",
-                               "org.freedesktop.login1.Manager", "PrepareForSleep", self, "_on_sleep(bool)")
-        self.watching = bool(ok_lock or ok_sleep)
+        self.watching = self._connect_logind(bus)
+
+    def _connect_logind(self, bus, service: str = "org.freedesktop.login1") -> bool:
+        """Listen for logind's Lock and PrepareForSleep. True if either was hooked up.
+
+        The slot names go through SLOT(), which adds the marker Qt's
+        string-based connect expects. Without it (0.18.0 to 0.23.0) Qt took
+        the first letter as the marker, looked for `on_lock()`, found
+        nothing, and the lab never locked with the computer on Linux.
+        """
+        ok_lock = bus.connect(service, "/org/freedesktop/login1/session/auto",
+                              "org.freedesktop.login1.Session", "Lock", self, SLOT("_on_lock()"))
+        ok_sleep = bus.connect(service, "/org/freedesktop/login1",
+                               "org.freedesktop.login1.Manager", "PrepareForSleep", self,
+                               SLOT("_on_sleep(bool)"))
+        return bool(ok_lock or ok_sleep)
 
     @Slot()
     def _on_lock(self) -> None:

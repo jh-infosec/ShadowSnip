@@ -983,7 +983,8 @@ It also locks by itself (**Settings > Labs**):
   extension, and elsewhere ShadowSnip times its own use. A clip being recorded
   holds it off.
 - **when the computer locks or sleeps** (on by default): Win+L, the lid, the
-  lock screen, suspend; on Linux, logind's lock and sleep signals.
+  lock screen, suspend; on Linux, logind's lock and sleep signals (working
+  since 0.23.1; before that only the idle timer locked a lab on Linux).
 
 #### Hiding file names
 

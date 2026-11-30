@@ -1,6 +1,24 @@
 # Changelog
 
-## Latest: 0.23.0
+## Latest: 0.23.1
+
+Locking with the computer works on Linux.
+
+**Fixed**: an encrypted lab now locks when the session locks or the
+computer goes to sleep on Linux, as the setting says. From 0.18.0 the
+connection to logind's `Lock` and `PrepareForSleep` signals failed, Qt
+printed `qt.dbus.integration: Could not connect "org.freedesktop.login1..."
+to on_lock()` at start, and only the idle timer locked the lab. The slot
+names now go through Qt's `SLOT()`, and a new test sends the two signals on
+a D-Bus session bus and checks the lab hears them.
+
+**Fixed**: two clip tests read a clip's frames again if the first read
+straight after a mark-up gives none, which once failed a Windows CI run.
+
+`ROADMAP.md` reorganised: Next, what is still open by area, and what is
+done, newest first.
+
+## 0.23.0
 
 Terminal capture.
 
