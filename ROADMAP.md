@@ -94,11 +94,20 @@ the exam report named and packed as OffSec asks.
 Marks for a stretch of a clip, marks kept editable with each edit drawn
 again from the recording, and microphone sound kept through trims and marks.
 
-## Next, in this order
+## Done in v0.23.0 - terminal capture
 
-1. **Terminal capture**: a terminal session recorded as text into the lab.
-2. **Wider install**: an AppImage, an apt repository, the workflow on Node 24
-   actions.
+Terminal sessions recorded as text with the lab, split into commands,
+searchable, and filed into the report through the command output window.
+
+## Terminal capture, still open
+
+- The commands' times, from a timing file, to line sessions up with snips.
+- Filing several commands at once.
+
+## Next
+
+**Wider install**: an AppImage, an apt repository, the workflow on Node 24
+actions.
 
 ## Done in v0.20.0 - install and share
 

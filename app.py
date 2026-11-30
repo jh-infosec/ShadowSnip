@@ -121,6 +121,7 @@ class ShadowSnipApp(QObject):
         self.preview.lab_md_open_requested.connect(self.open_lab_md)
         self.preview.finding_requested.connect(self.edit_finding)
         self.preview.output_requested.connect(lambda attach: self.file_output(attach))
+        self.preview.sessions_requested.connect(self.open_sessions)
         self.preview.methodology_requested.connect(self.add_methodology)
         self.preview.export_requested.connect(self.export_report)
         self.preview.clip_changed.connect(self._on_clip_trimmed)
@@ -259,6 +260,12 @@ class ShadowSnipApp(QObject):
         self.action_exam = QAction("Exam mode...", self)
         self.action_exam.triggered.connect(self.open_exam_setup)
         menu.addAction(self.action_exam)
+        self.action_record_terminal = QAction("Record a terminal...", self)
+        self.action_record_terminal.triggered.connect(self.record_terminal)
+        menu.addAction(self.action_record_terminal)
+        self.action_sessions = QAction("Terminal sessions...", self)
+        self.action_sessions.triggered.connect(self.open_sessions)
+        menu.addAction(self.action_sessions)
 
         self.action_encrypt = QAction("Encrypt this lab...", self)
         self.action_encrypt.triggered.connect(self.toggle_lab_encryption)
@@ -822,6 +829,10 @@ class ShadowSnipApp(QObject):
         ok = self._unlock(lab.active_folder(self.cfg), lab.active_name(self.cfg))
         self.autolock.touch()
         self._refresh_menu_text()
+        if ok and getattr(self, "_pending_sessions", None):
+            waiting, self._pending_sessions = self._pending_sessions, []
+            for raw_path, name in waiting:
+                self.file_session(raw_path, name)
         return ok
 
     def toggle_lab_lock(self) -> None:
@@ -1419,14 +1430,15 @@ class ShadowSnipApp(QObject):
                 return highlighted
         return board.text()
 
-    def file_output(self, attach: bool = False) -> None:
-        """Copied or highlighted command output, filed as a code block after a look."""
+    def file_output(self, attach: bool = False, text: str | None = None) -> None:
+        """Copied or highlighted command output (or `text`, from a terminal session),
+        filed as a code block after a look."""
         if not self._needs_record("Command output and notes"):
             return
         where = lab.section(self.cfg) or "the top of the report"
         can_attach = bool(self._last_lab_file) and self.preview.isVisible()
         dialog = report_dialogs.OutputDialog(
-            self._selected_text(), where, can_attach, self._dialog_parent()
+            self._selected_text() if text is None else text, where, can_attach, self._dialog_parent()
         )
         dialog.attach.setChecked(bool(attach))
         dialog.raise_()
@@ -1529,6 +1541,111 @@ class ShadowSnipApp(QObject):
             storage.open_file(written)
         except OSError:
             pass
+
+    # -- terminal capture (0.23.0) -------------------------------------------------------------
+    def _sessions_folder(self) -> Path | None:
+        """Where sessions are kept: the running lab (unlocked), else the save folder."""
+        if lab.is_active(self.cfg):
+            if self._lab_locked():
+                return None
+            return lab.active_folder(self.cfg)
+        return Path(self.cfg["save_dir"])
+
+    def record_terminal(self, name: str = "") -> None:
+        """Open a new terminal window that is recorded until `exit`, then file the session."""
+        import autostart
+        import termcapture
+        import vault
+
+        raw = vault.private_temp() / termcapture.session_name(name).replace(termcapture.SUFFIX, ".raw")
+        try:
+            process = termcapture.open_recorded_terminal(raw, autostart.program())
+        except OSError as exc:
+            self._warn(str(exc))
+            return
+        watching = getattr(self, "_captures", [])
+        self._captures = watching
+        watch = QTimer(self)
+        watch.setInterval(1000)
+        record = {"raw": raw, "process": process, "timer": watch, "name": name}
+
+        def check():
+            ended = Path(str(raw) + termcapture.DONE).exists() or (
+                process is not None and process.poll() is not None)
+            if not ended:
+                return
+            watch.stop()
+            watch.deleteLater()
+            if record in self._captures:
+                self._captures.remove(record)
+            self.file_session(raw, name)
+
+        watch.timeout.connect(check)
+        watch.start()
+        watching.append(record)
+        self.tray.showMessage("ShadowSnip", "Recording a new terminal window. Type exit in it when you are done "
+                              "and the session is filed.", build_icon(), 5000)
+
+    def file_session(self, raw_path, name: str = "") -> Path | None:
+        """Clean a raw recording and keep it with the lab (or in the save folder)."""
+        import termcapture
+
+        raw_path = Path(raw_path)
+        try:
+            raw = termcapture.read_raw(raw_path)
+        except OSError:
+            self.tray.showMessage("ShadowSnip", "The terminal session left no recording to file.",
+                                  build_icon(), 5000)
+            return None
+        if lab.is_active(self.cfg) and self._lab_locked() and not self.unlock_lab():
+            pending = getattr(self, "_pending_sessions", [])
+            pending.append((raw_path, name))
+            self._pending_sessions = pending
+            self.tray.showMessage("ShadowSnip", "The terminal session is waiting: unlock the lab to file it "
+                                  "(it is lost if ShadowSnip quits first).", build_icon(), 8000)
+            return None
+        folder = self._sessions_folder()
+        if folder is None:
+            return None
+        text = termcapture.clean(raw)
+        target = folder / termcapture.SESSIONS / termcapture.session_name(name)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            storage.write_atomic(target, text.encode("utf-8"))
+        except OSError as exc:
+            self._warn(f"The terminal session could not be saved: {exc}")
+            return None
+        for leftover in (raw_path, Path(str(raw_path) + termcapture.DONE)):
+            try:
+                leftover.unlink()
+            except OSError:
+                pass
+        count = len(termcapture.commands(text))
+        where = f"the lab {lab.active_name(self.cfg)}" if lab.is_active(self.cfg) else "the save folder"
+        self.tray.showMessage("ShadowSnip", f"Terminal session filed in {where}: {count} command"
+                              f"{'s' if count != 1 else ''}. Open Terminal sessions... to file any into "
+                              "the report.", build_icon(), 8000)
+        self._last_session = target
+        dialog = getattr(self, "_sessions_dialog", None)
+        if dialog is not None and dialog.isVisible():
+            dialog.reload(select=target)
+        return target
+
+    def open_sessions(self) -> None:
+        """The lab's recorded terminal sessions, to search, copy or file into the report."""
+        import sessionview
+        import vault
+
+        if lab.is_active(self.cfg) and self._lab_locked() and not self.unlock_lab():
+            return
+        folder = self._sessions_folder()
+        where = lab.section(self.cfg) or "the top of the report" if lab.is_active(self.cfg) else ""
+        dialog = sessionview.SessionsDialog(folder, vault.read_text, self._dialog_parent(), where)
+        dialog.file_requested.connect(lambda text: self.file_output(text=text))
+        dialog.record_requested.connect(self.record_terminal)
+        self._sessions_dialog = dialog
+        dialog.exec()
+        self._sessions_dialog = None
 
     # -- exam mode (0.21.0) -------------------------------------------------------------------
     def _exam(self) -> dict | None:

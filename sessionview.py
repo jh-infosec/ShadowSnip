@@ -1,0 +1,205 @@
+"""The Sessions window (0.23.0): recorded terminal sessions, command by command.
+
+Left, the lab's sessions, newest first. In the middle, the commands of the one
+picked, filtered by the search box (it searches commands and their output).
+Right, the output of the command picked. **File into the report** hands that
+command and output to the usual command output window, so it is checked
+before it reaches lab.md; **Copy** puts it on the clipboard as it was typed
+and shown. **Record a terminal...** opens a new recorded terminal.
+
+The window reads and signals; the app files and records (see termcapture.py).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QVBoxLayout,
+    QWidget,
+)
+
+import termcapture
+
+
+def _mono() -> QFont:
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    font.setStyleHint(QFont.StyleHint.Monospace)
+    return font
+
+
+class SessionsDialog(QDialog):
+    # The pasted text of one command and its output, to file into the report.
+    file_requested = Signal(str)
+    record_requested = Signal()
+
+    def __init__(self, folder: Path | None, read_text, parent=None, where: str = ""):
+        """`folder` holds `sessions/`; `read_text(path)` reads one (decrypting in an encrypted lab)."""
+        super().__init__(parent)
+        self.setWindowTitle("ShadowSnip - terminal sessions")
+        self.resize(1100, 640)
+        self._folder = Path(folder) if folder is not None else None
+        self._read_text = read_text
+        self._commands: list[dict] = []
+
+        self.sessions = QListWidget()
+        self.sessions.setMinimumWidth(200)
+        self.sessions.currentRowChanged.connect(self._show_session)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search commands and output")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        self.commands = QListWidget()
+        self.commands.setFont(_mono())
+        self.commands.currentRowChanged.connect(self._show_command)
+        self.commands.itemDoubleClicked.connect(lambda _i: self._file())
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setFont(_mono())
+        self.output.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.count = QLabel("")
+        self.count.setObjectName("FieldLabel")
+
+        self.btn_record = QPushButton("Record a terminal...")
+        self.btn_record.setToolTip("Open a new terminal window that ShadowSnip records until you type exit")
+        self.btn_record.clicked.connect(self.record_requested.emit)
+        self.btn_copy = QPushButton("Copy")
+        self.btn_copy.setToolTip("The command and its output, as they were in the terminal")
+        self.btn_copy.clicked.connect(self._copy)
+        self.btn_copy_all = QPushButton("Copy session")
+        self.btn_copy_all.clicked.connect(self._copy_all)
+        self.btn_file = QPushButton("File into the report...")
+        self.btn_file.setObjectName("Primary")
+        self.btn_file.setToolTip(f"Check it, then file it as a code block{' under ' + where if where else ''}")
+        self.btn_file.clicked.connect(self._file)
+        self.btn_close = QPushButton("Close")
+        self.btn_close.clicked.connect(self.accept)
+
+        middle = QWidget()
+        middle_layout = QVBoxLayout(middle)
+        middle_layout.setContentsMargins(0, 0, 0, 0)
+        middle_layout.addWidget(self.search)
+        middle_layout.addWidget(self.commands, 1)
+        middle_layout.addWidget(self.count)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(self.sessions)
+        split.addWidget(middle)
+        split.addWidget(self.output)
+        split.setSizes([220, 380, 500])
+
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.btn_record)
+        buttons.addStretch(1)
+        buttons.addWidget(self.btn_copy)
+        buttons.addWidget(self.btn_copy_all)
+        buttons.addWidget(self.btn_file)
+        buttons.addWidget(self.btn_close)
+        self.empty = QLabel("No terminal sessions yet. Record a terminal..., or run  shadowsnip --capture  in "
+                            "one (Linux), and type exit when done: the session lands here.")
+        self.empty.setWordWrap(True)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.empty)
+        layout.addWidget(split, 1)
+        layout.addLayout(buttons)
+        self.reload()
+
+    # -- filling ---------------------------------------------------------------------------------
+    def reload(self, select: Path | None = None) -> None:
+        self.sessions.blockSignals(True)
+        self.sessions.clear()
+        found = termcapture.list_sessions(self._folder) if self._folder is not None else []
+        for path in found:
+            item = QListWidgetItem(termcapture.label_of(path))
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            self.sessions.addItem(item)
+        self.sessions.blockSignals(False)
+        self.empty.setVisible(not found)
+        row = 0
+        if select is not None:
+            row = next((i for i, p in enumerate(found) if p == Path(select)), 0)
+        if found:
+            self.sessions.setCurrentRow(row)
+            self._show_session(row)
+        else:
+            self._commands = []
+            self._filter()
+
+    def _show_session(self, row: int) -> None:
+        item = self.sessions.item(row)
+        if item is None:
+            return
+        try:
+            text = self._read_text(Path(item.data(Qt.ItemDataRole.UserRole)))
+        except OSError as exc:
+            self._commands = []
+            self.output.setPlainText(f"Could not read this session: {exc}")
+            self._filter()
+            return
+        self._session_text = text
+        self._commands = termcapture.commands(text)
+        self._filter()
+
+    def _filter(self) -> None:
+        needle = self.search.text().strip().lower()
+        self.commands.clear()
+        for index, item in enumerate(self._commands):
+            if needle and needle not in item["command"].lower() and needle not in item["output"].lower():
+                continue
+            row = QListWidgetItem(item["command"])
+            row.setData(Qt.ItemDataRole.UserRole, index)
+            lines = item["output"].count("\n") + 1 if item["output"] else 0
+            row.setToolTip(f"{lines} line{'s' if lines != 1 else ''} of output")
+            self.commands.addItem(row)
+        shown, total = self.commands.count(), len(self._commands)
+        self.count.setText(f"{shown} of {total} commands" if needle else f"{total} commands")
+        if shown:
+            self.commands.setCurrentRow(0)
+        else:
+            self.output.setPlainText("")
+        self._sync()
+
+    def _current(self) -> dict | None:
+        row = self.commands.currentItem()
+        if row is None:
+            return None
+        return self._commands[row.data(Qt.ItemDataRole.UserRole)]
+
+    def _show_command(self, _row: int) -> None:
+        item = self._current()
+        self.output.setPlainText(termcapture.as_pasted(item) if item else "")
+        self._sync()
+
+    def _sync(self) -> None:
+        has = self._current() is not None
+        self.btn_copy.setEnabled(has)
+        self.btn_file.setEnabled(has)
+        self.btn_copy_all.setEnabled(bool(self._commands))
+
+    # -- actions ------------------------------------------------------------------------------------
+    def _copy(self) -> None:
+        item = self._current()
+        if item:
+            QApplication.clipboard().setText(termcapture.as_pasted(item))
+
+    def _copy_all(self) -> None:
+        text = getattr(self, "_session_text", "")
+        if text:
+            QApplication.clipboard().setText(text)
+
+    def _file(self) -> None:
+        item = self._current()
+        if item:
+            self.file_requested.emit(termcapture.as_pasted(item))
