@@ -701,6 +701,12 @@ check it for secrets before it goes into lab.md as a code block; **Copy** and
 **Copy session** put it on the clipboard. Nothing from a session reaches the
 report by itself.
 
+To file several commands at once (0.25.0), Ctrl+click or Shift+click them:
+the button becomes **File 3 commands into the report...** and files them as
+one code block, in the order they ran, each at its `$` prompt, labelled with
+the first command and how many more. **Copy 3** copies the same. A
+double-click still files just the command clicked.
+
 While it records, the raw session is in ShadowSnip's private temporary
 folder (RAM on Linux), not the lab. Full-screen programs (vim, less, htop)
 come out as whatever text they left; the commands around them are fine.
@@ -744,11 +750,24 @@ Under **Front pages** in the Export window:
   by**, the date (today unless you give one) and how many findings of each
   severity. Your name is remembered for every lab; the title and client are
   remembered with the lab, in `lab.json`.
-- **Table of contents**: the findings summary and the section headings, two
-  levels deep. In the PDF with page numbers (a heading never ends a page with
-  its content on the next); in the web page as links; in Word as a real Word
+- **Table of contents**: the executive summary, the findings summary and the
+  section headings, two levels deep. In the PDF with page numbers (a heading
+  never ends a page with its content on the next), and since 0.25.0 each line
+  is a link to its page; in the web page as links; in Word as a real Word
   contents field, which Word fills in when it opens the file (say Yes when it
   asks to update fields).
+
+#### Executive summary
+
+The **Executive summary** box in the Export window (0.25.0) is for the
+reader who reads nothing else: what was tested, the most serious findings,
+what to fix first. It is kept with the lab, in `lab.json`, so you write it
+once and refine it on later exports, and it goes into every format after the
+cover and contents, before the findings summary; `lab.md` has it at the top
+too. A blank line starts a new paragraph, and a paragraph of lines starting
+with `- ` becomes a bulleted list. **Start from the findings** fills in a
+first draft from the finding counts and the most serious findings, to
+rewrite in your own words. Leave the box empty for no summary.
 
 #### Your own Word template
 

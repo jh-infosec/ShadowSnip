@@ -48,6 +48,7 @@ lablock.py           locking an encrypted lab by itself: idle time, the computer
 hello.py             Windows Hello: a TPM-signed challenge that unlocks a copy of a lab's key
 labkeys.py           the encrypted-lab windows: start, unlock, recovery key, new password
 reportpdf.py         the PDF report, laid out with QTextDocument and painted onto QPdfWriter
+pdflinks.py          links within a PDF Qt wrote, added as an incremental update (0.25.0)
 removedview.py       the Removed snips window: list, preview, Restore
 clipcheck.py         run by hand: does video recording work on this machine?
 winlist.py           the windows on screen, for window snips (Windows: EnumWindows
@@ -433,6 +434,38 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Report polish (0.25.0)
+
+**The executive summary** is plain text in `lab.json` under `summary`
+(`lab.clean_summary`: trailing spaces off, at most one blank line in a row,
+10,000 characters). `report.model` carries it as `data["summary"]`, and
+`report.summary_parts` splits it into paragraphs and lists once, so the
+HTML, Word and PDF renderers agree on what a list is; `lab.md` takes it as
+written, since it is already Markdown. `report.contents` puts it first.
+The Export window edits it; the app saves it with the title and client,
+before the save dialog, so a cancelled export does not lose it.
+
+**Clickable contents.** Qt's `QPdfWriter` writes a `QTextDocument` anchor as
+an outside link at best, so the links are added after painting.
+`reportpdf.heading_positions` gives each heading's page and height in the
+body document, `contents_rows` each contents row's (rows inside the table
+report document coordinates), and `contents_links` turns both into PDF
+points using the writer's page layout. `pdflinks.add_links` then appends an
+incremental update: a `/Link` annotation per row with an `/XYZ` destination,
+the changed pages' `/Annots` arrays (QPdfWriter gives every page one, as an
+object of its own), an xref section and a trailer with `/Prev`. Qt's bytes
+are untouched. The parsing is deliberately narrow (QPdfWriter's flat page
+tree and classic xref table); anything else makes it return the file as it
+was, because links are a convenience and the export must not fail over them.
+The tests check the result with pypdf in strict mode and with `qpdf --check`
+where it is installed.
+
+**Several commands from a session.** The Sessions window's command list is
+multi-select. `_picked` returns the commands in the order they ran, whatever
+order they were clicked in; one picked keeps the old `file_requested`, several
+go through `file_many_requested(text, label)` to `app.file_output(label=...)`,
+which tells `OutputDialog` not to split the text at its first prompt.
 
 ## Wider install (0.24.0)
 

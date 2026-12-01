@@ -1,6 +1,36 @@
 # Changelog
 
-## Latest: 0.24.0
+## Latest: 0.25.0
+
+Report polish.
+
+**Added**: **an executive summary**, written once per lab in the Export
+window and kept in `lab.json`. It goes after the cover and contents, before
+the findings summary, in the web page, Word, PDF and `lab.md`, and is listed
+in the contents. A blank line starts a paragraph, and lines starting with
+`- ` make a list. **Start from the findings** drafts one from the finding
+counts and the critical and high findings, to rewrite. It is saved even if
+the save dialog is then cancelled.
+
+**Added**: **clickable contents in the PDF**. Each line of the contents page
+jumps to its heading's page, at the heading. Qt's PDF writer cannot make
+links within a document, so `pdflinks.py` adds them to the finished file as
+an incremental update: Qt's bytes stay exactly as written, and a file it
+does not recognise is left as it is rather than risk the export.
+
+**Added**: **filing several commands at once** from the Sessions window.
+Ctrl+click or Shift+click picks them; **File 3 commands into the report...**
+sends them to the command output window as one code block, in the order
+they ran, each at its `$` prompt, labelled with the first command and how
+many more. **Copy** copies the same; a double-click still files one.
+
+New: `pdflinks.py`; `lab.summary_of`, `lab.set_summary`,
+`lab.clean_summary`; `report.summary_parts`, `report.summary_draft`;
+`reportpdf.heading_positions`, `contents_rows`, `contents_links`;
+`termcapture.as_pasted_many`. `OutputDialog` takes `label=` to keep several
+commands whole.
+
+## 0.24.0
 
 Wider install.
 

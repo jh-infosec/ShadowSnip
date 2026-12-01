@@ -243,6 +243,11 @@ def as_pasted(item: dict) -> str:
     return f"$ {item['command']}\n{item['output']}".rstrip() + "\n"
 
 
+def as_pasted_many(items: list[dict]) -> str:
+    """Several commands one after another, as they ran (0.25.0): one code block's worth."""
+    return "".join(as_pasted(item) for item in items)
+
+
 # -- where sessions go ------------------------------------------------------------------------------
 def session_name(name: str = "", when: float | None = None) -> str:
     stamp = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(when or time.time()))

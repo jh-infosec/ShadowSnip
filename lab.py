@@ -505,6 +505,44 @@ def set_report_details(cfg: dict, title: str, client: str) -> None:
     _save_state(target, state, cfg)
 
 
+# The executive summary (0.25.0): a few paragraphs written once per lab.
+MAX_SUMMARY = 10000
+
+
+def clean_summary(text) -> str:
+    """Trailing spaces off each line, at most one blank line in a row, capped."""
+    import re
+
+    lines = [line.rstrip() for line in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    joined = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return joined[:MAX_SUMMARY]
+
+
+def summary_of(cfg: dict) -> str:
+    """The running lab's executive summary (0.25.0), or ""."""
+    target = active_folder(cfg)
+    state = _load_state(target) if target is not None else {}
+    return clean_summary(state.get("summary", ""))
+
+
+def set_summary(cfg: dict, text: str) -> None:
+    """Keep the executive summary with the lab, in lab.json ("" removes it)."""
+    target = active_folder(cfg)
+    if target is None:
+        return
+    state = _load_state(target)
+    if not state:
+        return
+    wanted = clean_summary(text)
+    if clean_summary(state.get("summary", "")) == wanted:
+        return
+    if wanted:
+        state["summary"] = wanted
+    else:
+        state.pop("summary", None)
+    _save_state(target, state, cfg)
+
+
 def exam_of(cfg: dict) -> dict | None:
     """The running lab's exam (0.21.0), or None. See exam.py."""
     import exam as exam_mod
@@ -1250,6 +1288,10 @@ def render_index(state: dict) -> str:
 
     grouped = _ordered_groups(state)
     stored_findings = _findings_of(state)
+
+    executive = clean_summary(state.get("summary", ""))
+    if executive:
+        lines.extend(["## Executive summary", "", executive, ""])
 
     summary = findings_of_state(state)
     if summary:
