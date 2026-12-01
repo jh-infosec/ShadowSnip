@@ -1430,25 +1430,30 @@ class ShadowSnipApp(QObject):
                 return highlighted
         return board.text()
 
-    def file_output(self, attach: bool = False, text: str | None = None, label: str | None = None) -> None:
+    def file_output(self, attach: bool = False, text: str | None = None, label: str | None = None,
+                    attach_to: str = "") -> None:
         """Copied or highlighted command output (or `text`, from a terminal session),
         filed as a code block after a look. `label` (0.25.0): several commands at once,
-        kept whole under that label."""
+        kept whole under that label. `attach_to` (0.26.0): a snip taken while the
+        command ran, offered (and ticked) as the one to show it under."""
         if not self._needs_record("Command output and notes"):
             return
         where = lab.section(self.cfg) or "the top of the report"
-        can_attach = bool(self._last_lab_file) and self.preview.isVisible()
+        snip = attach_to or (self._last_lab_file if self.preview.isVisible() else "")
+        can_attach = bool(snip)
         dialog = report_dialogs.OutputDialog(
             self._selected_text() if text is None else text, where, can_attach, self._dialog_parent(),
             label=label,
         )
-        dialog.attach.setChecked(bool(attach))
+        if attach_to:
+            dialog.attach.setText(f"Show it under snip {_snip_label(attach_to)}, taken while it ran")
+        dialog.attach.setChecked(bool(attach) or bool(attach_to))
         dialog.raise_()
         dialog.activateWindow()
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         label, text, attach_it = dialog.values()
-        target = [self._last_lab_file] if attach_it and self._last_lab_file else []
+        target = [snip] if attach_it and snip else []
         try:
             entry = lab.add_note(self.cfg, text, attach=target, fmt="code", label=label)
         except lab.LabError as exc:
@@ -1619,15 +1624,19 @@ class ShadowSnipApp(QObject):
         folder = self._sessions_folder()
         if folder is None:
             return None
-        text = termcapture.clean(raw)
+        timing, started = termcapture.read_timing(raw_path)
+        text, times = termcapture.clean_timed(raw, timing, started)
         target = folder / termcapture.SESSIONS / termcapture.session_name(name)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             storage.write_atomic(target, text.encode("utf-8"))
+            if times:
+                # When each command ran (0.26.0), beside it and encrypted like it.
+                storage.write_atomic(termcapture.times_path(target), termcapture.times_json(text, times))
         except OSError as exc:
             self._warn(f"The terminal session could not be saved: {exc}")
             return None
-        for leftover in (raw_path, Path(str(raw_path) + termcapture.DONE)):
+        for leftover in termcapture.leftovers(raw_path):
             try:
                 leftover.unlink()
             except OSError:
@@ -1652,9 +1661,11 @@ class ShadowSnipApp(QObject):
             return
         folder = self._sessions_folder()
         where = lab.section(self.cfg) or "the top of the report" if lab.is_active(self.cfg) else ""
-        dialog = sessionview.SessionsDialog(folder, vault.read_text, self._dialog_parent(), where)
-        dialog.file_requested.connect(lambda text: self.file_output(text=text))
-        dialog.file_many_requested.connect(lambda text, label: self.file_output(text=text, label=label))
+        snips = lab.snip_rows(self.cfg) if lab.is_active(self.cfg) else []
+        dialog = sessionview.SessionsDialog(folder, vault.read_text, self._dialog_parent(), where, snips=snips)
+        dialog.file_requested.connect(lambda text, snip: self.file_output(text=text, attach_to=snip))
+        dialog.file_many_requested.connect(
+            lambda text, label, snip: self.file_output(text=text, label=label, attach_to=snip))
         dialog.record_requested.connect(self.record_terminal)
         self._sessions_dialog = dialog
         dialog.exec()
@@ -2853,6 +2864,12 @@ class ShadowSnipApp(QObject):
             self.hotkeys.unregister()
         self.tray.hide()
         self.qapp.quit()
+
+
+def _snip_label(filename: str) -> str:
+    """"004" for 004_2026-12-01_08-15-40.png: how the lab numbers its snips."""
+    head = str(filename).split("_", 1)[0]
+    return head if head.isdigit() else str(filename)
 
 
 def _modal_dialog_open() -> bool:

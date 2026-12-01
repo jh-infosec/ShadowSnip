@@ -707,6 +707,16 @@ one code block, in the order they ran, each at its `$` prompt, labelled with
 the first command and how many more. **Copy 3** copies the same. A
 double-click still files just the command clicked.
 
+Since 0.26.0 each command has the time it was entered, beside it in the
+list. Under the output: when it was entered, how long until the next
+command, and the lab's snips taken in that time (**Snip taken then: 004
+(10:00:20)**). Filing it then offers **Show it under snip 004, taken while
+it ran**, ticked, so the output lands under the screenshot of it in the
+report. A command's time runs until the next command is entered, so the
+snip you take while reading its output counts. On Linux the times come from
+`script`'s timing file, on Windows from PowerShell's transcript headers;
+sessions recorded before 0.26.0 have none and look as they did.
+
 While it records, the raw session is in ShadowSnip's private temporary
 folder (RAM on Linux), not the lab. Full-screen programs (vim, less, htop)
 come out as whatever text they left; the commands around them are fine.
