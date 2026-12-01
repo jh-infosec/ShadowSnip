@@ -1430,15 +1430,17 @@ class ShadowSnipApp(QObject):
                 return highlighted
         return board.text()
 
-    def file_output(self, attach: bool = False, text: str | None = None) -> None:
+    def file_output(self, attach: bool = False, text: str | None = None, label: str | None = None) -> None:
         """Copied or highlighted command output (or `text`, from a terminal session),
-        filed as a code block after a look."""
+        filed as a code block after a look. `label` (0.25.0): several commands at once,
+        kept whole under that label."""
         if not self._needs_record("Command output and notes"):
             return
         where = lab.section(self.cfg) or "the top of the report"
         can_attach = bool(self._last_lab_file) and self.preview.isVisible()
         dialog = report_dialogs.OutputDialog(
-            self._selected_text() if text is None else text, where, can_attach, self._dialog_parent()
+            self._selected_text() if text is None else text, where, can_attach, self._dialog_parent(),
+            label=label,
         )
         dialog.attach.setChecked(bool(attach))
         dialog.raise_()
@@ -1479,6 +1481,13 @@ class ShadowSnipApp(QObject):
             self.preview.set_status("The methodology sections are already in this lab.")
         self._refresh_menu_text()
 
+    def _summary_draft(self, folder) -> str:
+        """The Export window's starting draft of the executive summary (0.25.0)."""
+        try:
+            return report.summary_draft(report.model(folder))
+        except report.ExportError:
+            return ""
+
     def export_report(self) -> None:
         """Save the running lab as an HTML page, Word document or PDF, then open it.
 
@@ -1498,7 +1507,8 @@ class ShadowSnipApp(QObject):
             self.cfg.get("report_format", "html"), self.cfg.get("report_scope", "full"),
             len(lab.findings(self.cfg)), report.docx_available(), self._dialog_parent(),
             encrypted=vault.is_encrypted_lab(folder), meta=remembered,
-            template=self.cfg.get("report_template", ""), lab_name=lab.active_name(self.cfg))
+            template=self.cfg.get("report_template", ""), lab_name=lab.active_name(self.cfg),
+            summary=lab.summary_of(self.cfg), draft=self._summary_draft(folder))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         fmt, scope = dialog.values()
@@ -1514,6 +1524,8 @@ class ShadowSnipApp(QObject):
         self._persist()
         try:
             lab.set_report_details(self.cfg, meta["title"], meta["client"])
+            # Saved even if the save dialog is cancelled next: it was written for the lab (0.25.0).
+            lab.set_summary(self.cfg, dialog.summary_text())
         except lab.LabError:
             pass   # the export still goes ahead; only the remembering failed
         filters = {
@@ -1642,6 +1654,7 @@ class ShadowSnipApp(QObject):
         where = lab.section(self.cfg) or "the top of the report" if lab.is_active(self.cfg) else ""
         dialog = sessionview.SessionsDialog(folder, vault.read_text, self._dialog_parent(), where)
         dialog.file_requested.connect(lambda text: self.file_output(text=text))
+        dialog.file_many_requested.connect(lambda text, label: self.file_output(text=text, label=label))
         dialog.record_requested.connect(self.record_terminal)
         self._sessions_dialog = dialog
         dialog.exec()

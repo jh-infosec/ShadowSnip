@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog
 
 import termcapture
@@ -340,8 +341,9 @@ def test_filing_from_a_session_opens_the_output_window_prefilled(shadow, monkeyp
         class DialogCode:
             Accepted = 1
 
-        def __init__(self, text, where, can_attach, parent):
+        def __init__(self, text, where, can_attach, parent, label=None):
             seen["text"] = text
+            seen["label"] = label
             self.attach = type("A", (), {"setChecked": lambda self, on: None})()
 
         def raise_(self):
@@ -355,4 +357,79 @@ def test_filing_from_a_session_opens_the_output_window_prefilled(shadow, monkeyp
 
     monkeypatch.setattr(report_dialogs, "OutputDialog", StandIn)
     s.file_output(text="$ id\nuid=0(root)\n")
-    assert seen["text"] == "$ id\nuid=0(root)\n"
+    assert seen["text"] == "$ id\nuid=0(root)\n" and seen["label"] is None
+
+
+# -- several commands at once (0.25.0) -----------------------------------------------------------
+def _bash_session(tmp_path):
+    (tmp_path / termcapture.SESSIONS).mkdir(exist_ok=True)
+    path = tmp_path / termcapture.SESSIONS / termcapture.session_name("bash", when=1_800_000_500)
+    path.write_text(termcapture.clean((DATA / "session_bash.log").read_bytes()))
+    return path
+
+
+def test_picking_several_commands(tmp_path):
+    import sessionview
+
+    _bash_session(tmp_path)
+    dialog = sessionview.SessionsDialog(tmp_path, lambda p: Path(p).read_text())
+    commands = termcapture.commands(Path(dialog.sessions.item(0).data(Qt.ItemDataRole.UserRole)).read_text())
+    assert dialog.commands.count() == 4
+    # Picked last first: they still come out in the order they ran.
+    dialog.commands.item(2).setSelected(True)
+    dialog.commands.item(0).setSelected(True)
+    dialog.commands.item(1).setSelected(False)
+    picked = [commands[0], commands[2]]
+    assert dialog.btn_file.text() == "File 2 commands into the report..." and dialog.btn_copy.text() == "Copy 2"
+    expected = termcapture.as_pasted(picked[0]) + termcapture.as_pasted(picked[1])
+    assert dialog.output.toPlainText() == expected
+    many, one = [], []
+    dialog.file_many_requested.connect(lambda text, label: many.append((text, label)))
+    dialog.file_requested.connect(one.append)
+    dialog.btn_file.click()
+    assert many == [(expected, f"{picked[0]['command']} (+1 more)")] and one == []
+    dialog.btn_copy.click()
+    assert QApplication.clipboard().text() == expected
+    # A double-click files just that command, whatever else is picked.
+    dialog._file_one(dialog.commands.item(2))
+    assert one == [termcapture.as_pasted(commands[2])]
+    # One picked: as before.
+    dialog.commands.clearSelection()
+    dialog.commands.item(3).setSelected(True)
+    assert dialog.btn_file.text() == "File into the report..." and dialog.btn_copy.text() == "Copy"
+    dialog.btn_file.click()
+    assert one[-1] == termcapture.as_pasted(commands[3]) and len(many) == 1
+
+
+def test_a_long_first_command_is_shortened_in_the_label():
+    import sessionview
+
+    long = {"command": "nmap " + "-p- " * 30 + "10.10.10.3", "output": ""}
+    label = sessionview.many_label([long, {"command": "id", "output": ""}, {"command": "w", "output": ""}])
+    assert label.endswith("... (+2 more)") and len(label) <= 60 + len(" (+2 more)")
+
+
+def test_several_commands_stay_whole_in_the_output_window():
+    import report_dialogs
+
+    text = "$ id\nuid=0(root)\n$ hostname\nlame\n"
+    dialog = report_dialogs.OutputDialog(text, "Recon", False, label="id (+1 more)")
+    label, output, _attach = dialog.values()
+    assert label == "id (+1 more)" and output == text
+    # One command still splits at its prompt line.
+    single = report_dialogs.OutputDialog("$ id\nuid=0(root)\n", "Recon", False)
+    assert single.values()[:2] == ("id", "uid=0(root)\n")
+
+
+def test_several_commands_file_as_one_code_block(shadow, monkeypatch):
+    import lab
+    import report_dialogs
+
+    s = shadow
+    lab.start(s.cfg, "box")
+    s.cfg["active_lab"] = "box"
+    monkeypatch.setattr(report_dialogs.OutputDialog, "exec", lambda d: QDialog.DialogCode.Accepted)
+    text = "$ id\nuid=0(root)\n$ hostname\nlame\n"
+    s.file_output(text=text, label="id (+1 more)")
+    md = (lab.active_folder(s.cfg) / "lab.md").read_text()
+    assert md.count("```") == 2 and "$ hostname\nlame" in md and "id (+1 more)" in md

@@ -8,10 +8,15 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 ## Next
 
-Not chosen yet: every bundle picked so far has shipped. Likely candidates
-from the open list below: Wayland capture, the executive summary and
-clickable contents in the PDF, the commands' times in terminal capture, and
-copy on select under RDP and VM clipboard redirection.
+In this order:
+
+1. **v0.26.0 - terminal capture extras**: each command's time, from a
+   timing file, so sessions line up with the snips taken while they ran.
+2. **v0.27.0 - copy on select in RDP and VMs**: clips no longer thrown away
+   when RDP's or a VM's clipboard sync takes the clipboard, and Shift+click
+   to extend a selection.
+3. **v0.28.0 - Wayland**: snips through the desktop's screenshot portal, for
+   GNOME and KDE on Wayland.
 
 ## Still open
 
@@ -54,14 +59,6 @@ copy on select under RDP and VM clipboard redirection.
 ### Terminal capture
 
 - The commands' times, from a timing file, to line sessions up with snips.
-- Filing several commands at once.
-
-### The report
-
-- Clickable contents in the PDF (Qt's PDF writer does not make links from
-  QTextDocument anchors).
-- An executive summary section, written once per lab and placed after the
-  cover.
 
 ### Notes and sections
 
@@ -144,6 +141,11 @@ copy on select under RDP and VM clipboard redirection.
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.25.0 - report polish
+
+An executive summary written once per lab and placed after the cover,
+clickable contents in the PDF, and filing several terminal commands at once.
 
 ### v0.24.0 - wider install
 

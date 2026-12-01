@@ -171,6 +171,7 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
         "meta": normalise_meta(meta, str(state.get("name", folder.name)), scope),
         "findings": findings,
         "proof": proof,
+        "summary": lab.clean_summary(state.get("summary", "")),
         "blocks": blocks,
     }
 
@@ -279,6 +280,7 @@ main { max-width: 900px; margin: 0 auto; padding: 40px 32px 80px; }
 nav.toc ol { list-style: none; padding: 0; margin: 0 0 24px; }
 nav.toc li { margin: 2px 0; } nav.toc li.l3 { padding-left: 20px; } nav.toc a { color: var(--ink); }
 @media print { .cover { min-height: 90vh; page-break-after: always; } nav.toc { page-break-after: always; } }
+.executive { margin-bottom: 28px; } .executive ul { margin: 4px 0 12px; padding-left: 22px; }
 h1 { font-size: 30px; margin: 0 0 4px; }
 .started { color: var(--dim); margin: 0 0 28px; }
 h2, h3, h4, h5, h6 { margin: 32px 0 12px; line-height: 1.3; }
@@ -383,6 +385,8 @@ def severity_counts(findings: list[dict]) -> list[tuple[str, int]]:
 def contents(data: dict, deepest: int = 3) -> list[tuple[int, str, str]]:
     """(level, text, anchor) for the table of contents: the summary, then section headings."""
     out = []
+    if data.get("summary"):
+        out.append((2, "Executive summary", "executive-summary"))
     if data.get("proof"):
         out.append((2, "Exam proof", "exam-proof"))
     if data["findings"]:
@@ -391,6 +395,51 @@ def contents(data: dict, deepest: int = 3) -> list[tuple[int, str, str]]:
         if block["type"] == "heading" and block["level"] <= deepest:
             out.append((block["level"], block["text"], f"h{index}"))
     return out
+
+
+# -- the executive summary (0.25.0) ------------------------------------------------------------
+SUMMARY_HEADING = "Executive summary"
+
+
+def summary_parts(text: str) -> list[tuple[str, object]]:
+    """The summary as ("p", text) paragraphs and ("ul", [items]) lists.
+
+    Paragraphs are separated by a blank line; a line break inside one is
+    kept. A paragraph whose every line starts with "- " or "* " is a list.
+    """
+    parts: list[tuple[str, object]] = []
+    for chunk in str(text or "").split("\n\n"):
+        lines = [line for line in chunk.split("\n") if line.strip()]
+        if not lines:
+            continue
+        if all(line.lstrip().startswith(("- ", "* ")) for line in lines):
+            parts.append(("ul", [line.lstrip()[2:].strip() for line in lines]))
+        else:
+            parts.append(("p", "\n".join(line.strip() for line in lines)))
+    return parts
+
+
+def summary_draft(data: dict) -> str:
+    """A starting point for the summary, from the findings: to be rewritten, not sent as is."""
+    findings = data.get("findings") or []
+    name = data.get("name", "the target")
+    if not findings:
+        return (f"A penetration test of {name} was carried out. No findings have been recorded yet.\n\n"
+                "Describe the scope, the approach and the overall result here.")
+    counts = severity_counts(findings)
+    total = len(findings)
+    noun = "finding" if total == 1 else "findings"
+    spread = ", ".join(f"{count} {sev.lower()}" for sev, count in counts)
+    lines = [f"A penetration test of {name} found {total} {noun}: {spread}.", ""]
+    serious = [item for item in findings if item["severity"] in ("Critical", "High")] or findings[:3]
+    lines.append("The most serious:")
+    lines.append("")
+    for item in serious[:5]:
+        host = item.get("host") or ""
+        where = f" on {host}" if host and host not in item["title"] else ""
+        lines.append(f"- {item['title']} ({item['severity']}){where}")
+    lines.extend(["", "Recommended first: (what to fix first, and why)"])
+    return "\n".join(lines)
 
 
 PROOF_COLUMNS = ("Target", "IP", "Proof", "Points", "Flag", "Snip")
@@ -445,6 +494,14 @@ def to_html(data: dict) -> bytes:
         for level, text, anchor in contents(data):
             out.append(f'<li class="l{level}"><a href="#{anchor}">{_esc(text)}</a></li>')
         out.append("</ol></nav>")
+    if data.get("summary"):
+        out.append(f'<section class="executive"><h2 id="executive-summary">{SUMMARY_HEADING}</h2>')
+        for kind, value in summary_parts(data["summary"]):
+            if kind == "ul":
+                out.append("<ul>" + "".join(f"<li>{_esc(item)}</li>" for item in value) + "</ul>")
+            else:
+                out.append(f'<p class="note">{_esc(value)}</p>')
+        out.append("</section>")
     if data.get("proof"):
         out.append('<h2 id="exam-proof">Exam proof</h2>')
         out.append('<table class="summary"><thead><tr>'
@@ -730,6 +787,24 @@ def to_docx(data: dict, template=None) -> bytes:
         heading("Contents", 1)
         _toc_field(doc, OxmlElement, qn)
         page_break()
+
+    if data.get("summary"):
+        heading(SUMMARY_HEADING, 1)
+        styles = {style.name for style in doc.styles}
+        for kind, value in summary_parts(data["summary"]):
+            if kind == "ul":
+                for item in value:
+                    # A client template may have no list style: then a plain bullet.
+                    if "List Bullet" in styles:
+                        doc.add_paragraph(item, style="List Bullet")
+                    else:
+                        doc.add_paragraph(f"\u2022 {item}")
+            else:
+                para = doc.add_paragraph()
+                for index, line in enumerate(value.split("\n")):
+                    if index:
+                        para.add_run().add_break()
+                    para.add_run(line)
 
     if data.get("proof"):
         heading("Exam proof", 1)

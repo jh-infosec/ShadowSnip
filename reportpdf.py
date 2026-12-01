@@ -28,6 +28,13 @@ own, and each heading's page read from where Qt placed it; then the contents
 are laid out, and their page count added to every number. Cover, contents and
 body are three documents painted one after another onto the same PDF, so
 laying out one never moves another.
+
+## Clickable contents (0.25.0)
+
+Each contents row links to its heading: `contents_rows` reads where Qt put
+each row, `heading_positions` where each heading landed, and `pdflinks`
+adds the links to the finished file (Qt's writer makes no links within a
+document).
 """
 
 from __future__ import annotations
@@ -122,6 +129,14 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
         out.add(f'<h1 style="font-size:22pt; margin-bottom:2px;">{_esc(data["name"])}</h1>')
         if report.subtitle(data):
             out.add(f'<p style="color:{_DIM}; margin-top:0;">{_esc(report.subtitle(data))}</p>')
+
+    if data.get("summary"):
+        out.add(f'<h2 style="font-size:15pt;">{report.SUMMARY_HEADING}</h2>')
+        for kind, value in report.summary_parts(data["summary"]):
+            if kind == "ul":
+                out.add('<ul style="margin-top:2px;">' + "".join(f"<li>{_esc(item)}</li>" for item in value) + "</ul>")
+            else:
+                out.add(f"<p>{_para(value)}</p>")
 
     if data.get("proof"):
         out.add('<h2 style="font-size:15pt;">Exam proof</h2>')
@@ -228,8 +243,8 @@ def cover_markup(data: dict, meta: dict) -> str:
     return "\n".join(parts)
 
 
-def heading_pages(document: QTextDocument, page_height: float) -> list[tuple[int, str, int]]:
-    """(level, text, page from 0) for each heading in a laid-out document."""
+def heading_positions(document: QTextDocument, page_height: float) -> list[tuple[int, str, int, float]]:
+    """(level, text, page from 0, how far down that page) for each heading in a laid-out document."""
     layout = document.documentLayout()
     out = []
     block = document.begin()
@@ -237,9 +252,36 @@ def heading_pages(document: QTextDocument, page_height: float) -> list[tuple[int
         level = block.blockFormat().headingLevel()
         if level:
             top = layout.blockBoundingRect(block).top()
-            out.append((level, block.text().strip(), int(top // page_height)))
+            page = int(top // page_height)
+            out.append((level, block.text().strip(), page, top - page * page_height))
         block = block.next()
     return out
+
+
+def heading_pages(document: QTextDocument, page_height: float) -> list[tuple[int, str, int]]:
+    """(level, text, page from 0) for each heading in a laid-out document."""
+    return [(level, text, page) for level, text, page, _y in heading_positions(document, page_height)]
+
+
+def contents_rows(document: QTextDocument, page_height: float) -> list[tuple[int, float, float]]:
+    """(page from 0, top, bottom) of each row of a laid-out contents page, in order (0.25.0)."""
+    from PySide6.QtGui import QTextCursor
+
+    layout = document.documentLayout()
+    rows: dict[int, tuple[int, float, float]] = {}
+    block = document.begin()
+    while block.isValid():
+        cursor = QTextCursor(block)
+        table = cursor.currentTable()
+        if table is not None:
+            cell = table.cellAt(cursor)
+            if cell.column() == 0 and cell.row() not in rows:
+                rect = layout.blockBoundingRect(block)
+                page = int(rect.top() // page_height)
+                top = rect.top() - page * page_height
+                rows[cell.row()] = (page, top, top + rect.height())
+        block = block.next()
+    return [rows[row] for row in sorted(rows)]
 
 
 def keep_headings_with_text(document: QTextDocument, page_height: float, room: float = ORPHAN_PX) -> int:
@@ -325,15 +367,18 @@ def to_pdf(data: dict) -> bytes:
         cover.setHtml(cover_markup(data, meta))
         # A third of the way down, as covers are (QTextDocument has no top margin to give it).
         parts.append((cover, 1, False, page_height * COVER_DROP))
+    entries: list[tuple[int, str, int, float]] = []
+    toc_at = None
     if meta["toc"]:
-        entries = [(level, text, page) for level, text, page in heading_pages(document, page_height)
+        entries = [(level, text, page, y) for level, text, page, y in heading_positions(document, page_height)
                    if level <= 3 and not (level == 1)]
         before = len(parts)
+        toc_at = before
         toc = _document(font, width, page_height)
-        toc.setHtml(contents_markup([(level, text, 0) for level, text, _page in entries]))
+        toc.setHtml(contents_markup([(level, text, 0) for level, text, _page, _y in entries]))
         toc_pages = max(1, toc.pageCount())
         first_body_page = before + toc_pages + 1   # pages are numbered from 1
-        toc.setHtml(contents_markup([(level, text, first_body_page + page) for level, text, page in entries]))
+        toc.setHtml(contents_markup([(level, text, first_body_page + page) for level, text, page, _y in entries]))
         parts.append((toc, max(1, toc.pageCount()), True, 0.0))
     parts.append((document, body_pages, True, 0.0))
     pages = sum(part[1] for part in parts)
@@ -368,4 +413,42 @@ def to_pdf(data: dict) -> bytes:
     finally:
         painter.end()
     buffer.close()
-    return bytes(payload.data())
+    pdf = bytes(payload.data())
+    if toc_at is None:
+        return pdf
+    import pdflinks
+
+    body_at = sum(part[1] for part in parts[:-1])
+    toc_doc = parts[toc_at][0]
+    links = contents_links(contents_rows(toc_doc, page_height), entries, toc_at, body_at,
+                           writer.pageLayout(), width)
+    return pdflinks.add_links(pdf, links)
+
+
+def contents_links(rows, entries, toc_at: int, body_at: int, layout: QPageLayout, width: float) -> list:
+    """A link from each contents row to its heading (0.25.0).
+
+    `rows` and `entries` are in the same order, one row per heading.
+    Positions on the page are device pixels from the top-left of the printed
+    area; PDF measures points from the bottom-left of the paper.
+    """
+    import pdflinks
+
+    paint = layout.paintRect(QPageLayout.Unit.Point)
+    paper = layout.fullRectPoints().height()
+    scale = paint.width() / width
+
+    def down(y: float) -> float:
+        return paper - (paint.top() + y * scale)
+
+    left, right = paint.left(), paint.left() + width * scale
+    links = []
+    for (page, top, bottom), (_level, _text, target_page, target_y) in zip(rows, entries):
+        links.append(pdflinks.Link(
+            page=toc_at + page,
+            rect=(left, down(bottom + 3), right, down(top - 3)),
+            target=body_at + target_page,
+            target_top=down(max(0.0, target_y - 6)),
+            target_left=0.0,
+        ))
+    return links

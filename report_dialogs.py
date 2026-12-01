@@ -308,7 +308,7 @@ class ExportDialog(QDialog):
 
     def __init__(self, fmt: str, scope: str, findings: int, docx_ok: bool = True, parent=None,
                  encrypted: bool = False, meta: dict | None = None, template: str = "",
-                 lab_name: str = ""):
+                 lab_name: str = "", summary: str = "", draft: str = ""):
         super().__init__(parent)
         self.setWindowTitle("Export report")
         self.setMinimumWidth(520)
@@ -362,6 +362,7 @@ class ExportDialog(QDialog):
             layout.addWidget(hint)
 
         self._build_front_matter(layout, meta, template)
+        self._build_summary(layout, summary, draft)
         for button in self.format_buttons.values():
             button.toggled.connect(self._sync_front_matter)
         self.scope_full.toggled.connect(self._sync_front_matter)
@@ -445,6 +446,49 @@ class ExportDialog(QDialog):
         self.toc.toggled.connect(self._sync_front_matter)
         self._set_template(self.template_path)
 
+    # -- the executive summary (0.25.0) ---------------------------------------------------------
+    def _build_summary(self, layout, summary: str, draft: str) -> None:
+        from PySide6.QtWidgets import QPlainTextEdit
+
+        heading = QLabel("Executive summary")
+        heading.setObjectName("FieldLabel")
+        layout.addSpacing(6)
+        layout.addWidget(heading)
+        self.summary = QPlainTextEdit()
+        self.summary.setPlainText(summary)
+        self.summary.setPlaceholderText(
+            "Optional. A few paragraphs for the reader who reads nothing else: what was tested, "
+            "the most serious findings, what to fix first. Kept with the lab; it goes after the "
+            "cover and contents. A blank line starts a new paragraph, and lines starting with - "
+            "make a list.")
+        self.summary.setTabChangesFocus(True)
+        self.summary.setFixedHeight(120)
+        layout.addWidget(self.summary)
+        self._draft = draft
+        self.btn_draft = QPushButton("Start from the findings")
+        self.btn_draft.setToolTip("Fill in a first draft from the finding counts and the most serious "
+                                  "findings, to rewrite in your own words")
+        self.btn_draft.clicked.connect(self._fill_draft)
+        self.btn_draft.setVisible(bool(draft))
+        row = QHBoxLayout()
+        row.addWidget(self.btn_draft)
+        row.addStretch(1)
+        layout.addLayout(row)
+
+    def _fill_draft(self) -> None:
+        """Put the draft in, under anything already written, as one undoable step."""
+        from PySide6.QtGui import QTextCursor
+
+        cursor = self.summary.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        existing = self.summary.toPlainText().strip()
+        cursor.insertText(("\n\n" if existing else "") + self._draft)
+        self.summary.setTextCursor(cursor)
+        self.summary.setFocus()
+
+    def summary_text(self) -> str:
+        return self.summary.toPlainText()
+
     def _choose_template(self) -> None:
         from pathlib import Path
 
@@ -496,11 +540,13 @@ class ExportDialog(QDialog):
 class OutputDialog(QDialog):
     """Check command output, then file it as a code block."""
 
-    def __init__(self, text: str, where: str, can_attach: bool, parent=None):
+    def __init__(self, text: str, where: str, can_attach: bool, parent=None, label: str | None = None):
+        """`label` given (several commands from a session, 0.25.0): the label to start with, and
+        `text` kept whole, every command at its prompt, rather than split at its first line."""
         super().__init__(parent)
         self.setWindowTitle("File command output")
         self.setMinimumSize(620, 420)
-        command, output = split_command(text)
+        command, output = split_command(text) if label is None else (label, text)
 
         self.command = QLineEdit(command)
         self.command.setPlaceholderText("The command that produced it (optional)")

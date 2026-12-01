@@ -7,6 +7,10 @@ command and output to the usual command output window, so it is checked
 before it reaches lab.md; **Copy** puts it on the clipboard as it was typed
 and shown. **Record a terminal...** opens a new recorded terminal.
 
+Several commands (0.25.0): Ctrl+click or Shift+click picks more than one,
+and File and Copy then take them all, in the order they ran, as one code
+block with each command at its `$` prompt.
+
 The window reads and signals; the app files and records (see termcapture.py).
 """
 
@@ -43,6 +47,8 @@ def _mono() -> QFont:
 class SessionsDialog(QDialog):
     # The pasted text of one command and its output, to file into the report.
     file_requested = Signal(str)
+    # (text, label): several commands and their outputs as they ran, as one block (0.25.0).
+    file_many_requested = Signal(str, str)
     record_requested = Signal()
 
     def __init__(self, folder: Path | None, read_text, parent=None, where: str = ""):
@@ -63,8 +69,10 @@ class SessionsDialog(QDialog):
         self.search.textChanged.connect(self._filter)
         self.commands = QListWidget()
         self.commands.setFont(_mono())
-        self.commands.currentRowChanged.connect(self._show_command)
-        self.commands.itemDoubleClicked.connect(lambda _i: self._file())
+        self.commands.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
+        self.commands.setToolTip("Ctrl+click or Shift+click to pick several commands")
+        self.commands.itemSelectionChanged.connect(self._show_command)
+        self.commands.itemDoubleClicked.connect(self._file_one)
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setFont(_mono())
@@ -171,28 +179,33 @@ class SessionsDialog(QDialog):
             self.output.setPlainText("")
         self._sync()
 
-    def _current(self) -> dict | None:
-        row = self.commands.currentItem()
-        if row is None:
-            return None
-        return self._commands[row.data(Qt.ItemDataRole.UserRole)]
+    def _picked(self) -> list[dict]:
+        """The commands picked, in the order they ran (not the order they were clicked)."""
+        rows = sorted(self.commands.row(item) for item in self.commands.selectedItems())
+        return [self._commands[self.commands.item(row).data(Qt.ItemDataRole.UserRole)] for row in rows]
 
-    def _show_command(self, _row: int) -> None:
-        item = self._current()
-        self.output.setPlainText(termcapture.as_pasted(item) if item else "")
+    def _current(self) -> dict | None:
+        picked = self._picked()
+        return picked[0] if len(picked) == 1 else None
+
+    def _show_command(self, *_args) -> None:
+        self.output.setPlainText(termcapture.as_pasted_many(self._picked()))
         self._sync()
 
     def _sync(self) -> None:
-        has = self._current() is not None
-        self.btn_copy.setEnabled(has)
-        self.btn_file.setEnabled(has)
+        count = len(self._picked())
+        self.btn_copy.setEnabled(count > 0)
+        self.btn_file.setEnabled(count > 0)
+        self.btn_file.setText(f"File {count} commands into the report..." if count > 1
+                              else "File into the report...")
+        self.btn_copy.setText(f"Copy {count}" if count > 1 else "Copy")
         self.btn_copy_all.setEnabled(bool(self._commands))
 
     # -- actions ------------------------------------------------------------------------------------
     def _copy(self) -> None:
-        item = self._current()
-        if item:
-            QApplication.clipboard().setText(termcapture.as_pasted(item))
+        picked = self._picked()
+        if picked:
+            QApplication.clipboard().setText(termcapture.as_pasted_many(picked))
 
     def _copy_all(self) -> None:
         text = getattr(self, "_session_text", "")
@@ -200,6 +213,21 @@ class SessionsDialog(QDialog):
             QApplication.clipboard().setText(text)
 
     def _file(self) -> None:
-        item = self._current()
-        if item:
-            self.file_requested.emit(termcapture.as_pasted(item))
+        picked = self._picked()
+        if len(picked) == 1:
+            self.file_requested.emit(termcapture.as_pasted(picked[0]))
+        elif picked:
+            self.file_many_requested.emit(termcapture.as_pasted_many(picked), many_label(picked))
+
+    def _file_one(self, row: QListWidgetItem) -> None:
+        """Double-click: that command alone, whatever else is picked."""
+        self.file_requested.emit(termcapture.as_pasted(self._commands[row.data(Qt.ItemDataRole.UserRole)]))
+
+
+def many_label(picked: list[dict]) -> str:
+    """The label for several commands filed together: the first, and how many more."""
+    first = picked[0]["command"].strip()
+    if len(first) > 60:
+        first = first[:57] + "..."
+    others = len(picked) - 1
+    return f"{first} (+{others} more)" if others else first
