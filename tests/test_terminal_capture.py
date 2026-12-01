@@ -312,7 +312,7 @@ def test_the_sessions_window(tmp_path):
     assert dialog.commands.count() == 1 and dialog.count.text() == "1 of 4 commands"
     assert "No such file" in dialog.output.toPlainText()
     filed = []
-    dialog.file_requested.connect(filed.append)
+    dialog.file_requested.connect(lambda text, snip: filed.append(text))
     dialog.btn_file.click()
     assert filed == ["$ ls -a /etc/host\nls: cannot access '/etc/host': No such file or directory\n"]
     dialog.btn_copy.click()
@@ -384,8 +384,8 @@ def test_picking_several_commands(tmp_path):
     expected = termcapture.as_pasted(picked[0]) + termcapture.as_pasted(picked[1])
     assert dialog.output.toPlainText() == expected
     many, one = [], []
-    dialog.file_many_requested.connect(lambda text, label: many.append((text, label)))
-    dialog.file_requested.connect(one.append)
+    dialog.file_many_requested.connect(lambda text, label, snip: many.append((text, label)))
+    dialog.file_requested.connect(lambda text, snip: one.append(text))
     dialog.btn_file.click()
     assert many == [(expected, f"{picked[0]['command']} (+1 more)")] and one == []
     dialog.btn_copy.click()

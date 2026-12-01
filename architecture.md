@@ -364,6 +364,28 @@ in the save folder itself. `sessionview.SessionsDialog` only reads (through
 `vault.read_text`) and signals; filing goes through `file_output(text=...)`,
 the same command output window as Ctrl+Alt+O.
 
+**Command times (0.26.0).** On Linux `record_here` notes the start in
+`<raw>.start` and runs `script -T <raw>.timing` (the Python pty fallback
+writes the same simple format itself). `clean_timed` maps the timing file's
+byte counts to character offsets with an incremental UTF-8 decoder (a
+multi-byte character cut between two chunks counts once), after the
+`Script started on` line script writes but does not time. The screen model
+skips OSC and charset escapes in place rather than stripping them first, so
+offsets stay those of the recording, and records for each row the time of
+the first newline that leaves it. On Windows the transcript is started with
+`-IncludeInvocationHeader`; `_invocation_times` turns each
+stars / `Command start time: yyyyMMddHHmmss` / stars block into the time of
+the command line after it, and `_strip_transcript_frame` keeps the end
+block's `End time`. The result travels as `{line: epoch}` with the session's
+end under `SESSION_END` (-1); `times_json` keeps only the prompt lines and
+the end, written beside the session as `<session>.times` through
+`storage.write_atomic`, so it is encrypted in an encrypted lab like the
+session. `commands(text, times)` adds `time` and `until` (the next prompt's
+time, empty prompts included, or the end). The Sessions window reads
+`lab.snip_rows` times and lists the snips between `time` and `until`; the
+first is passed with the file signal to `file_output(attach_to=...)`, which
+offers it in the output window's attach box, ticked.
+
 ## Clip edits (0.22.0)
 
 A clip's edits are data: `<clip>.clip.json` holds `{"trim": [start_ms,

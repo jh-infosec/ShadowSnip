@@ -25,21 +25,43 @@ carriage returns, backspaces and the cursor moves and erases shells use to
 redraw the line being typed, so `ls -la` typed with corrections comes out as
 `ls -la`. Full-screen programs (vim, less, htop) come out as whatever text they
 left, which is rarely useful; the commands around them are fine.
+
+## When each command ran (0.26.0)
+
+On Linux `script` also writes a timing file (`-T`: how long before each chunk
+of output, and how many bytes), and the recorder notes the moment it started
+in a `.start` file. `clean_timed` walks the recording with both, and notes
+when each line was ended by Enter. On Windows the transcript is started with
+`-IncludeInvocationHeader`, which puts `Command start time: yyyyMMddHHmmss`
+in a block of stars before every command; the cleaning takes the time and
+drops the block. Either way the times are kept beside the session, in
+`<session>.times` (the prompt lines' times, and when the session ended), and
+`commands(text, times)` gives each command its `time` and `until`: when the
+next command was entered, so the time spent reading its output and snipping
+it counts as part of it.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import time
+from bisect import bisect_right
+from datetime import datetime
 from pathlib import Path
 
 SESSIONS = "sessions"
 SUFFIX = ".session.txt"
 DONE = ".done"
+# Beside the raw recording while it records (0.26.0): script's timing, and when it started.
+TIMING = ".timing"
+START = ".start"
+# Beside a filed session: when its commands ran (0.26.0).
+TIMES = ".times"
 MAX_RAW_BYTES = 50 * 1024 * 1024   # a session bigger than this is cut at this size
 
 # A shell prompt and the command after it: "$ cmd", "# cmd", "user@host:~$ cmd",
@@ -78,10 +100,86 @@ def clean(raw: bytes | str) -> str:
     column) move about, and erases (to the end of the line, below the cursor)
     clear. zsh's redraws and completion listings come out as the final line.
     """
-    text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
-    text = _OSC.sub("", text)
-    text = _OTHER_ESC.sub("", text)
+    return clean_timed(raw)[0]
+
+
+def parse_timing(timing: bytes | str | None) -> list[tuple[int, float]]:
+    """script's simple timing format as [(bytes so far, seconds since the start)].
+
+    Each line is "<delay> <bytes>": the delay before that many bytes of output.
+    A line that is not two numbers (another format, a cut-off last line) ends it.
+    """
+    if not timing:
+        return []
+    text = timing.decode("ascii", "replace") if isinstance(timing, (bytes, bytearray)) else str(timing)
+    out: list[tuple[int, float]] = []
+    total, clock = 0, 0.0
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            break
+        try:
+            delay, count = float(parts[0]), int(parts[1])
+        except ValueError:
+            break
+        if delay < 0 or count < 0:
+            break
+        clock += delay
+        total += count
+        out.append((total, clock))
+    return out
+
+
+def _char_timeline(raw: bytes, chunks: list[tuple[int, float]], started: float) -> tuple[list[int], list[float]]:
+    """(character offsets, times): the time the character at each offset arrived.
+
+    The timing counts bytes; the cleaning walks decoded characters. Each chunk
+    is decoded in turn with an incremental decoder, so a character split across
+    two chunks is counted once, in the chunk that finishes it.
+    """
+    import codecs
+
+    # script writes a "Script started on ..." line into the recording that the
+    # timing file does not count: the output it times begins after it.
+    base = 0
+    if raw.startswith(b"Script started on "):
+        base = raw.find(b"\n") + 1
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    ends: list[int] = []
+    times: list[float] = []
+    chars = len(raw[:base].decode("utf-8", "replace"))
+    previous = 0
+    for total, clock in chunks:
+        chars += len(decoder.decode(raw[base + previous:base + total]))
+        previous = total
+        ends.append(chars)
+        times.append(started + clock)
+    return ends, times
+
+
+def clean_timed(raw: bytes | str, timing: bytes | str | None = None,
+                started: float | None = None) -> tuple[str, dict[int, float]]:
+    """`clean`, and when each line of the result was ended, as {line index: epoch seconds},
+    with the session's end under SESSION_END.
+
+    Times come from script's timing file with the recording's start (Linux),
+    or from PowerShell's invocation headers (Windows). Without either, {}.
+    """
+    is_bytes = isinstance(raw, (bytes, bytearray))
+    text = raw.decode("utf-8", "replace") if is_bytes else str(raw)
+    ends: list[int] = []
+    stamps: list[float] = []
+    if timing and started is not None and is_bytes:
+        ends, stamps = _char_timeline(bytes(raw), parse_timing(timing), float(started))
+
+    def time_at(offset: int) -> float | None:
+        if not ends:
+            return None
+        index = bisect_right(ends, offset)
+        return stamps[min(index, len(stamps) - 1)]
+
     rows: list[list[str]] = [[]]
+    ended: dict[int, float] = {}
     row = col = 0
     pos = 0
     length = len(text)
@@ -92,6 +190,12 @@ def clean(raw: bytes | str) -> str:
     while pos < length:
         ch = text[pos]
         if ch == "\x1b":
+            # Title and other OSC strings, and character set and keypad switches:
+            # skipped in place, so positions stay those of the recording.
+            other = _OSC.match(text, pos) or _OTHER_ESC.match(text, pos)
+            if other:
+                pos = other.end()
+                continue
             found = _CSI.match(text, pos)
             if found:
                 params, final = found.group(1), found.group(3)
@@ -110,6 +214,8 @@ def clean(raw: bytes | str) -> str:
                     if mode == 0:
                         del current[col:]
                         del rows[row + 1:]
+                        for gone in [r for r in ended if r > row]:
+                            del ended[gone]
                 elif final == "A":
                     row = max(0, row - n)
                 elif final == "B":
@@ -132,6 +238,10 @@ def clean(raw: bytes | str) -> str:
             pos += 2   # an escape we do not know: drop it and the next character
             continue
         if ch == "\n":
+            if ends and row not in ended:
+                when = time_at(pos)
+                if when is not None:
+                    ended[row] = when
             row += 1
             col = 0
             if row == len(rows):
@@ -150,9 +260,53 @@ def clean(raw: bytes | str) -> str:
                 current.append(ch)
             col += 1
         pos += 1
-    lines = ["".join(r).rstrip() for r in rows]
-    lines = [l for l in lines if not (l.startswith("Script started on ") or l.startswith("Script done on "))]
-    return _strip_transcript_frame("\n".join(lines)).strip("\n") + "\n"
+    pairs = [("".join(r).rstrip(), ended.get(i)) for i, r in enumerate(rows)]
+    pairs = [p for p in pairs if not (p[0].startswith("Script started on ") or p[0].startswith("Script done on "))]
+    pairs = _invocation_times(pairs)
+    pairs = _strip_transcript_frame(pairs)
+    known = [when for _l, when in pairs if when is not None] + stamps[-1:]
+    while pairs and not pairs[0][0]:
+        pairs.pop(0)
+    while pairs and not pairs[-1][0]:
+        pairs.pop()
+    text_out = "\n".join(p[0] for p in pairs) + "\n"
+    times = {i: when for i, (_l, when) in enumerate(pairs) if when is not None}
+    if known:
+        times[SESSION_END] = max(known)
+    return text_out, times
+
+
+# The key in a times dict for when the session ended.
+SESSION_END = -1
+_STARS = "**********************"
+_INVOKED = re.compile(r"^Command start time: (\d{14})$")
+_END_TIME = re.compile(r"^End time: (\d{14})$")
+
+
+def _local_epoch(stamp: str) -> float | None:
+    try:
+        return datetime.strptime(stamp, "%Y%m%d%H%M%S").timestamp()
+    except ValueError:
+        return None
+
+
+def _invocation_times(pairs: list[tuple[str, float | None]]) -> list[tuple[str, float | None]]:
+    """PowerShell's per-command header (stars, Command start time, stars): its time to the
+    command line after it, and the block dropped."""
+    out: list[tuple[str, float | None]] = []
+    index = 0
+    while index < len(pairs):
+        text = pairs[index][0]
+        if (text == _STARS and index + 3 < len(pairs) and pairs[index + 2][0] == _STARS
+                and _INVOKED.match(pairs[index + 1][0])):
+            when = _local_epoch(_INVOKED.match(pairs[index + 1][0]).group(1))
+            command, known = pairs[index + 3]
+            out.append((command, known if known is not None else when))
+            index += 4
+            continue
+        out.append(pairs[index])
+        index += 1
+    return out
 
 
 # A right-hand prompt left on the command line (zsh RPROMPT): a long run of
@@ -160,18 +314,27 @@ def clean(raw: bytes | str) -> str:
 _RIGHT_PROMPT = re.compile(r"\s{8,}\S{1,24}$")
 
 
-def _strip_transcript_frame(text: str) -> str:
-    """PowerShell's transcript starts and ends with a block of stars and details: drop them."""
-    lines = text.split("\n")
-    stars = [i for i, line in enumerate(lines) if line.startswith("**********************")]
+def _strip_transcript_frame(pairs: list[tuple[str, float | None]]) -> list[tuple[str, float | None]]:
+    """PowerShell's transcript starts and ends with a block of stars and details: drop them.
+
+    The end block's "End time" is kept as the time of the line before it, so
+    the last command knows when the session ended (0.26.0).
+    """
+    lines = list(pairs)
+    stars = [i for i, (line, _t) in enumerate(lines) if line.startswith(_STARS)]
     if len(stars) >= 2 and stars[0] < 3:
         lines = lines[stars[1] + 1:]
-        if "Transcript started, output file is" in "\n".join(lines[:2]):
-            lines = [l for l in lines[:2] if "Transcript started" not in l] + lines[2:]
-        tail = [i for i, line in enumerate(lines) if line.startswith("**********************")]
-        if tail and len(lines) - tail[0] < 8:
-            lines = lines[:tail[0]]
-    return "\n".join(lines)
+        if "Transcript started, output file is" in "\n".join(l for l, _t in lines[:2]):
+            lines = [p for p in lines[:2] if "Transcript started" not in p[0]] + lines[2:]
+        tail = [i for i, (line, _t) in enumerate(lines) if line.startswith(_STARS)]
+        if tail and len(lines) - tail[-1] < 8:
+            start = tail[-2] if len(tail) >= 2 and tail[-1] - tail[-2] < 6 else tail[-1]
+            ended = next((_local_epoch(m.group(1)) for l, _t in lines[start:]
+                          for m in [_END_TIME.match(l)] if m), None)
+            lines = lines[:start]
+            if ended is not None:
+                lines.append(("", ended))   # trimmed as blank, but its time is the session's end
+    return lines
 
 
 # -- commands ---------------------------------------------------------------------------------------
@@ -205,14 +368,24 @@ def _match_prompt(line: str, learned: set[str]) -> tuple[bool, str]:
     return False, ""
 
 
-def commands(text: str) -> list[dict]:
-    """The session as [{"command", "output", "prompt"}], in order. `exit` at the end is left out."""
+def commands(text: str, times: dict | None = None) -> list[dict]:
+    """The session as [{"command", "output", "prompt", "line", "time", "until"}], in order.
+
+    `exit` at the end is left out. With `times` (from clean_timed, or a
+    `.times` file), "time" is when the command was entered and "until" when
+    the next one was (an empty prompt counts), or the session ended; both
+    epoch seconds, or None when not known (0.26.0).
+    """
+    times = times or {}
     out: list[dict] = []
+    prompts: list[int] = []
     current: dict | None = None
     all_lines = text.split("\n")
     learned = learned_prompts(all_lines)
-    for line in all_lines:
+    for number, line in enumerate(all_lines):
         is_prompt, typed = _match_prompt(line, learned)
+        if is_prompt:
+            prompts.append(number)
         if is_prompt and not typed:
             if current is not None:
                 out.append(current)
@@ -221,21 +394,76 @@ def commands(text: str) -> list[dict]:
         if is_prompt:
             if current is not None:
                 out.append(current)
-            current = {"command": _RIGHT_PROMPT.sub("", typed).strip(), "output": [], "prompt": line}
+            current = {"command": _RIGHT_PROMPT.sub("", typed).strip(), "output": [], "prompt": line,
+                       "line": number}
             continue
         if current is not None:
             current["output"].append(line)
     if current is not None:
         out.append(current)
+    end = times.get(SESSION_END)
     result = []
     for item in out:
         lines = item["output"]
         while lines and (not lines[-1].strip() or lines[-1].lstrip().startswith(KALI_TOP)):
             lines.pop()   # the next prompt's first line belongs to it, not to this output
-        result.append({"command": item["command"], "output": "\n".join(lines), "prompt": item["prompt"]})
+        later = [times[p] for p in prompts if p > item["line"] and p in times]
+        result.append({"command": item["command"], "output": "\n".join(lines), "prompt": item["prompt"],
+                       "line": item["line"], "time": times.get(item["line"]),
+                       "until": later[0] if later else end})
     while result and result[-1]["command"].strip() in ("exit", "logout", "Stop-Transcript"):
         result.pop()
     return result
+
+
+# -- the times file (0.26.0) ----------------------------------------------------------------------
+def times_path(session: Path) -> Path:
+    """`2026-12-01_08-15-00_smb.session.txt` -> `2026-12-01_08-15-00_smb.session.times`."""
+    session = Path(session)
+    return session.with_name(session.name[: -len(".txt")] + TIMES) if session.name.endswith(SUFFIX) \
+        else session.with_name(session.name + TIMES)
+
+
+def times_json(text: str, times: dict) -> bytes:
+    """What goes in the times file: only the prompt lines' times and the end, not every line's."""
+    learned = learned_prompts(text.split("\n"))
+    keep = {str(i): round(t, 3) for i, t in times.items()
+            if i >= 0 and i < len(text.split("\n")) and _match_prompt(text.split("\n")[i], learned)[0]}
+    payload = {"version": 1, "lines": keep}
+    if SESSION_END in times:
+        payload["end"] = round(times[SESSION_END], 3)
+    return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+
+def read_times(data: bytes | str | None) -> dict[int, float]:
+    """A times file's contents as {line: epoch, SESSION_END: epoch}; {} for anything unreadable."""
+    if not data:
+        return {}
+    try:
+        payload = json.loads(data)
+        out = {int(k): float(v) for k, v in dict(payload.get("lines") or {}).items()}
+        if payload.get("end") is not None:
+            out[SESSION_END] = float(payload["end"])
+        return out
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def clock(when: float | None) -> str:
+    """"08:15:03", local time, or "" when not known."""
+    return time.strftime("%H:%M:%S", time.localtime(when)) if when else ""
+
+
+def took(start: float | None, end: float | None) -> str:
+    """"2 min 10 s", "14 s", "1 min", "1 h 3 min", or "" when not known."""
+    if not start or not end or end < start:
+        return ""
+    seconds = int(round(end - start))
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds // 60} min {seconds % 60} s" if seconds % 60 else f"{seconds // 60} min"
+    return f"{seconds // 3600} h {seconds % 3600 // 60} min"
 
 
 def as_pasted(item: dict) -> str:
@@ -291,25 +519,57 @@ def record_here(path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
         command = ["powershell.exe", "-NoLogo", "-NoExit", "-Command",
-                   f"Start-Transcript -Path '{path}' -Append | Out-Null; "
+                   f"Start-Transcript -Path '{path}' -Append -IncludeInvocationHeader | Out-Null; "
                    "Write-Host 'ShadowSnip is recording this PowerShell. Type exit to stop.'"]
         return subprocess.call(command)
+    timing = Path(str(path) + TIMING)
+    _note_start(path)
     script = shutil.which("script")
     if script:
         env = dict(os.environ, SHADOWSNIP_CAPTURE="1")
-        return subprocess.call([script, "-q", "-f", str(path)], env=env)
+        return subprocess.call([script, "-q", "-f", "-T", str(timing), str(path)], env=env)
     import pty
 
-    with open(path, "ab") as log:
+    with open(path, "ab") as log, open(timing, "a") as clock_log:
+        last = [time.time()]
+
         def read(fd):
             data = os.read(fd, 4096)
             if log.tell() < MAX_RAW_BYTES:
                 log.write(data)
                 log.flush()
+                now = time.time()
+                clock_log.write(f"{now - last[0]:.6f} {len(data)}\n")
+                clock_log.flush()
+                last[0] = now
             return data
 
         status = pty.spawn(shell_for_capture(), read)
     return os.waitstatus_to_exitcode(status) if hasattr(os, "waitstatus_to_exitcode") else 0
+
+
+def _note_start(path: Path) -> None:
+    """When the recording starts, for the timing file's delays to count from (0.26.0)."""
+    try:
+        Path(str(path) + START).write_text(f"{time.time():.6f}\n")
+    except OSError:
+        pass
+
+
+def read_timing(path: Path) -> tuple[bytes | None, float | None]:
+    """The timing file and start time beside a raw recording, or (None, None)."""
+    try:
+        timing = Path(str(path) + TIMING).read_bytes()
+        started = float(Path(str(path) + START).read_text().strip())
+    except (OSError, ValueError):
+        return None, None
+    return timing, started
+
+
+def leftovers(path: Path) -> list[Path]:
+    """Everything a recording leaves beside the raw file, to delete once it is filed."""
+    path = Path(path)
+    return [path] + [Path(str(path) + extra) for extra in (DONE, TIMING, START)]
 
 
 TERMINALS = (
@@ -343,7 +603,7 @@ def open_recorded_terminal(path: Path, program: list[str]):
     path = Path(path)
     done = path.with_name(path.name + DONE)
     if sys.platform == "win32":
-        command = ("Start-Transcript -Path '{0}' -Append | Out-Null; "
+        command = ("Start-Transcript -Path '{0}' -Append -IncludeInvocationHeader | Out-Null; "
                    "$host.UI.RawUI.WindowTitle = 'ShadowSnip is recording this PowerShell (type exit to stop)'; "
                    "Write-Host 'ShadowSnip is recording this PowerShell. Type exit to stop.'; "
                    "Register-EngineEvent PowerShell.Exiting -Action {{ Stop-Transcript | Out-Null; "

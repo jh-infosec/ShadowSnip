@@ -1,6 +1,30 @@
 # Changelog
 
-## Latest: 0.25.0
+## Latest: 0.26.0
+
+Terminal capture extras.
+
+**Added**: **when each command ran**. A session recorded from 0.26.0 shows
+each command's time in the Sessions window, and under its output when it was
+entered, how long until the next command, and the lab's snips taken in that
+time. **File into the report...** then offers to show the output under the
+first of those snips (**Show it under snip 004, taken while it ran**,
+ticked), so it lands under the screenshot of it. Several commands picked
+together take the snips from the first one's start to the last one's end.
+
+On Linux `script` writes a timing file beside the recording (`-T`), on
+Windows PowerShell's transcript gets a header with the start time before
+each command (`-IncludeInvocationHeader`, which the cleaning removes). The
+times are kept beside the session as `<session>.times`, encrypted in an
+encrypted lab. Older sessions have no times and look as they did.
+
+New: `termcapture.clean_timed`, `parse_timing`, `read_timing`, `times_path`,
+`times_json`, `read_times`, `clock`, `took`, `leftovers`; `commands()` takes
+the times and gives `line`, `time` and `until`; `SessionsDialog(snips=...)`;
+`file_output(attach_to=...)`. The Sessions window's file signals carry the
+snip as their last argument.
+
+## 0.25.0
 
 Report polish.
 

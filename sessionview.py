@@ -11,6 +11,12 @@ Several commands (0.25.0): Ctrl+click or Shift+click picks more than one,
 and File and Copy then take them all, in the order they ran, as one code
 block with each command at its `$` prompt.
 
+Times (0.26.0): a session recorded with times shows each command's time in
+the list, and under the output when it was entered, how long until the next
+command, and the lab's snips taken in that time. Filing it offers the first
+of those snips to show it under, ticked: the output lands under the
+screenshot of it.
+
 The window reads and signals; the app files and records (see termcapture.py).
 """
 
@@ -45,20 +51,23 @@ def _mono() -> QFont:
 
 
 class SessionsDialog(QDialog):
-    # The pasted text of one command and its output, to file into the report.
-    file_requested = Signal(str)
-    # (text, label): several commands and their outputs as they ran, as one block (0.25.0).
-    file_many_requested = Signal(str, str)
+    # (text, snip): one command and its output, to file into the report, and the
+    # snip taken while it ran ("" if none) to show it under (0.26.0).
+    file_requested = Signal(str, str)
+    # (text, label, snip): several commands and their outputs as they ran, as one block (0.25.0).
+    file_many_requested = Signal(str, str, str)
     record_requested = Signal()
 
-    def __init__(self, folder: Path | None, read_text, parent=None, where: str = ""):
-        """`folder` holds `sessions/`; `read_text(path)` reads one (decrypting in an encrypted lab)."""
+    def __init__(self, folder: Path | None, read_text, parent=None, where: str = "", snips=None):
+        """`folder` holds `sessions/`; `read_text(path)` reads one (decrypting in an encrypted lab).
+        `snips`: the lab's snip rows (lab.snip_rows), to show which were taken while a command ran."""
         super().__init__(parent)
         self.setWindowTitle("ShadowSnip - terminal sessions")
         self.resize(1100, 640)
         self._folder = Path(folder) if folder is not None else None
         self._read_text = read_text
         self._commands: list[dict] = []
+        self._snips = snip_times(snips or [])
 
         self.sessions = QListWidget()
         self.sessions.setMinimumWidth(200)
@@ -79,6 +88,9 @@ class SessionsDialog(QDialog):
         self.output.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.count = QLabel("")
         self.count.setObjectName("FieldLabel")
+        self.when = QLabel("")
+        self.when.setObjectName("FieldLabel")
+        self.when.setWordWrap(True)
 
         self.btn_record = QPushButton("Record a terminal...")
         self.btn_record.setToolTip("Open a new terminal window that ShadowSnip records until you type exit")
@@ -101,10 +113,15 @@ class SessionsDialog(QDialog):
         middle_layout.addWidget(self.search)
         middle_layout.addWidget(self.commands, 1)
         middle_layout.addWidget(self.count)
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addWidget(self.output, 1)
+        right_layout.addWidget(self.when)
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(self.sessions)
         split.addWidget(middle)
-        split.addWidget(self.output)
+        split.addWidget(right)
         split.setSizes([220, 380, 500])
 
         buttons = QHBoxLayout()
@@ -149,15 +166,20 @@ class SessionsDialog(QDialog):
         item = self.sessions.item(row)
         if item is None:
             return
+        path = Path(item.data(Qt.ItemDataRole.UserRole))
         try:
-            text = self._read_text(Path(item.data(Qt.ItemDataRole.UserRole)))
+            text = self._read_text(path)
         except OSError as exc:
             self._commands = []
             self.output.setPlainText(f"Could not read this session: {exc}")
             self._filter()
             return
+        try:
+            times = termcapture.read_times(self._read_text(termcapture.times_path(path)))
+        except (OSError, ValueError):
+            times = {}   # recorded before 0.26.0, or without times
         self._session_text = text
-        self._commands = termcapture.commands(text)
+        self._commands = termcapture.commands(text, times)
         self._filter()
 
     def _filter(self) -> None:
@@ -166,7 +188,8 @@ class SessionsDialog(QDialog):
         for index, item in enumerate(self._commands):
             if needle and needle not in item["command"].lower() and needle not in item["output"].lower():
                 continue
-            row = QListWidgetItem(item["command"])
+            stamp = termcapture.clock(item.get("time"))
+            row = QListWidgetItem(f"{stamp}  {item['command']}" if stamp else item["command"])
             row.setData(Qt.ItemDataRole.UserRole, index)
             lines = item["output"].count("\n") + 1 if item["output"] else 0
             row.setToolTip(f"{lines} line{'s' if lines != 1 else ''} of output")
@@ -189,8 +212,23 @@ class SessionsDialog(QDialog):
         return picked[0] if len(picked) == 1 else None
 
     def _show_command(self, *_args) -> None:
-        self.output.setPlainText(termcapture.as_pasted_many(self._picked()))
+        picked = self._picked()
+        self.output.setPlainText(termcapture.as_pasted_many(picked))
+        self.when.setText(when_text(picked, self._taken_during(picked)))
+        self.when.setVisible(bool(self.when.text()))
         self._sync()
+
+    def _taken_during(self, picked: list[dict]) -> list[tuple[float, dict]]:
+        """The lab's snips taken from the first picked command until the one after the last."""
+        if not picked or picked[0].get("time") is None:
+            return []
+        start = picked[0]["time"]
+        end = picked[-1].get("until") or picked[-1]["time"]
+        return [(when, row) for when, row in self._snips if start <= when <= end]
+
+    def _snip_for(self, picked: list[dict]) -> str:
+        taken = self._taken_during(picked)
+        return str(taken[0][1].get("file", "")) if taken else ""
 
     def _sync(self) -> None:
         count = len(self._picked())
@@ -215,13 +253,55 @@ class SessionsDialog(QDialog):
     def _file(self) -> None:
         picked = self._picked()
         if len(picked) == 1:
-            self.file_requested.emit(termcapture.as_pasted(picked[0]))
+            self.file_requested.emit(termcapture.as_pasted(picked[0]), self._snip_for(picked))
         elif picked:
-            self.file_many_requested.emit(termcapture.as_pasted_many(picked), many_label(picked))
+            self.file_many_requested.emit(termcapture.as_pasted_many(picked), many_label(picked),
+                                          self._snip_for(picked))
 
     def _file_one(self, row: QListWidgetItem) -> None:
         """Double-click: that command alone, whatever else is picked."""
-        self.file_requested.emit(termcapture.as_pasted(self._commands[row.data(Qt.ItemDataRole.UserRole)]))
+        item = self._commands[row.data(Qt.ItemDataRole.UserRole)]
+        self.file_requested.emit(termcapture.as_pasted(item), self._snip_for([item]))
+
+
+def snip_times(rows) -> list[tuple[float, dict]]:
+    """(epoch, row) for each snip row whose time can be read, oldest first."""
+    from datetime import datetime
+
+    out = []
+    for row in rows:
+        try:
+            when = datetime.strptime(str(row.get("time", "")), "%Y-%m-%d %H:%M:%S").timestamp()
+        except ValueError:
+            continue
+        out.append((when, row))
+    return sorted(out, key=lambda pair: pair[0])
+
+
+def _number(row: dict) -> str:
+    number = row.get("number")
+    return f"{number:03d}" if isinstance(number, int) else str(row.get("file", ""))
+
+
+def when_text(picked: list[dict], taken: list[tuple[float, dict]]) -> str:
+    """The line under the output: when, how long, and the snips taken then."""
+    if not picked or picked[0].get("time") is None:
+        return ""
+    start, end = picked[0]["time"], picked[-1].get("until")
+    if len(picked) == 1:
+        parts = [f"Entered {termcapture.clock(start)}"]
+        span = termcapture.took(start, end)
+        if span:
+            parts.append(f"{span} until the next command")
+    else:
+        parts = [f"{termcapture.clock(start)} to {termcapture.clock(end)}" if end
+                 else f"From {termcapture.clock(start)}"]
+    if taken:
+        listed = ", ".join(f"{_number(row)} ({termcapture.clock(when)})" for when, row in taken[:6])
+        more = f" and {len(taken) - 6} more" if len(taken) > 6 else ""
+        noun = "Snip" if len(taken) == 1 else "Snips"
+        parts.append(f"{noun} taken then: {listed}{more}")
+    return ". ".join(parts) + "."
 
 
 def many_label(picked: list[dict]) -> str:

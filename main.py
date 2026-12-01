@@ -316,11 +316,16 @@ def _capture(argv: list[str]) -> int:
     cfg = config.load()
     target = Path(cfg["save_dir"]) / termcapture.SESSIONS / termcapture.session_name(name)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(termcapture.clean(termcapture.read_raw(raw)), encoding="utf-8")
-    try:
-        raw.unlink()
-    except OSError:
-        pass
+    timing, started = termcapture.read_timing(raw)
+    text, times = termcapture.clean_timed(termcapture.read_raw(raw), timing, started)
+    target.write_text(text, encoding="utf-8")
+    if times:
+        termcapture.times_path(target).write_bytes(termcapture.times_json(text, times))
+    for leftover in termcapture.leftovers(raw):
+        try:
+            leftover.unlink()
+        except OSError:
+            pass
     print(f"ShadowSnip is not running, so the session was saved as {target}")
     return 0
 
