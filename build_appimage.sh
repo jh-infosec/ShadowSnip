@@ -18,10 +18,14 @@
 #   gio-modules/              empty, for GIO_MODULE_DIR
 #   shadowsnip.desktop, shadowsnip.png, .DirIcon
 #
-# The image is packed by appimagetool, pinned to release 1.9.1 and checked
-# against its SHA-256 before it runs. Set APPIMAGETOOL to use a copy you
-# already have. appimagetool runs with --appimage-extract-and-run, so the
-# build needs no FUSE (GitHub's runners have none).
+# The image is packed by appimagetool, pinned to release 1.9.1, with the
+# AppImage runtime pinned to type2-runtime's 20251108 release (0.26.1: left to
+# itself appimagetool fetches whatever is newest, at build time). Both are
+# checked against their SHA-256 before use, and both downloads are retried,
+# since one failed download once failed a whole release. Set APPIMAGETOOL
+# and APPIMAGE_RUNTIME to use copies you already have. appimagetool runs with
+# --appimage-extract-and-run, so the build needs no FUSE (GitHub's runners
+# have none).
 
 set -euo pipefail
 
@@ -33,6 +37,20 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 TOOL_URL="https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
 TOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64"
+RUNTIME_SHA256="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
+
+# fetch <url> <sha256> <file>: download with retries, and refuse a file that does not match.
+fetch() {
+  curl -fsSL --retry 4 --retry-delay 3 --retry-all-errors -o "$3" "$1" || {
+    echo "Could not download $1" >&2
+    return 1
+  }
+  echo "$2  $3" | sha256sum -c --quiet - || {
+    echo "$(basename "$3")'s SHA-256 does not match the pinned one; not using it." >&2
+    return 1
+  }
+}
 
 [[ -x "$binary" ]] || { echo "Not an executable: $binary" >&2; exit 1; }
 [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "Not a version: $version" >&2; exit 1; }
@@ -75,17 +93,19 @@ ENTRY
 tool="${APPIMAGETOOL:-}"
 if [[ -z "$tool" ]]; then
   tool="$work/appimagetool"
-  curl -fsSL -o "$tool" "$TOOL_URL"
-  echo "$TOOL_SHA256  $tool" | sha256sum -c --quiet - || {
-    echo "appimagetool's SHA-256 does not match the pinned one; not running it." >&2
-    exit 1
-  }
+  fetch "$TOOL_URL" "$TOOL_SHA256" "$tool"
   chmod +x "$tool"
+fi
+runtime="${APPIMAGE_RUNTIME:-}"
+if [[ -z "$runtime" ]]; then
+  runtime="$work/runtime-x86_64"
+  fetch "$RUNTIME_URL" "$RUNTIME_SHA256" "$runtime"
 fi
 
 mkdir -p "$out"
 target="$(cd "$out" && pwd)/ShadowSnip-v${version}-x86_64.AppImage"
-ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream "$app" "$target" >"$work/log" 2>&1 || {
+ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream --runtime-file "$runtime" "$app" "$target" \
+  >"$work/log" 2>&1 || {
   cat "$work/log" >&2
   exit 1
 }

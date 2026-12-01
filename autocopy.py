@@ -41,10 +41,26 @@ damage, so it is fenced in:
     automatically has no business being anywhere near that.
   - ShadowSnip's own windows are skipped, so dragging the selection overlay
     does not trigger a copy.
-  - Nothing fires while a modifier is held, since Ctrl+Shift+C and Ctrl+Alt+C
-    mean other things in browsers and IDEs.
+  - Nothing fires while Ctrl, Alt or Windows is held, since Ctrl+Shift+C
+    and Ctrl+Alt+C mean other things in browsers and IDEs. Shift is the
+    exception (0.27.0): Shift+click extends a selection, so a copy that finds
+    Shift down waits for it to be let go, and the program still gets a plain
+    Ctrl+C. Waiting beats releasing Shift in the injected keystroke, which
+    would leave Windows thinking Shift is up while a finger is still on it.
   - Nothing fires for a single click that is not part of a click run, and a
     drag shorter than a few pixels is a click.
+
+The keystroke goes in through SendInput (0.27.0), all four key events in one
+call, so nothing typed at the same moment can land between Ctrl going down
+and C.
+
+Remote sessions and VMs (0.27.0). Run inside an RDP session or a VM, the
+clipboard has a second writer: the sync helper (rdpclip.exe, VMware Tools'
+vmtoolsd.exe, VirtualBox's VBoxTray.exe) takes ownership as it carries the
+clipboard to the other side, often inside the read-back. The owner check then
+saw a stranger and threw the clip away. With `auto_copy_trust_sync` on (the
+default), a known sync helper counts as the owner. Everything else still has
+to hold: the sequence number moved, focus did not, and the text is new.
 
 The hook callback itself does nothing but record state. Windows silently
 unhooks a low-level hook whose callback overruns `LowLevelHooksTimeout`, so
@@ -78,6 +94,8 @@ if sys.platform == "win32":
     _user32.GetForegroundWindow.restype = wintypes.HWND
     _user32.GetClipboardOwner.restype = wintypes.HWND
     _user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
+    _user32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
+    _user32.SendInput.restype = wintypes.UINT
     _user32.GetDoubleClickTime.restype = wintypes.UINT
     _user32.GetSystemMetrics.argtypes = [ctypes.c_int]
     _user32.GetSystemMetrics.restype = ctypes.c_int
@@ -192,6 +210,32 @@ GUEST_PROCESSES = {
     "mobaxterm.exe",
 }
 
+# Clipboard sync (0.27.0): programs that take the clipboard over to carry it to
+# the other side, so as its owner they stand in for the program the copy came
+# from. Only with `auto_copy_trust_sync`. Both ends: the helpers inside a
+# remote session or VM guest, and the clients and VM processes on the host,
+# which are skipped as places to select in (GUEST_PROCESSES) but sync the
+# host's clipboard all the same.
+SYNC_HELPERS = {
+    "rdpclip.exe",  # Remote Desktop, the session side (also Hyper-V enhanced sessions)
+    "vmtoolsd.exe",  # VMware Tools
+    "vboxtray.exe",  # VirtualBox Guest Additions
+    "prl_cc.exe",  # Parallels Tools
+    "prl_tools.exe",
+    "vdagent.exe",  # SPICE (QEMU/KVM, Proxmox)
+    "spice-vdagent.exe",
+    "mstsc.exe",  # the host side
+    "msrdc.exe",
+    "vmware.exe",
+    "vmware-vmx.exe",
+    "vmplayer.exe",
+    "virtualboxvm.exe",
+}
+
+# How long a copy that found Shift down waits for it to be let go (0.27.0).
+SHIFT_WAIT_MS = 2000
+SHIFT_POLL_MS = 25
+
 # Applications whose clipboard is none of our business. Unlike the class list
 # above, the danger here is not that the copy misfires -- it is that it works.
 # Always applied, and not switchable from Settings: the cost of being unable to
@@ -286,6 +330,12 @@ class AutoCopy(QObject):
         self._click_timer = QTimer(self)
         self._click_timer.setSingleShot(True)
         self._click_timer.timeout.connect(self._fire_click)
+        # A copy held back until Shift is let go (0.27.0).
+        self._shift_kind: str | None = None
+        self._shift_waited = 0
+        self._shift_timer = QTimer(self)
+        self._shift_timer.setInterval(SHIFT_POLL_MS)
+        self._shift_timer.timeout.connect(self._shift_tick)
 
     # -- lifecycle ---------------------------------------------------------
     @property
@@ -340,11 +390,15 @@ class AutoCopy(QObject):
         self._clicks = 0
         self._run.reset()
         self._last_text = None
+        self._shift_timer.stop()
+        self._shift_kind = None
 
     def pause(self) -> None:
         """Stop reacting without tearing the hook down, during a snip."""
         self._paused = True
         self._click_timer.stop()
+        self._shift_timer.stop()
+        self._shift_kind = None
         self._down = None
         self._clicks = 0
         self._run.reset()
@@ -398,6 +452,12 @@ class AutoCopy(QObject):
             return
 
         clicks = self._clicks
+        if clicks == 1 and self._cfg.get("auto_copy_shift_click", True) and _shift_held():
+            # Shift+click: the selection was extended to here (0.27.0).
+            self._run.reset()
+            self._clicks = 0
+            QTimer.singleShot(0, lambda: self._capture("selection"))
+            return
         if clicks < 2 or clicks > MAX_CLICKS:
             if clicks > MAX_CLICKS:
                 self._click_timer.stop()
@@ -435,6 +495,10 @@ class AutoCopy(QObject):
             return
         if _modifier_held():
             return
+        if _shift_held():
+            # Not now: a Ctrl+C sent with Shift down arrives as Ctrl+Shift+C.
+            self._wait_for_shift(kind)
+            return
 
         window = _user32.GetForegroundWindow()
         if not window or _is_own_window(window):
@@ -459,6 +523,28 @@ class AutoCopy(QObject):
         QTimer.singleShot(
             READ_BACK_MS, lambda: self._read_back(before, kind, window)
         )
+
+    def _wait_for_shift(self, kind: str) -> None:
+        if not self._cfg.get("auto_copy_shift_click", True):
+            return   # off: a selection made with Shift down is left alone, as before 0.27.0
+        self._shift_kind = kind
+        self._shift_waited = 0
+        self._shift_timer.start()
+
+    def _shift_tick(self) -> None:
+        if self._paused or not self.engaged or self._shift_kind is None:
+            self._shift_timer.stop()
+            return
+        if _shift_held():
+            self._shift_waited += SHIFT_POLL_MS
+            if self._shift_waited >= SHIFT_WAIT_MS:
+                # Still held after two seconds: not a Shift+click any more.
+                self._shift_timer.stop()
+                self._shift_kind = None
+            return
+        self._shift_timer.stop()
+        kind, self._shift_kind = self._shift_kind, None
+        self._capture(kind)
 
     def _is_blocked(self, process: str) -> bool:
         """Is this executable on the block list, spelled either way?
@@ -490,7 +576,7 @@ class AutoCopy(QObject):
         if _clipboard_sequence() == before:
             # Nothing was selected, so nothing was copied and nothing was lost.
             return
-        if not _clipboard_owner_matches(target_window):
+        if not _clipboard_owner_matches(target_window) and not self._sync_owns_clipboard():
             return
         text = _clipboard_text()
         if not text:
@@ -501,6 +587,16 @@ class AutoCopy(QObject):
             return
         self._last_text = text
         self.copied.emit(text, kind)
+
+    def _sync_owns_clipboard(self) -> bool:
+        """A remote session's or VM's clipboard sync owns it, and that is trusted (0.27.0)."""
+        if not self._cfg.get("auto_copy_trust_sync", True):
+            return False
+        try:
+            owner = _user32.GetClipboardOwner()
+        except OSError:
+            return False
+        return bool(owner) and _process_name(owner) in SYNC_HELPERS
 
 
 # -- Win32 helpers ---------------------------------------------------------
@@ -544,11 +640,20 @@ def _double_click_metrics() -> tuple[int, tuple[int, int]]:
 
 
 def _modifier_held() -> bool:
+    """Ctrl, Alt or Windows down: a copy now would be some other shortcut. (Shift is
+    `_shift_held`: it is waited out, not refused.)"""
     get = _user32.GetAsyncKeyState
     return any(
         get(key) & 0x8000
-        for key in (VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN)
+        for key in (VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN)
     )
+
+
+def _shift_held() -> bool:
+    try:
+        return bool(_user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+    except (AttributeError, OSError):
+        return False
 
 
 def _class_name(window) -> str:
@@ -650,8 +755,71 @@ def _process_name(window) -> str | None:
         _kernel32.CloseHandle(handle)
 
 
+# SendInput's structures (0.27.0), with fixed-width fields so the layout is
+# Windows' own whatever platform imports this: INPUT is 40 bytes on 64-bit.
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", ctypes.c_uint16),
+        ("wScan", ctypes.c_uint16),
+        ("dwFlags", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    # Only here because it is the largest member, and so sets INPUT's size.
+    _fields_ = [
+        ("dx", ctypes.c_int32),
+        ("dy", ctypes.c_int32),
+        ("mouseData", ctypes.c_uint32),
+        ("dwFlags", ctypes.c_uint32),
+        ("time", ctypes.c_uint32),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT)]
+
+
+class _INPUT(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_uint32), ("u", _INPUTUNION)]
+
+
+INPUT_KEYBOARD = 1
+
+
+def _ctrl_c_inputs():
+    """Ctrl down, C down, C up, Ctrl up, as one array for SendInput."""
+    keys = [(VK_CONTROL, 0), (VK_C, 0), (VK_C, KEYEVENTF_KEYUP), (VK_CONTROL, KEYEVENTF_KEYUP)]
+    inputs = (_INPUT * len(keys))()
+    for slot, (key, flags) in zip(inputs, keys):
+        slot.type = INPUT_KEYBOARD
+        slot.u.ki = _KEYBDINPUT(wVk=key, wScan=0, dwFlags=flags, time=0, dwExtraInfo=0)
+    return inputs
+
+
 def _send_ctrl_c() -> None:
+    """One SendInput call, so nothing typed at the same moment lands between the keys.
+
+    SendInput answers how many it injected; anything short of all four (a
+    UIPI block, say) falls back to keybd_event as before 0.27.0, so a
+    partial Ctrl never stays down.
+    """
+    inputs = _ctrl_c_inputs()
+    try:
+        sent = int(_user32.SendInput(len(inputs), inputs, ctypes.sizeof(_INPUT)))
+    except (AttributeError, OSError):
+        sent = 0
+    if sent == len(inputs):
+        return
     keybd_event = _user32.keybd_event
+    if sent:
+        # Some went in: make sure nothing is left held down.
+        keybd_event(VK_C, 0, KEYEVENTF_KEYUP, 0)
+        keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+        return
     keybd_event(VK_CONTROL, 0, 0, 0)
     keybd_event(VK_C, 0, 0, 0)
     keybd_event(VK_C, 0, KEYEVENTF_KEYUP, 0)

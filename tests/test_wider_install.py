@@ -57,10 +57,18 @@ def test_hotkeys_run_the_appimage(monkeypatch, tmp_path):
 
 # -- building the AppImage ------------------------------------------------------------------------
 def _fake_appimagetool(tmp_path: Path) -> Path:
-    """Stands in for appimagetool: keeps the AppDir it was given, beside the target."""
+    """Stands in for appimagetool: keeps the AppDir it was given, beside the target.
+
+    It insists on the pinned runtime being passed (0.26.1), and on the flags
+    that let it build without FUSE and without an AppStream file.
+    """
     tool = tmp_path / "appimagetool"
-    tool.write_text('#!/bin/sh\n[ "$1" = --appimage-extract-and-run ] || exit 3\n'
-                    'cp -a "$3" "$4.AppDir" && printf image > "$4"\n')
+    runtime = tmp_path / "runtime-x86_64"
+    runtime.write_bytes(b"\x7fELF runtime")
+    tool.write_text('#!/bin/sh\n'
+                    '[ "$1" = --appimage-extract-and-run ] && [ "$2" = --no-appstream ] || exit 3\n'
+                    f'[ "$3" = --runtime-file ] && [ "$4" = "{runtime}" ] || exit 4\n'
+                    'cp -a "$5" "$6.AppDir" && printf image > "$6"\n')
     tool.chmod(0o755)
     return tool
 
@@ -70,7 +78,8 @@ def test_the_appimage_build(tmp_path):
     binary = tmp_path / "ShadowSnip"
     binary.write_text('#!/bin/sh\necho "gio=$GIO_MODULE_DIR args=$*"\n')
     binary.chmod(0o755)
-    env = {**os.environ, "APPIMAGETOOL": str(_fake_appimagetool(tmp_path))}
+    env = {**os.environ, "APPIMAGETOOL": str(_fake_appimagetool(tmp_path)),
+           "APPIMAGE_RUNTIME": str(tmp_path / "runtime-x86_64")}
     out = subprocess.run(["bash", str(HERE / "build_appimage.sh"), str(binary), "v0.24.0", str(tmp_path / "out")],
                          check=True, capture_output=True, text=True, env=env).stdout.strip()
     image = Path(out)
@@ -91,6 +100,10 @@ def test_the_appimage_build_checks_appimagetool(tmp_path):
     text = (HERE / "build_appimage.sh").read_text()
     assert re.search(r'TOOL_SHA256="[0-9a-f]{64}"', text)
     assert "releases/download/1.9.1/" in text and "sha256sum -c" in text
+    # The runtime too (0.26.1): pinned to a dated release, never "continuous".
+    assert re.search(r'RUNTIME_SHA256="[0-9a-f]{64}"', text)
+    assert "type2-runtime/releases/download/20251108/" in text and "continuous" not in text
+    assert "--retry" in text
     binary = tmp_path / "ShadowSnip"
     binary.write_text("#!/bin/sh\n")
     binary.chmod(0o755)

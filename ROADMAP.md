@@ -8,13 +8,9 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 ## Next
 
-In this order:
-
-1. **v0.27.0 - copy on select in RDP and VMs**: clips no longer thrown away
-   when RDP's or a VM's clipboard sync takes the clipboard, and Shift+click
-   to extend a selection.
-2. **v0.28.0 - Wayland**: snips through the desktop's screenshot portal, for
-   GNOME and KDE on Wayland.
+**v0.28.0 - Wayland**: snips through the desktop's screenshot portal, for
+GNOME and KDE on Wayland. The last of the four bundles picked on 1 December
+2026.
 
 ## Still open
 
@@ -92,20 +88,10 @@ In this order:
   question is not how but whether: an automatic clip is unreviewed text
   landing in the writeup, and a lab would fill with noise unless it is opt-in
   per lab, or held in a staging list the user promotes from.
-- The clipboard-owner check is the right default and the wrong one under
-  clipboard redirection. RDP's `rdpclip.exe` and VMware/VirtualBox guest tools
-  take clipboard ownership as part of syncing it to the host, and if that
-  lands inside the 120 ms read-back the clip is thrown away as unverified. The
-  text is still on the clipboard, so nothing is lost, but the feature looks
-  dead in exactly the environment a pentest lives in. Options, in rough order
-  of preference: accept a known redirection helper as a proxy for the target
-  process; fall back to the sequence-number check alone when the owner is one
-  of those helpers; or a plain **Trust the clipboard in remote sessions**
-  setting. Needs measuring on a real RDP session first: the race may be rare
-  enough not to matter.
-- Shift+click to extend a selection is missed, because every modifier blocks.
-  Fixable by clearing the modifier state in the injected keystroke rather than
-  refusing outright, which needs `SendInput` instead of `keybd_event`.
+- How often clipboard sync and a selection really race, measured on a real
+  RDP session and VMs, now that 0.27.0 trusts the sync programs: if it is
+  rare, the trust could be narrowed to sessions where it is needed
+  (`GetSystemMetrics(SM_REMOTESESSION)`).
 - Middle-click paste, the other half of what Linux gives you. The mouse hook is
   already there. Off by default, since middle-click closes tabs and starts
   autoscroll.
@@ -139,6 +125,11 @@ In this order:
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.27.0 - copy on select in RDP and VMs
+
+Clipboard sync programs trusted as the clipboard's owner, Shift+click to
+extend a selection, and the Ctrl+C sent in one SendInput call.
 
 ### v0.26.0 - terminal capture extras
 
