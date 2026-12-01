@@ -467,6 +467,12 @@ This is what Linux gives you for free with the PRIMARY selection.
 | Drag across text | the selection |
 | Double-click | the word |
 | Triple-click | the line or paragraph |
+| Shift+click (0.27.0) | the selection, extended to where you clicked |
+
+A selection made with Shift down is copied once you let go of Shift, so the
+program gets a plain Ctrl+C and never Ctrl+Shift+C (developer tools in a
+browser). Ctrl, Alt and Windows still stop a copy outright. **Also copy on
+Shift+click** in Settings turns this off.
 
 A small confirmation appears next to the cursor for about a second, so a clip
 that worked and a clip that quietly did nothing do not look the same.
@@ -1235,20 +1241,21 @@ See `BUILD.md` for building both and for starting ShadowSnip at login.
   a third of a second after you let go, and reports every copy as a
   "selection": X11 does not say whether text was dragged over or
   double-clicked. It needs `xprop` (`x11-utils`) and will not start without it.
-- **Copy on select may go quiet while a VM or RDP session is syncing the
-  clipboard.** Selecting *inside* one of those windows is skipped outright, as
-  above, so this is about host applications while the sync runs in the
-  background. Before reading a clip back, ShadowSnip checks that the process
-  that now owns the clipboard is the one you highlighted in. That check stops an
-  unrelated clipboard update being mistaken for your selection. But clipboard
-  redirection works by taking ownership: `rdpclip.exe` on a remote desktop, or
-  the guest additions in VMware and VirtualBox, can claim the clipboard inside
-  the 120 ms read-back window. When that happens the clip is discarded as
-  unverified — the text really is on the clipboard and Ctrl+V still pastes it,
-  but no toast appears and nothing reaches the preview or a lab. Nothing is
-  lost; it just looks like the feature stopped working. If it is happening
-  constantly on a box you work in every day, say so and the ownership check
-  can be made configurable.
+- **Copy on select trusts clipboard sync in RDP sessions and VMs (0.27.0).**
+  Before reading a clip back, ShadowSnip checks that the process that now
+  owns the clipboard is the one you highlighted in, so an unrelated clipboard
+  update is not mistaken for your selection. Clipboard sync works by taking
+  ownership, though: `rdpclip.exe` in a remote desktop, VMware Tools or
+  VirtualBox's Guest Additions inside a VM, and the Remote Desktop client or
+  VM program on the host, can claim the clipboard inside the 120 ms
+  read-back. Before 0.27.0 those clips were thrown away. Now a known sync
+  program counts as the owner; the clipboard still has to have changed, focus
+  must not have moved, and the text must be new. The cost: if the other side
+  of the sync puts something on the clipboard in that same tenth of a second,
+  it is announced as your copy. **Work inside RDP sessions and VMs** in
+  Settings turns the trust off. Selecting *inside* a VM or RDP window on the
+  host is still skipped outright, as above: there a Ctrl+C would reach a
+  shell as an interrupt.
 - **A lab is only encrypted if you encrypt it, and notes make that sharper.**
   Screenshots taken during a lab routinely contain hashes, tokens and internal
   hostnames. In a lab that is not [encrypted](#encrypted-labs) they sit on

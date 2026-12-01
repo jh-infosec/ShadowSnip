@@ -457,6 +457,33 @@ Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
 
+## Copy on select in RDP and VMs (0.27.0)
+
+**Sync helpers as owners.** `_read_back` used to require the clipboard owner's
+process to be the target's. Inside an RDP session or a VM, and on a host
+running one, the clipboard sync takes ownership as it carries the clipboard
+across, often inside the 120 ms read-back. `_sync_owns_clipboard` accepts an
+owner whose executable is in `SYNC_HELPERS` (guest helpers such as
+`rdpclip.exe` and `vmtoolsd.exe`, host clients such as `mstsc.exe` and
+`vmware.exe`) when `auto_copy_trust_sync` is on. The sequence-number,
+focus and dedupe checks are unchanged. The host clients stay in
+`GUEST_PROCESSES` as well: as clipboard owners they are trusted, as targets
+they still never receive a keystroke.
+
+**Shift.** `_modifier_held` no longer counts Shift. `_capture` that finds
+Shift down starts `_shift_timer`, polling every 25 ms for up to two seconds,
+and captures once Shift is up. Injecting a Shift-up instead (what the
+roadmap first suggested) would desynchronise Windows' key state from the
+physical key. A single click with Shift down at release is now a
+"selection" capture (`auto_copy_shift_click`); single clicks without it
+still do nothing.
+
+**SendInput.** `_send_ctrl_c` builds four `INPUT` records (fixed-width
+fields, so the layout is Windows' on any platform and the tests can check
+the 40-byte size) and sends them in one `SendInput` call, which Windows does
+not interleave with other input. A short count falls back to `keybd_event`,
+releasing anything already down first.
+
 ## Report polish (0.25.0)
 
 **The executive summary** is plain text in `lab.json` under `summary`

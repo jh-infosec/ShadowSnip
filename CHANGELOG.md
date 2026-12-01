@@ -1,6 +1,35 @@
 # Changelog
 
-## Latest: 0.26.0
+## Latest: 0.27.0
+
+Copy on select in RDP sessions and VMs.
+
+**Fixed**: copy on select inside an RDP session or a VM, and on a host
+running one. Clipboard sync (`rdpclip.exe`, VMware Tools, VirtualBox Guest
+Additions, Parallels, SPICE, and the Remote Desktop client or VM program on
+the host) takes the clipboard over as it carries it across, often inside
+the read-back, and those clips were thrown away as unverified. A known sync
+program now counts as the clipboard's owner; the clipboard still has to have
+changed, focus must not have moved, and the text must be new. **Work inside
+RDP sessions and VMs** in Settings (on by default) turns this off.
+Selecting inside a VM or RDP window on the host is still skipped.
+
+**Added**: **Shift+click** copies the selection it extends. A copy that finds
+Shift down waits for it to be let go (up to two seconds), so the program
+gets a plain Ctrl+C, never Ctrl+Shift+C. Ctrl, Alt and Windows still stop a
+copy. **Also copy on Shift+click** in Settings (on by default).
+
+**Changed**: the Ctrl+C goes in through one `SendInput` call, so a key typed
+at the same moment cannot land between Ctrl and C; `keybd_event` remains as
+the fallback.
+
+**Fixed**: the v0.26.0 tag's Linux packaging failed on GitHub, most likely a
+download that did not complete (the same build passes here). The AppImage
+runtime, which appimagetool fetched fresh from type2-runtime's moving
+"continuous" release at every build, is now pinned to the 20251108 release
+and checked against its SHA-256, and both downloads are retried.
+
+## 0.26.0
 
 Terminal capture extras.
 

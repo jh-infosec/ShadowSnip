@@ -288,6 +288,20 @@ class SettingsDialog(QDialog):
             "Show a confirmation near the cursor"
         )
         self.auto_copy_toast.setChecked(cfg["auto_copy_toast"])
+        self.auto_copy_shift = QCheckBox(
+            "Also copy on Shift+click, which extends a selection"
+        )
+        self.auto_copy_shift.setToolTip("Copied when you let go of Shift, so the program gets a "
+                                        "plain Ctrl+C, never Ctrl+Shift+C")
+        self.auto_copy_shift.setChecked(cfg["auto_copy_shift_click"])
+        self.auto_copy_sync = QCheckBox(
+            "Work inside RDP sessions and VMs (trust their clipboard sync)"
+        )
+        self.auto_copy_sync.setToolTip(
+            "Run ShadowSnip inside a remote session or a VM and their clipboard sync (rdpclip, "
+            "VMware Tools, VirtualBox Guest Additions) takes the clipboard over as it syncs it. "
+            "With this on, that counts as your copy. Off: those clips are skipped.")
+        self.auto_copy_sync.setChecked(cfg["auto_copy_trust_sync"])
         self.auto_copy_drag = QSpinBox()
         self.auto_copy_drag.setRange(1, 200)
         self.auto_copy_drag.setSuffix(" px")
@@ -494,6 +508,8 @@ class SettingsDialog(QDialog):
         copying = self._tab("Copy on select")
         copying.addRow(self.auto_copy_check)
         copying.addRow(self.auto_copy_double)
+        copying.addRow(self.auto_copy_shift)
+        copying.addRow(self.auto_copy_sync)
         copying.addRow(self.auto_copy_skip)
         copying.addRow(self.auto_copy_dedupe)
         copying.addRow(self.auto_copy_toast)
@@ -764,6 +780,8 @@ class SettingsDialog(QDialog):
         cfg["auto_copy_double_click"] = self.auto_copy_double.isChecked()
         cfg["auto_copy_dedupe"] = self.auto_copy_dedupe.isChecked()
         cfg["auto_copy_toast"] = self.auto_copy_toast.isChecked()
+        cfg["auto_copy_shift_click"] = self.auto_copy_shift.isChecked()
+        cfg["auto_copy_trust_sync"] = self.auto_copy_sync.isChecked()
         cfg["auto_copy_min_drag"] = self.auto_copy_drag.value()
         # Normalised here rather than left for config.save, so the dict handed
         # back is already in its final shape even if the write then fails.

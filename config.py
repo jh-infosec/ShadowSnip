@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.26.0"
+APP_VERSION = "0.27.0"
 
 
 def config_dir() -> Path:
@@ -121,6 +121,14 @@ DEFAULTS = {
     "auto_copy_dedupe": True,
     # Show a short confirmation near the cursor when a clip is captured.
     "auto_copy_toast": True,
+    # 0.27.0: Shift+click (extending a selection) copies it too, once Shift is
+    # let go, so the copy is a plain Ctrl+C and never Ctrl+Shift+C.
+    "auto_copy_shift_click": True,
+    # 0.27.0: inside an RDP session or a VM, accept the clipboard sync helper
+    # (rdpclip.exe, vmtoolsd.exe, VBoxTray.exe, ...) as the clipboard's owner.
+    # They take the clipboard over to sync it, often inside the read-back, and
+    # every clip there was being thrown away as unverified.
+    "auto_copy_trust_sync": True,
     # Extra executable names never copied from, on top of the built-in list of
     # password managers in autocopy.BLOCKED_PROCESSES. Lowercase, with the
     # extension: "myvault.exe".
@@ -307,6 +315,8 @@ def _sanitise(cfg: dict) -> dict:
         "auto_copy_double_click",
         "auto_copy_dedupe",
         "auto_copy_toast",
+        "auto_copy_shift_click",
+        "auto_copy_trust_sync",
         "png_effort_reviewed",
         "history_reviewed",
         "keep_edits",

@@ -106,9 +106,11 @@ same binary by `build_appimage.sh`:
 bash build_appimage.sh dist/ShadowSnip 0.24.0 out/
 ```
 
-It downloads appimagetool 1.9.1 and checks its SHA-256 first (set
-`APPIMAGETOOL=/path/to/appimagetool` to use your own copy), and needs no
-FUSE to build.
+It downloads appimagetool 1.9.1 and the AppImage runtime from
+type2-runtime's 20251108 release, retrying if a download fails, and checks
+both against their SHA-256 before using them (set
+`APPIMAGETOOL=/path/to/appimagetool` and `APPIMAGE_RUNTIME=/path/to/runtime`
+to use your own copies). It needs no FUSE to build.
 
 ## The apt repository (0.24.0)
 
