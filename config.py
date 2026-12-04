@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.28.0"
+APP_VERSION = "0.29.0"
 
 
 def config_dir() -> Path:
@@ -48,6 +48,8 @@ DEFAULTS = {
     "prtsc_snip": False,
     # A magnifier beside the pointer while snipping (0.13.0); M hides it.
     "snip_magnifier": True,
+    # 0.29.0: the selection snaps to edges in the picture while dragging; Alt drags freely.
+    "snip_snap": True,
     # Global hotkey that files a one-line note into the engaged lab.
     "note_hotkey": "ctrl+shift+n",
     # Global hotkey that files copied or highlighted command output into the
@@ -330,6 +332,7 @@ def _sanitise(cfg: dict) -> dict:
         "update_check",
         "prtsc_snip",
         "snip_magnifier",
+        "snip_snap",
         "clip_microphone",
     ):
         cfg[flag] = bool(cfg.get(flag))

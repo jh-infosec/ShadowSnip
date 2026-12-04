@@ -125,8 +125,17 @@ class SelectionController(QObject):
 
     def __init__(self, grabs, dim_opacity: int = 110, parent=None,
                  button_down=left_button_down, cursor_pos=QCursor.pos,
-                 mode: str = "rect", window_source=None):
+                 mode: str = "rect", window_source=None, snap: bool = False, snap_off=None):
         super().__init__(parent)
+        # Snapping to edges (0.29.0): on when Settings says so; `snap_off()`
+        # says whether it is held off right now (Alt), injected for the tests.
+        self._snapper = None
+        if snap:
+            import snapedge
+
+            self._snapper = snapedge.EdgeSnapper(grabs)
+        self._snap_off = snap_off or _alt_held
+        self._origin_snap = (None, False, False)
         self.mode = mode if mode in MODES else "rect"
         # Window mode: where the windows are (topmost first), asked once.
         self._window_source = window_source
@@ -274,6 +283,7 @@ class SelectionController(QObject):
 
     def begin(self, global_pos: QPoint) -> None:
         self._origin = global_pos
+        self._origin_snap = self._snapped(global_pos)
         self._current = QRect(global_pos, global_pos)
         self.path = [QPoint(global_pos)]
         self._release_lost = False
@@ -329,10 +339,30 @@ class SelectionController(QObject):
                 return
             self.path.append(QPoint(global_pos))
             self._current = QPolygon(self.path).boundingRect()
+        elif self._snapper is not None:
+            self._current = self._snapped_rect(global_pos)
         else:
             self._current = QRect(self._origin, global_pos).normalized()
         if self._current != before:
             self._repaint_between(before, self._current)
+
+    def _snapped(self, point: QPoint) -> tuple[QPoint, bool, bool]:
+        if self._snapper is None or self.mode != "rect" or self._snap_off():
+            return QPoint(point), False, False
+        return self._snapper.snap_axes(point)
+
+    def _snapped_rect(self, global_pos: QPoint) -> QRect:
+        """The selection with each edge near a line in the picture moved onto it (0.29.0)."""
+        import snapedge
+
+        start, start_x, start_y = self._origin_snap
+        if start is None or self._snap_off():
+            # Alt held: free, from where the drag really began.
+            return QRect(self._origin, global_pos).normalized()
+        end, end_x, end_y = self._snapped(global_pos)
+        left, right = snapedge.span(start.x(), start_x, end.x(), end_x)
+        top, bottom = snapedge.span(start.y(), start_y, end.y(), end_y)
+        return QRect(QPoint(left, top), QPoint(right, bottom))
 
     def finish(self) -> None:
         if self._finished:
@@ -407,6 +437,13 @@ class SelectionController(QObject):
 # above the rectangle (or below it near the top of the screen).
 _BADGE_W = 220
 _BADGE_H = 40
+
+
+def _alt_held() -> bool:
+    """Alt is down: drag without snapping (0.29.0)."""
+    from PySide6.QtGui import QGuiApplication
+
+    return bool(QGuiApplication.queryKeyboardModifiers() & Qt.KeyboardModifier.AltModifier)
 
 
 def loupe_place(pointer: QPoint, screen: QRect) -> QRect:

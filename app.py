@@ -2245,6 +2245,7 @@ class ShadowSnipApp(QObject):
             grabs, self.cfg["dim_opacity"], self,
             mode=self.cfg.get("snip_mode", "rect"),
             window_source=winlist.visible_windows if winlist.supported() else None,
+            snap=bool(self.cfg.get("snip_snap", True)),
         )
         self.controller.magnifier = bool(self.cfg.get("snip_magnifier", True))
         self.controller.mode_changed.connect(self._remember_snip_mode)
