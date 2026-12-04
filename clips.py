@@ -109,12 +109,16 @@ def multimedia_problem(exc: BaseException) -> str:
     """What to tell someone whose Qt video module will not load (0.18.1).
 
     On Linux, PySide6's QtMultimedia links against PulseAudio's client
-    library, so without libpulse0 every clip feature fails to import.
+    library, so without libpulse0 every clip feature fails to import; since
+    PySide6 6.12.1 against VA-API's libva and libva-drm too (0.28.0).
     """
     text = str(exc)
     if "libpulse" in text:
         return ("Video clips need PulseAudio's client library, which is not installed: "
                 "sudo apt install libpulse0")
+    if "libva" in text:
+        return ("Video clips need the VA-API video libraries, which are not installed: "
+                "sudo apt install libva2 libva-drm2")
     return f"Qt's video module could not be loaded ({text})."
 
 

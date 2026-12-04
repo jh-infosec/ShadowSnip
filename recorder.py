@@ -166,6 +166,14 @@ class Recorder(QObject):
 
     # -- control -----------------------------------------------------------
     def start(self) -> None:
+        import wayland
+
+        if wayland.is_wayland():
+            # A clip is a screen grab per frame, and Wayland does not let a
+            # program read the screen. The portal that snips use takes about a
+            # quarter of a second a picture: far too slow for video (0.28.0).
+            raise RecorderError("Video clips need an X11 (Xorg) session: Wayland does not let "
+                                "ShadowSnip read the screen fast enough to record it. Snips work.")
         try:
             from PySide6.QtMultimedia import (
                 QAudioInput,

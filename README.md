@@ -129,14 +129,14 @@ python main.py
 
 ### From source, Linux
 
-Needs Python 3.10+ and three system packages: `libxcb-cursor0`, which Qt needs
+Needs Python 3.10+ and a few system packages: `libxcb-cursor0`, which Qt needs
 to open a window on X11, `x11-utils`, which provides `xprop` for copy on
-select, and `libpulse0`, without which Qt's video module (video clips) will not
-load. Desktop installs of Kali, Debian and Ubuntu usually have `libpulse0`
-already.
+select, and `libpulse0`, `libva2` and `libva-drm2`, without which Qt's video
+module (video clips) will not load (the last two since PySide6 6.12.1).
+Desktop installs of Kali, Debian and Ubuntu usually have all three already.
 
 ```bash
-sudo apt install python3-venv libxcb-cursor0 x11-utils libpulse0
+sudo apt install python3-venv libxcb-cursor0 x11-utils libpulse0 libva2 libva-drm2
 git clone https://github.com/jh-infosec/ShadowSnip.git
 cd ShadowSnip
 bash install.sh         # makes a .venv, installs a `shadowsnip` command and a menu entry
@@ -151,13 +151,42 @@ ShadowSnip opens its window and puts an icon in the notification area. Press
 
 | | Windows | Linux |
 | --- | --- | --- |
-| Snip hotkey | Registered by ShadowSnip itself | Set in the desktop's own keyboard shortcuts. On Xfce ShadowSnip adds them for you the first time it runs (Settings > Keyboard > Application Shortcuts shows them); on other desktops it tells you the command to bind. The shortcut runs a small trigger script that tells the running copy to snip in a few milliseconds, and starts ShadowSnip if it is not running, so one press also starts it. |
+| Snip hotkey | Registered by ShadowSnip itself | Set in the desktop's own keyboard shortcuts. On Xfce and (since 0.28.0) GNOME ShadowSnip adds them for you the first time it runs (Xfce: Settings > Keyboard > Application Shortcuts; GNOME: Settings > Keyboard > Custom Shortcuts); on other desktops it tells you the command to bind. The shortcut runs a small trigger script that tells the running copy to snip in a few milliseconds, and starts ShadowSnip if it is not running, so one press also starts it. |
 | Quick-note hotkey | Registered by ShadowSnip | Same as the snip hotkey: a desktop shortcut that runs `shadowsnip --note` |
 | Command output hotkey | Registered by ShadowSnip | The same, running `shadowsnip --output`; files the highlighted text (the primary selection) when there is some, else the clipboard |
 | Copy on select | A mouse hook and a synthetic Ctrl+C | X11 already puts highlighted text in the *primary selection* (what middle-click pastes); ShadowSnip copies it to the clipboard. No hook and no keystroke, so a terminal can never receive a stray Ctrl+C. Each selection is copied once it stops changing, and only if the program it was made in is the one still in front, so switching away from a password manager straight after selecting never copies from it. |
 | Settings file | `%APPDATA%\ShadowSnip\config.json` | `~/.config/shadowsnip/config.json` |
 | Start at login | Settings > Appearance, or a shortcut in `shell:startup`; it starts in the tray with or without `--tray` | Settings > Appearance, or `bash install.sh --autostart` |
 | Reading text (Text tool, Quick redact) | Windows' own OCR engine | Tesseract: `sudo apt install tesseract-ocr` |
+
+### Wayland
+
+Since 0.28.0 ShadowSnip snips on Wayland (GNOME, KDE, Sway, Hyprland).
+Wayland does not let one program read what another draws, so the picture
+comes from your desktop's **screenshot portal**, the same route a sandboxed
+app takes: ShadowSnip asks, the desktop takes the screenshot, and ShadowSnip
+draws its usual snipping screen over it. The first time, your desktop may ask
+whether ShadowSnip may take screenshots; allow it. Depending on the desktop
+it may ask again later. A portal answer takes a moment longer than an X11
+grab, so the snipping screen opens a fraction of a second later.
+
+- It needs `xdg-desktop-portal` with your desktop's backend
+  (`xdg-desktop-portal-gnome`, `-kde` or `-wlr`); GNOME and KDE install them
+  by default. On Sway or Hyprland without a portal, `grim` works instead.
+- The portal saves its picture as a file (GNOME puts it in
+  `~/Pictures/Screenshots`). ShadowSnip reads it and deletes it, so no
+  full-screen copy is left behind, which matters most in an encrypted lab.
+- ShadowSnip's own windows run on XWayland, which every Wayland desktop
+  provides, so the snipping screen can cover each monitor exactly. Without
+  XWayland it says so at startup.
+- **Shortcuts:** on GNOME, ShadowSnip adds its shortcuts to GNOME's custom
+  shortcuts for you, as it does on Xfce (Settings > Keyboard > View and
+  Customize Shortcuts > Custom Shortcuts shows them). A combination GNOME
+  already uses, such as Print Screen for its own screenshot tool, is reported
+  as taken. On KDE and others, add a shortcut that runs the command
+  ShadowSnip shows you.
+- **Not on Wayland:** video clips, copy on select and window snips. Each says
+  so when you try it.
 
 Everything else (snipping, labs, sections, notes, the outline and preview,
 removal, the viewer) is the same code on both.
@@ -1229,11 +1258,13 @@ See `BUILD.md` for building both and for starting ShadowSnip at login.
 - `Print Screen` can be claimed by the Windows Snipping Tool itself. If the
   hotkey does not register, ShadowSnip says so in a tray notification and
   keeps working from the tray menu.
-- **Linux needs X11, not Wayland.** Wayland does not let an application read
-  the screen, so snips on a Wayland session come out black, and copy on select
-  cannot follow the selection there. ShadowSnip warns at startup on Wayland.
-  Kali's default Xfce session is X11; on Ubuntu or Fedora, choose the Xorg
-  session at the login screen.
+- **On Wayland, snips work but clips and copy on select do not (0.28.0).**
+  Wayland does not let a program read the screen, so snips there go through
+  the desktop's screenshot portal (see [Wayland](#wayland)). Video clips need
+  a fast grab per frame and copy on select needs to know which program a
+  selection was made in, and Wayland offers neither: both say so instead of
+  recording black or copying blind. Kali's default Xfce session is X11; on
+  Ubuntu or Fedora, the Xorg session at the login screen gives you everything.
 - **On Linux, hotkeys outside Xfce are set by hand.** ShadowSnip writes the
   shortcuts into Xfce itself; on GNOME, KDE and others it shows the command to
   bind (`shadowsnip --snip`, `shadowsnip --note`) instead.
