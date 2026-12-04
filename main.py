@@ -92,21 +92,29 @@ def _set_dpi_awareness() -> None:
 
 
 def wayland_warning(env=None) -> str:
-    """The startup warning for a Wayland session, or "" when there is none.
+    """The startup note for a Wayland session, or "" when there is none.
 
-    Wayland does not let an application read the screen, so a snip there is
-    black or shows only some windows. Saying so once at startup beats a
-    silently black snip. X11, which Kali's Xfce uses by default, is fine.
+    Since 0.28.0 snips work on Wayland, through the desktop's screenshot
+    portal, with ShadowSnip's own windows on XWayland. Without XWayland
+    ($DISPLAY unset) the overlay cannot cover the screens, so that is said
+    plainly; with it, the note says what is different (shown once, by app.py).
+    X11, which Kali's Xfce uses by default, needs no note at all.
     """
     env = os.environ if env is None else env
     if not sys.platform.startswith("linux"):
         return ""
-    if str(env.get("XDG_SESSION_TYPE", "")).lower() != "wayland":
+    if str(env.get("XDG_SESSION_TYPE", "")).lower() != "wayland" and not env.get("WAYLAND_DISPLAY"):
         return ""
+    if not env.get("DISPLAY"):
+        return (
+            "This Wayland session has no XWayland, which ShadowSnip's snipping "
+            "screen needs. Turn XWayland on in your desktop, or log in with an "
+            "X11 (Xorg) session; Kali's default Xfce session is X11."
+        )
     return (
-        "This is a Wayland session. Wayland does not let ShadowSnip capture "
-        "the screen, so snips may come out black. Log in with an X11 (Xorg) "
-        "session to use it; Kali's default Xfce session is X11."
+        "On Wayland, snips go through your desktop's screenshot portal: the "
+        "first one may ask whether ShadowSnip may take screenshots. Video clips "
+        "and copy on select need an X11 (Xorg) session."
     )
 
 
@@ -346,6 +354,13 @@ def main() -> int:
                else request_for(want_snip, want_note, quiet, delay))
     _set_dpi_awareness()
     _opt_out_of_restart_apps()
+    # 0.28.0: on Wayland, ShadowSnip's windows run on XWayland, so the snipping
+    # screen can cover every screen exactly (wayland.py says why).
+    import wayland
+
+    platform = wayland.qt_platform_for()
+    if platform:
+        os.environ["QT_QPA_PLATFORM"] = platform
 
     app = QApplication(sys.argv)
     app.setApplicationName(config.APP_NAME)
@@ -381,7 +396,15 @@ def main() -> int:
 
     shadow = ShadowSnipApp(app)
     warning = wayland_warning()
+    if warning and os.environ.get("DISPLAY") and shadow.cfg.get("wayland_note_shown"):
+        warning = ""   # the Wayland note is said once; a missing XWayland every time
     if warning:
+        if os.environ.get("DISPLAY"):
+            shadow.cfg["wayland_note_shown"] = True
+            try:
+                config.save(shadow.cfg)
+            except OSError:
+                pass
         shadow.tray.showMessage(
             config.APP_NAME, warning, QSystemTrayIcon.MessageIcon.Warning, 10000
         )

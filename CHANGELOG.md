@@ -1,6 +1,38 @@
 # Changelog
 
-## Latest: 0.27.0
+## Latest: 0.28.0
+
+Wayland.
+
+**Added**: **snips on Wayland** (GNOME, KDE, Sway, Hyprland). The picture
+comes from the desktop's screenshot portal (`org.freedesktop.portal.Screenshot`),
+or from `grim` where there is no portal, and the usual snipping screen is
+drawn over it. The first snip may make the desktop ask whether ShadowSnip
+may take screenshots. The portal's saved file is deleted once read, so no
+full-screen copy is left in Pictures. ShadowSnip's windows run on XWayland on
+a Wayland session, so the snipping screen covers each monitor exactly.
+
+**Added**: **GNOME shortcuts** set for you, as on Xfce, on X11 and Wayland:
+ShadowSnip's shortcuts are added to GNOME's custom shortcuts, and a
+combination GNOME already uses (Print Screen, for one) is reported as taken.
+
+**Changed**: on Wayland, video clips and copy on select say they need an
+X11 session instead of recording black or copying from a program they
+cannot name. The startup note on Wayland now says what works, once.
+
+New: `wayland.py` (`is_wayland`, `qt_platform_for`, `portal_screenshot`,
+`grim_screenshot`, `screenshot`); `capture.grabs_from_image`;
+`hotkey_linux.is_gnome`, `register_gnome`, `unregister_gnome`,
+`gnome_taken`; `tests/fake_portal.py`, a stand-in portal for the tests.
+
+**Fixed**: the v0.27.0 tag's tests failed on GitHub's Linux runner. PySide6
+6.12.1 (27 November 2026) links Qt's video module against VA-API's
+`libva.so.2` and `libva-drm.so.2`, which the runner image does not have, so
+every clip test failed to import it. The workflow now installs `libva2` and
+`libva-drm2`, the .deb depends on them, `install.sh` checks for them, and a
+clip that cannot load for this reason says which packages to install.
+
+## 0.27.0
 
 Copy on select in RDP sessions and VMs.
 

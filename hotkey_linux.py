@@ -25,6 +25,13 @@ as taken, the same way Windows reports one taken by another program, and is
 never overwritten. On other desktops, registering explains the one shortcut
 to add by hand.
 
+On GNOME (0.28.0) too, X11 or Wayland: the shortcut is a GNOME custom
+shortcut, written with `gsettings` under a path of ShadowSnip's own
+(`.../custom-keybindings/shadowsnip-snip/`) and added to GNOME's list of
+custom shortcuts. A combination GNOME already uses (its own screenshot keys,
+window management, another custom shortcut) is reported as taken. Only
+ShadowSnip's own paths are ever changed or removed.
+
 The manager has the same surface as the Windows one (register, unregister,
 spec, registered, supported, triggered) so app.py does not care which it has.
 `triggered` is never emitted here: the request arrives through main.py.
@@ -45,6 +52,20 @@ from hotkey import _MODIFIERS, HotkeyError, describe
 
 XFCE_CHANNEL = "xfce4-keyboard-shortcuts"
 XFCE_PREFIX = "/commands/custom/"
+
+# GNOME's custom shortcuts (0.28.0).
+GNOME_KEYS = "org.gnome.settings-daemon.plugins.media-keys"
+GNOME_LIST = "custom-keybindings"
+GNOME_BINDING = GNOME_KEYS + ".custom-keybinding"
+GNOME_PREFIX = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/"
+# Where GNOME's own shortcuts live, to find a combination already taken.
+GNOME_TAKEN_IN = (
+    "org.gnome.shell.keybindings",
+    "org.gnome.desktop.wm.keybindings",
+    "org.gnome.mutter.keybindings",
+    "org.gnome.mutter.wayland.keybindings",
+    GNOME_KEYS,
+)
 
 # The command-line flag each action is reached by.
 ACTION_FLAGS = {"snip": "--snip", "note": "--note", "output": "--output",
@@ -213,6 +234,117 @@ def is_xfce() -> bool:
     return "xfce" in desktop.lower() and shutil.which("xfconf-query") is not None
 
 
+# -- GNOME (0.28.0) -------------------------------------------------------------------------------
+def is_gnome() -> bool:
+    """GNOME, with gsettings and GNOME's custom-shortcut settings to write to."""
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "")
+    if "gnome" not in desktop.lower() or shutil.which("gsettings") is None:
+        return False
+    try:
+        return _gsettings("list-keys", GNOME_KEYS).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _gsettings(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["gsettings", *args], capture_output=True, text=True, timeout=5)
+
+
+def gnome_path(name: str) -> str:
+    """ShadowSnip's own path for an action: .../custom-keybindings/shadowsnip-snip-prtsc/."""
+    return f"{GNOME_PREFIX}shadowsnip-{name.replace('_', '-')}/"
+
+
+def _strings(value: str) -> list[str]:
+    """The quoted strings in a GVariant as gsettings prints it: "['a', 'b']", "'x'", "@as []"."""
+    import re
+
+    return [a or b for a, b in re.findall(r"'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"", value)]
+
+
+def _gvariant_list(items: list[str]) -> str:
+    return "[" + ", ".join("'" + item.replace("\\", "\\\\").replace("'", "\\'") + "'" for item in items) + "]"
+
+
+def normalise_accelerator(accel: str) -> str:
+    """One spelling for a GTK accelerator: "<Primary><Shift>s" == "<Shift><Control>S"."""
+    import re
+
+    text = accel.strip()
+    mods = sorted({m.lower().replace("primary", "control").replace("ctrl", "control")
+                   for m in re.findall(r"<([^>]+)>", text)})
+    key = re.sub(r"<[^>]+>", "", text).strip().lower()
+    return "".join(f"<{m}>" for m in mods) + key
+
+
+def gnome_taken(accelerator: str) -> str:
+    """What GNOME already does with this combination ("" if nothing), ShadowSnip's own aside."""
+    wanted = normalise_accelerator(accelerator)
+    for schema in GNOME_TAKEN_IN:
+        try:
+            listing = _gsettings("list-recursively", schema)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if listing.returncode != 0:
+            continue
+        for line in listing.stdout.splitlines():
+            parts = line.split(None, 2)
+            if len(parts) < 3 or parts[1] == GNOME_LIST:
+                continue
+            if any(normalise_accelerator(s) == wanted for s in _strings(parts[2]) if s):
+                return f"GNOME's {parts[1].replace('-', ' ')}"
+    for path in _gnome_custom_paths():
+        if path.startswith(GNOME_PREFIX + "shadowsnip-"):
+            continue
+        binding = _gnome_get(path, "binding")
+        if binding and normalise_accelerator(binding) == wanted:
+            return f"the custom shortcut '{_gnome_get(path, 'name') or path}'"
+    return ""
+
+
+def _gnome_custom_paths() -> list[str]:
+    done = _gsettings("get", GNOME_KEYS, GNOME_LIST)
+    return _strings(done.stdout) if done.returncode == 0 else []
+
+
+def _gnome_get(path: str, key: str) -> str:
+    done = _gsettings("get", f"{GNOME_BINDING}:{path}", key)
+    found = _strings(done.stdout) if done.returncode == 0 else []
+    return found[0] if found else ""
+
+
+def _gnome_set(path: str, key: str, value: str) -> None:
+    done = _gsettings("set", f"{GNOME_BINDING}:{path}", key, value)
+    if done.returncode != 0:
+        raise HotkeyError(f"the GNOME shortcut could not be set: {done.stderr.strip() or 'unknown error'}")
+
+
+def register_gnome(name: str, accelerator: str, command: str, label: str) -> None:
+    """Write ShadowSnip's shortcut for `name` into GNOME's custom shortcuts. Raises HotkeyError."""
+    taken = gnome_taken(accelerator)
+    if taken:
+        raise HotkeyError(f"{label} is already used by {taken}")
+    path = gnome_path(name)
+    _gnome_set(path, "name", f"'ShadowSnip {name.replace('_', ' ')}'")
+    _gnome_set(path, "command", _gvariant_list([command])[1:-1])
+    _gnome_set(path, "binding", _gvariant_list([accelerator])[1:-1])
+    paths = _gnome_custom_paths()
+    if path not in paths:
+        done = _gsettings("set", GNOME_KEYS, GNOME_LIST, _gvariant_list(paths + [path]))
+        if done.returncode != 0:
+            raise HotkeyError(f"the GNOME shortcut could not be added: {done.stderr.strip() or 'unknown error'}")
+
+
+def unregister_gnome(name: str) -> None:
+    """Take ShadowSnip's shortcut for `name` out of GNOME's list, and clear its settings."""
+    path = gnome_path(name)
+    paths = _gnome_custom_paths()
+    if path in paths:
+        _gsettings("set", GNOME_KEYS, GNOME_LIST, _gvariant_list([p for p in paths if p != path]))
+    for key in ("name", "command", "binding"):
+        _gsettings("reset", f"{GNOME_BINDING}:{path}", key)
+
+
 def _xfconf(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["xfconf-query", "-c", XFCE_CHANNEL, *args],
@@ -234,7 +366,7 @@ class HotkeyManager(QObject):
 
     @property
     def supported(self) -> bool:
-        return is_xfce()
+        return is_xfce() or is_gnome()
 
     def spec(self, name: str = "snip") -> str:
         return self._specs.get(name, "")
@@ -254,6 +386,15 @@ class HotkeyManager(QObject):
         if flag is None:
             raise HotkeyError(f"no command-line flag for the '{name}' action")
         command = launch_command(flag)
+
+        if not is_xfce() and is_gnome():
+            try:
+                register_gnome(name, accelerator, command, describe(spec))
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise HotkeyError(f"GNOME's shortcut settings could not be changed ({exc})") from exc
+            self._specs[name] = spec
+            self._paths[name] = "gnome"
+            return
 
         if not is_xfce():
             raise HotkeyError(
@@ -297,6 +438,12 @@ class HotkeyManager(QObject):
         for target in targets:
             path = self._paths.pop(target, None)
             self._specs.pop(target, None)
+            if path == "gnome":
+                try:
+                    unregister_gnome(target)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                continue
             if not path or not is_xfce():
                 continue
             try:

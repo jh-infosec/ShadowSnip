@@ -55,7 +55,17 @@ class ScreenGrab:
 
 
 def grab_all_screens() -> list[ScreenGrab]:
-    """Capture every connected screen. Returns one ScreenGrab per screen."""
+    """Capture every connected screen. Returns one ScreenGrab per screen.
+
+    On Wayland (0.28.0) the screen cannot be read directly: the desktop's
+    screenshot portal takes the picture (wayland.py), and it is cut into one
+    frame per screen. Raises wayland.WaylandError when that fails, with a
+    message to show.
+    """
+    import wayland
+
+    if wayland.is_wayland():
+        return grabs_from_image(wayland.screenshot(), QGuiApplication.screens())
     grabs: list[ScreenGrab] = []
     for screen in QGuiApplication.screens():
         pixmap = screen.grabWindow(0)
@@ -68,6 +78,36 @@ def grab_all_screens() -> list[ScreenGrab]:
         if scale <= 0:
             scale = 1.0
         grabs.append(ScreenGrab(screen=screen, pixmap=pixmap, scale=scale))
+    return grabs
+
+
+def grabs_from_image(image: QImage, screens) -> list[ScreenGrab]:
+    """One ScreenGrab per screen, cut from one picture of the whole desktop (0.28.0).
+
+    The picture covers the screens' bounding rectangle; how many of its pixels
+    make one logical pixel is worked out from its width, as grab_all_screens
+    works it out from each screen's grab. Screens the picture does not reach
+    are left out rather than shown black.
+    """
+    if image is None or image.isNull():
+        return []
+    whole = QRect()
+    for screen in screens:
+        whole = whole.united(screen.geometry())
+    if whole.isEmpty():
+        return []
+    scale = image.width() / whole.width()
+    if scale <= 0:
+        return []
+    grabs = []
+    for screen in screens:
+        geom = screen.geometry()
+        cut = QRect(round((geom.x() - whole.x()) * scale), round((geom.y() - whole.y()) * scale),
+                    round(geom.width() * scale), round(geom.height() * scale))
+        cut = cut.intersected(image.rect())
+        if cut.isEmpty():
+            continue
+        grabs.append(ScreenGrab(screen=screen, pixmap=QPixmap.fromImage(image.copy(cut)), scale=scale))
     return grabs
 
 

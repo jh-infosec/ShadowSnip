@@ -7,10 +7,11 @@ Flat modules at the repo root; every module imports by bare name.
 ```
 main.py              entry point, DPI awareness, single-instance guard,
                      --snip / --note / --tray / --show, telling a login start
-                     from a start by hand, Wayland warning
+                     from a start by hand, Wayland note and XWayland
 app.py               tray icon, snip pipeline, settings plumbing
 config.py            defaults, load/save, sanitising
 capture.py           screen freezing and multi-monitor crop compositing
+wayland.py           Wayland: the screenshot portal, grim, XWayland for Qt (0.28.0)
 overlay.py           the dimmed selection windows: made once and reused,
                      repainting only what a drag moves
 imageops.py          QImage -> Pillow, compression, DIB encoding
@@ -26,7 +27,7 @@ report_dialogs.py    the Finding and File command output dialogs
 platforms.py         picks the Windows or Linux module for hotkeys and copy on
                      select; nothing else tests the platform for these
 hotkey.py            Windows: RegisterHotKey and a native event filter
-hotkey_linux.py      Linux: desktop-owned shortcuts (written into Xfce)
+hotkey_linux.py      Linux: desktop-owned shortcuts (written into Xfce and GNOME)
 autocopy.py          Windows copy on select: mouse hook, guards, read-back
 autocopy_linux.py    Linux copy on select: the X11 primary selection
 toast.py             the one-second clip confirmation near the cursor
@@ -456,6 +457,45 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Wayland (0.28.0)
+
+**Capture.** `capture.grab_all_screens` asks `wayland.screenshot()` for one
+picture of the whole desktop when `wayland.is_wayland()` and cuts it into a
+`ScreenGrab` per screen (`grabs_from_image`, pixels per logical pixel taken
+from the picture's width over the screens' bounding width). The overlay and
+everything after it are unchanged. `portal_screenshot` works out the
+Request's object path from the bus's unique name and a random
+`handle_token`, connects to its `Response` before calling `Screenshot`, and
+waits in a local event loop (60 s, for a first-time permission prompt). The
+slot is declared `(uint, QVariantMap)` because PySide cannot read an a{sv}
+out of a raw `QDBusArgument`; QtDBus converts it when the slot asks for a
+map. Responses 1 and 2 become `WaylandError` with a message fit to show,
+which `_start_overlay_safely` already reports. The PNG the portal saved is
+deleted once read. Without a portal at all, `grim` is tried.
+
+**XWayland.** `main.py` sets `QT_QPA_PLATFORM=xcb` before the QApplication
+on a Wayland session with `$DISPLAY`, unless the user set a platform. A
+native Wayland window cannot position itself or span screens, and the
+overlay needs to do both; on XWayland it does, as on X11.
+
+**Refusals.** `recorder.Recorder.start` and `autocopy_linux.AutoCopy.engage`
+raise with a message on Wayland: a clip needs a grab per frame (the portal
+takes a quarter of a second each), and copy on select's password-manager
+guard needs the program in front, which `xprop` on XWayland cannot see for
+native Wayland windows. Window snips already had no window list there.
+
+**GNOME shortcuts.** `hotkey_linux.register_gnome` writes a relocatable
+`org.gnome.settings-daemon.plugins.media-keys.custom-keybinding` under
+`.../custom-keybindings/shadowsnip-<action>/` (name, command, binding) and
+adds the path to `custom-keybindings`. `gnome_taken` checks the combination,
+normalised (`<Primary>` is `<Control>`, modifiers in any order), against
+GNOME's shell, window-manager, mutter and media-key bindings and every other
+custom shortcut. Unregistering removes only ShadowSnip's paths. The tests
+compile a small copy of these schemas and run real `gsettings` against a
+keyfile backend, and drive `portal_screenshot` against `tests/fake_portal.py`,
+which answers through `gdbus emit` so the Response has the portal's real
+`uint32` and `a{sv}` types.
 
 ## Copy on select in RDP and VMs (0.27.0)
 

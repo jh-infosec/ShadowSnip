@@ -78,7 +78,7 @@ Section: graphics
 Priority: optional
 Architecture: amd64
 Installed-Size: $size_kb
-Depends: libxcb-cursor0, libegl1, libxkbcommon0, libfontconfig1, libdbus-1-3, libpulse0, x11-utils
+Depends: libxcb-cursor0, libegl1, libxkbcommon0, libfontconfig1, libdbus-1-3, libpulse0, libva2, libva-drm2, x11-utils
 Recommends: tesseract-ocr
 Maintainer: jh-infosec <jh-infosec@users.noreply.github.com>
 Homepage: https://github.com/jh-infosec/ShadowSnip

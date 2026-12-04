@@ -137,6 +137,14 @@ class AutoCopy(QObject):
     def engage(self) -> None:
         if self._engaged:
             return
+        import wayland
+
+        if wayland.is_wayland():
+            # ShadowSnip runs on XWayland there (0.28.0), where xprop sees only
+            # other XWayland windows: the program a selection was made in could
+            # not be named, so the password-manager guard could not work.
+            raise AutoCopyError("copy on select needs an X11 (Xorg) session: on Wayland "
+                                "the program a selection was made in cannot be identified")
         clipboard = QGuiApplication.clipboard()
         if clipboard is None or not clipboard.supportsSelection():
             raise AutoCopyError(

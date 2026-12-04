@@ -8,9 +8,10 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 ## Next
 
-**v0.28.0 - Wayland**: snips through the desktop's screenshot portal, for
-GNOME and KDE on Wayland. The last of the four bundles picked on 1 December
-2026.
+Not chosen yet: the four bundles picked on 1 December 2026 have all
+shipped. Candidates from the open list below: video clips on Wayland
+(the ScreenCast portal and PipeWire), executable signing, KDE shortcuts set
+automatically, and snapping the selection to window and control edges.
 
 ## Still open
 
@@ -21,12 +22,12 @@ GNOME and KDE on Wayland. The last of the four bundles picked on 1 December
 
 ### Linux
 
-- **Wayland.** Capture through the desktop's screenshot portal
-  (`org.freedesktop.portal.Screenshot`), and the frozen-frame overlay drawn
-  over the image the portal returns. Copy on select would need the
-  compositor's primary-selection protocol.
-- Hotkeys set automatically on GNOME and KDE as they are on Xfce (both store
-  custom shortcuts where a tool can write them).
+- Video clips on Wayland, through the ScreenCast portal and a PipeWire
+  stream rather than a grab per frame.
+- Copy on select on Wayland: the selection is there, but the program it
+  came from cannot be named for the password-manager guard.
+- Hotkeys set automatically on KDE as they are on Xfce and GNOME
+  (`kwriteconfig` and a KGlobalAccel reload).
 
 ### Capture modes
 
@@ -125,6 +126,11 @@ GNOME and KDE on Wayland. The last of the four bundles picked on 1 December
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.28.0 - Wayland
+
+Snips through the desktop's screenshot portal (or grim), ShadowSnip's windows
+on XWayland, and GNOME shortcuts set automatically.
 
 ### v0.27.0 - copy on select in RDP and VMs
 

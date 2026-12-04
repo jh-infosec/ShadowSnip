@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.27.0"
+APP_VERSION = "0.28.0"
 
 
 def config_dir() -> Path:
@@ -135,6 +135,8 @@ DEFAULTS = {
     "auto_copy_extra_blocked": [],
     # Show the preview window after a snip.
     "show_preview": True,
+    # 0.28.0: the Wayland note at startup has been shown (it is shown once).
+    "wayland_note_shown": False,
     # 0-255 dimming of the frozen screen behind the selection.
     "dim_opacity": 110,
     # Lab sessions. Empty active_lab means no lab is engaged; empty lab_root
