@@ -209,6 +209,7 @@ removal, the viewer) is the same code on both.
 | Start or stop a lab | **Start lab** in the preview window, or the tray menu |
 | Snip after a delay (to catch a menu or tooltip) | The clock button beside **New snip**, **Snip after a delay** in the tray menu, or `--snip --delay 5`. The window steps aside at once; a countdown sits in the bottom right corner. The snip hotkey during the countdown snips straight away; **Cancel the countdown** is in the tray menu |
 | Magnifier while snipping | Shown beside the pointer in Rectangle and Freeform, with the position in screen pixels; `M` hides it for this snip, Settings turns it off |
+| Snap to edges (0.29.0) | In Rectangle mode each side of the selection jumps onto a straight edge it comes within 8 pixels of: a window frame, a panel, a button's outline. The snip takes the thing exactly, not two pixels of its neighbour. Hold `Alt` while dragging to go freely; Settings turns it off. The edges are found in the frozen picture itself, so it works the same on Windows, X11 and Wayland, inside windows as well as around them |
 | Pick how to snip | The bar at the top: **Rectangle** `R`, **Window** `W`, **Freeform** `L`, **Full screen** `F` or `Space`. The last one used is remembered |
 | Drag a region (Rectangle) | left mouse button |
 | Snip a window (Window) | hover it, then click |

@@ -12,6 +12,7 @@ app.py               tray icon, snip pipeline, settings plumbing
 config.py            defaults, load/save, sanitising
 capture.py           screen freezing and multi-monitor crop compositing
 wayland.py           Wayland: the screenshot portal, grim, XWayland for Qt (0.28.0)
+snapedge.py          snapping the selection to edges found in the frozen picture (0.29.0)
 overlay.py           the dimmed selection windows: made once and reused,
                      repainting only what a drag moves
 imageops.py          QImage -> Pillow, compression, DIB encoding
@@ -457,6 +458,28 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Snap to edges (0.29.0)
+
+`snapedge.EdgeSnapper` works on the snip's own frozen grabs, so it needs no
+window list or accessibility API and behaves the same on every platform. For
+a point it crops a patch around it from that screen's picture (converted to a
+QImage once per snip): `2 * SNAP_PX + 1` wide and `2 * REACH + 1` long, in
+device pixels. Pillow turns the patch grey, differences it with itself
+shifted by one pixel and thresholds at `STEP`; `straight_runs` then finds,
+for each boundary, the longest unbroken run of steps that passes within
+`SNAP_PX` of the pointer. A boundary with a run of `MIN_RUN` (20 logical
+pixels) or more is an edge. Runs, not a share of the patch: text steps
+constantly but breaks between letters, and at a corner the edge runs one way
+from the pointer only. The nearest edge wins, then the longest: an early
+version preferred the longest and jumped from a button to the panel behind it.
+
+A snapped coordinate is a boundary between pixels, and `span` turns two
+coordinates into the first and last pixel of the selection: a boundary on
+the high side ends on the pixel before it. `SelectionController` snaps the
+origin when the drag begins and the pointer on every move in Rectangle mode,
+unless `snap_off()` (Alt) says otherwise; with Alt held it is the plain
+rectangle from where the drag began. Freeform and window snips do not snap.
 
 ## Wayland (0.28.0)
 

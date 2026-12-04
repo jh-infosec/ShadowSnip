@@ -172,6 +172,14 @@ class SettingsDialog(QDialog):
             "for edges exact to the pixel."
         )
         prtsc_layout.addWidget(self.magnifier_check)
+        # 0.29.0: snapping to edges.
+        self.snap_check = QCheckBox("Snap the selection to edges while dragging (hold Alt to drag freely)")
+        self.snap_check.setChecked(bool(cfg.get("snip_snap", True)))
+        self.snap_check.setToolTip(
+            "Each side of the selection jumps onto a straight edge in the picture when it comes near "
+            "one: a window frame, a panel, a button. The snip takes the thing exactly."
+        )
+        prtsc_layout.addWidget(self.snap_check)
         self._prtsc_row = prtsc_row
         self._sync_prtsc_note()
 
@@ -758,6 +766,7 @@ class SettingsDialog(QDialog):
         cfg["clip_microphone"] = self.clip_mic_check.isChecked()
         cfg["clip_player"] = self.clip_player_combo.currentData()
         cfg["snip_magnifier"] = self.magnifier_check.isChecked()
+        cfg["snip_snap"] = self.snap_check.isChecked()
         cfg["keep_edits"] = self.keep_edits_check.isChecked()
         cfg["save_dir"] = self.folder_edit.text().strip()
         cfg["latest_name"] = self.name_edit.text().strip()

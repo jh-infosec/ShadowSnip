@@ -8,10 +8,15 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 ## Next
 
-Not chosen yet: the four bundles picked on 1 December 2026 have all
-shipped. Candidates from the open list below: video clips on Wayland
-(the ScreenCast portal and PipeWire), executable signing, KDE shortcuts set
-automatically, and snapping the selection to window and control edges.
+In this order, picked on 4 December 2026:
+
+1. **v0.30.0 - KDE shortcuts**: ShadowSnip's shortcuts set on KDE Plasma
+   automatically, as on Xfce and GNOME.
+2. **v0.31.0 - video clips on Wayland**: recording through the ScreenCast
+   portal and a PipeWire stream.
+3. **v0.32.0 - a signed Windows .exe**: the release build signs it, so
+   SmartScreen stops warning. Needs a code-signing certificate or an Azure
+   Trusted Signing account.
 
 ## Still open
 
@@ -31,7 +36,6 @@ automatically, and snapping the selection to window and control edges.
 
 ### Capture modes
 
-- Snap the selection to detected UI element edges while dragging.
 - Window snips on Wayland, which does not let one program list another's
   windows; the screenshot portal's own window picker is the likely route.
 - Covered windows on Linux, which would need a compositor that keeps each
@@ -126,6 +130,11 @@ automatically, and snapping the selection to window and control edges.
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.29.0 - snap to edges
+
+The selection snaps to straight edges found in the frozen picture while
+dragging, on every platform; Alt drags freely.
 
 ### v0.28.0 - Wayland
 

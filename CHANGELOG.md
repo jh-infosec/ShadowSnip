@@ -1,6 +1,22 @@
 # Changelog
 
-## Latest: 0.28.0
+## Latest: 0.29.0
+
+Snap to edges.
+
+**Added**: **the selection snaps to edges** while dragging a Rectangle snip.
+Each side that comes within 8 pixels of a straight edge in the picture (a
+window frame, a panel, a button's outline) jumps onto it, so the snip takes
+the thing exactly and none of its neighbour. Hold **Alt** to drag freely;
+**Snap the selection to edges while dragging** in Settings (on by default)
+turns it off. The edges are found in the frozen picture itself, so it works
+the same on Windows, X11 and Wayland, and inside windows as well as around
+them. Text does not count: an edge must run unbroken for 20 pixels.
+
+New: `snapedge.py` (`EdgeSnapper`, `straight_runs`, `span`);
+`SelectionController(snap=..., snap_off=...)`; the `snip_snap` setting.
+
+## 0.28.0
 
 Wayland.
 
