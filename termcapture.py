@@ -476,6 +476,39 @@ def as_pasted_many(items: list[dict]) -> str:
     return "".join(as_pasted(item) for item in items)
 
 
+NO_OUTPUT = "(no output)"
+
+
+def split_pasted(text: str, commands: list[str]) -> list[tuple[str, str]]:
+    """Several commands' text, as checked in the output window, back into (command, output) (0.32.0).
+
+    The text is cut only at the prompt lines of the commands that were picked,
+    in order, so a "$ " line inside some output stays in that output. A prompt
+    line edited out of the text, or changed, is not a cut: what follows it stays
+    with the command before. Text before the first prompt (rare: typed in the
+    window) goes with no command. A command whose output is empty is kept, so
+    the block still shows it was run.
+    """
+    lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    wanted = [str(c).strip() for c in commands or [] if str(c).strip()]
+    blocks: list[tuple[str, list[str]]] = [("", [])]
+    for line in lines:
+        if line.startswith("$ ") and line[2:].strip() in wanted:
+            # Commands whose prompt line went missing are skipped over, so one
+            # edited line does not stop every cut after it.
+            del wanted[: wanted.index(line[2:].strip())]
+            blocks.append((wanted.pop(0), []))
+            continue
+        blocks[-1][1].append(line)
+    out = []
+    for index, (command, body) in enumerate(blocks):
+        output = "\n".join(body).strip("\n")
+        if index == 0 and not output.strip():
+            continue
+        out.append((command, output if output.strip() else NO_OUTPUT))
+    return out
+
+
 # -- where sessions go ------------------------------------------------------------------------------
 def session_name(name: str = "", when: float | None = None) -> str:
     stamp = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(when or time.time()))

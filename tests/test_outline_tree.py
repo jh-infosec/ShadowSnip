@@ -99,7 +99,7 @@ def test_a_note_under_a_snip_stands_for_the_snip(tree):
     )
 
 
-def test_sections_cannot_be_dragged_and_no_op_drops_are_ignored(tree):
+def test_a_section_onto_an_entry_and_no_op_drops_are_ignored(tree):
     assert tree.resolve_drop(_item(tree, "section:host"), _item(tree, "snip:001.png"), On) is None
     same = _item(tree, "snip:002.png")
     assert tree.resolve_drop(same, same, On) is None

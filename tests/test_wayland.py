@@ -222,15 +222,6 @@ def test_a_portal_failure_reaches_the_snip_as_a_message(monkeypatch):
 
 
 # -- what does not work on Wayland says so ---------------------------------------------------------
-def test_clips_say_they_need_x11(monkeypatch, tmp_path):
-    import recorder
-
-    monkeypatch.setattr(wayland, "is_wayland", lambda env=None: True)
-    rec = recorder.Recorder(QRect(0, 0, 64, 64), tmp_path / "c.mp4")
-    with pytest.raises(recorder.RecorderError, match="X11"):
-        rec.start()
-
-
 def test_copy_on_select_says_it_needs_x11(monkeypatch):
     import autocopy_linux
     from autocopy import AutoCopyError

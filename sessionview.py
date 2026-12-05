@@ -55,7 +55,8 @@ class SessionsDialog(QDialog):
     # snip taken while it ran ("" if none) to show it under (0.26.0).
     file_requested = Signal(str, str)
     # (text, label, snip): several commands and their outputs as they ran, as one block (0.25.0).
-    file_many_requested = Signal(str, str, str)
+    # (text, label, snip, commands): 0.32.0 adds the commands, to file one block each.
+    file_many_requested = Signal(str, str, str, list)
     record_requested = Signal()
 
     def __init__(self, folder: Path | None, read_text, parent=None, where: str = "", snips=None):
@@ -256,7 +257,7 @@ class SessionsDialog(QDialog):
             self.file_requested.emit(termcapture.as_pasted(picked[0]), self._snip_for(picked))
         elif picked:
             self.file_many_requested.emit(termcapture.as_pasted_many(picked), many_label(picked),
-                                          self._snip_for(picked))
+                                          self._snip_for(picked), [item["command"] for item in picked])
 
     def _file_one(self, row: QListWidgetItem) -> None:
         """Double-click: that command alone, whatever else is picked."""

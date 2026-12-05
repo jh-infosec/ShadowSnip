@@ -185,8 +185,14 @@ grab, so the snipping screen opens a fraction of a second later.
   already uses, such as Print Screen for its own screenshot tool, is reported
   as taken. KDE Plasma does the same since 0.30.0. On other desktops, add a
   shortcut that runs the command ShadowSnip shows you.
-- **Not on Wayland:** video clips, copy on select and window snips. Each says
-  so when you try it.
+- **Video clips (0.31.0)** come from the desktop's ScreenCast portal over
+  PipeWire. When you start one, the desktop asks which screen to share: pick
+  the one the area is on (another screen is refused with a message saying
+  so). Pause, the length limit, the microphone, marks and trims work as on
+  X11. The pointer is not in Wayland clips. It needs PipeWire running, which
+  GNOME, KDE and current Sway setups have; without it the clip says so.
+- **Not on Wayland:** copy on select and window snips. Each says so when you
+  try it.
 
 Everything else (snipping, labs, sections, notes, the outline and preview,
 removal, the viewer) is the same code on both.
@@ -612,12 +618,23 @@ The lab panel beside the image has three tabs:
 | Tab | What it is for |
 | --- | --- |
 | **Snips** | Every snip in the lab, newest first, with its section, caption and notes |
-| **Outline** | `lab.md` as a tree: sections, the snips in them, the notes under those. Drag a snip or note onto a section to file it there, or above or below another entry to move it to that spot. A snip always takes its attached notes with it. |
+| **Outline** | `lab.md` as a tree: sections, the snips in them, the notes under those. Drag a snip or note onto a section to file it there, or above or below another entry to move it to that spot. A snip always takes its attached notes with it. Drag a section above or below another at its level to reorder them (or right-click it: **Move section up**, **Move section down**). Double-click a note to edit it (0.32.0). |
 | **Preview** | `lab.md` rendered as it will read, screenshots scaled to fit, with **Open lab.md** to edit the file itself and **Export report...** to hand it over |
 
 Rearranging in the outline is saved to `lab.json` and `lab.md` straight away.
 Once you have moved something by hand, the order of the sections is kept as it
 is, so emptying a section's first snip does not reshuffle the report.
+
+**Editing a note (0.32.0).** Double-click a note in the Outline, or
+right-click it and pick **Edit note...**: notes on their own, notes under a
+snip and command output alike. Command output keeps its spacing exactly, and
+the command shown above it can be changed. **Remove note** takes it out of
+the report.
+
+**Reordering sections (0.32.0).** A section moves with everything under it,
+and only among the sections at its own level: moving `10.0.0.3/SMB` under
+another host would be re-filing it, which the Section box does. The top of
+the report is always first.
 
 ### Findings
 
@@ -742,6 +759,12 @@ the button becomes **File 3 commands into the report...** and files them as
 one code block, in the order they ran, each at its `$` prompt, labelled with
 the first command and how many more. **Copy 3** copies the same. A
 double-click still files just the command clicked.
+
+Since 0.32.0 the output window then offers **One block per command**: tick
+it and each command is filed as its own code block, labelled with the
+command. The text you checked is cut at the `$` prompt line of each command
+you picked, so a `$` line inside some output stays where it is; a command
+with no output is filed as "(no output)".
 
 Since 0.26.0 each command has the time it was entered, beside it in the
 list. Under the output: when it was entered, how long until the next
@@ -1259,16 +1282,17 @@ See `BUILD.md` for building both and for starting ShadowSnip at login.
 - `Print Screen` can be claimed by the Windows Snipping Tool itself. If the
   hotkey does not register, ShadowSnip says so in a tray notification and
   keeps working from the tray menu.
-- **On Wayland, snips work but clips and copy on select do not (0.28.0).**
-  Wayland does not let a program read the screen, so snips there go through
-  the desktop's screenshot portal (see [Wayland](#wayland)). Video clips need
-  a fast grab per frame and copy on select needs to know which program a
-  selection was made in, and Wayland offers neither: both say so instead of
-  recording black or copying blind. Kali's default Xfce session is X11; on
-  Ubuntu or Fedora, the Xorg session at the login screen gives you everything.
-- **On Linux, hotkeys outside Xfce are set by hand.** ShadowSnip writes the
-  shortcuts into Xfce itself; on GNOME, KDE and others it shows the command to
-  bind (`shadowsnip --snip`, `shadowsnip --note`) instead.
+- **On Wayland, copy on select does not work, and clips ask for a screen.**
+  Wayland does not let a program read the screen, so snips go through the
+  desktop's screenshot portal and clips through its ScreenCast portal (see
+  [Wayland](#wayland)); each clip asks which screen to share, and the pointer
+  is not in it. Copy on select needs to know which program a selection was
+  made in, which Wayland does not say, so it says so instead of copying
+  blind. Kali's default Xfce session is X11; on Ubuntu or Fedora, the Xorg
+  session at the login screen gives you everything.
+- **On Linux, hotkeys are set by hand outside Xfce, GNOME and KDE.** ShadowSnip
+  writes the shortcuts into those three itself; on other desktops it shows
+  the command to bind (`shadowsnip --snip`, `shadowsnip --note`) instead.
 - **On Linux, copy on select copies once the selection stops changing**, about
   a third of a second after you let go, and reports every copy as a
   "selection": X11 does not say whether text was dragged over or

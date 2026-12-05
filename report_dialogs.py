@@ -540,9 +540,11 @@ class ExportDialog(QDialog):
 class OutputDialog(QDialog):
     """Check command output, then file it as a code block."""
 
-    def __init__(self, text: str, where: str, can_attach: bool, parent=None, label: str | None = None):
+    def __init__(self, text: str, where: str, can_attach: bool, parent=None, label: str | None = None,
+                 commands: list[str] | None = None):
         """`label` given (several commands from a session, 0.25.0): the label to start with, and
-        `text` kept whole, every command at its prompt, rather than split at its first line."""
+        `text` kept whole, every command at its prompt, rather than split at its first line.
+        `commands` (0.32.0): those commands, offered as one block each."""
         super().__init__(parent)
         self.setWindowTitle("File command output")
         self.setMinimumSize(620, 420)
@@ -561,6 +563,15 @@ class OutputDialog(QDialog):
         self.attach.setVisible(can_attach)
         self._can_attach = bool(can_attach)
         self.attach.setToolTip("Show it directly under that snip in lab.md")
+
+        self._commands = [str(c) for c in commands or [] if str(c).strip()]
+        self.split = QCheckBox(f"One block per command ({len(self._commands)} blocks)")
+        self.split.setToolTip(
+            "File each command as its own code block, labelled with the command,\n"
+            "rather than all of them in one block under one label."
+        )
+        self.split.setVisible(len(self._commands) > 1)
+        self.split.toggled.connect(lambda on: self.command.setEnabled(not on))
 
         hint = QLabel(
             f"Filed under {where} as a code block. Check it for passwords and "
@@ -582,6 +593,7 @@ class OutputDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(self.output, 1)
+        layout.addWidget(self.split)
         layout.addWidget(self.attach)
         layout.addWidget(hint)
         layout.addWidget(buttons)
@@ -593,3 +605,83 @@ class OutputDialog(QDialog):
         """(command label, output, attach)."""
         return (self.command.text().strip(), self.output.toPlainText(),
                 self._can_attach and self.attach.isChecked())
+
+    def blocks(self) -> list[tuple[str, str]]:
+        """(label, output) for each block to file: one per command when that is ticked."""
+        label, text, _attach = self.values()
+        if len(self._commands) > 1 and self.split.isChecked():
+            from termcapture import split_pasted
+
+            return split_pasted(text, self._commands)
+        return [(label, text)]
+
+
+class NoteDialog(QDialog):
+    """Edit a note filed in the lab, from the Outline (0.32.0).
+
+    A note is its text; command output is its text, kept exactly as typed,
+    and the command shown above it. **Remove note** empties it, which is how
+    lab.update_note() removes one.
+    """
+
+    def __init__(self, note: dict, where: str, parent=None):
+        super().__init__(parent)
+        self.code = lab.is_code(note)
+        self.removing = False
+        self.setWindowTitle(f"Edit {'command output' if self.code else 'note'} {note.get('id', '')}")
+        self.setMinimumSize(560, 340 if self.code else 260)
+
+        self.text = QPlainTextEdit(str(note.get("text", "")))
+        if self.code:
+            self.text.setFont(_mono())
+            self.text.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.label = QLineEdit(str(note.get("label", "")))
+        self.label.setFont(_mono())
+        self.label.setPlaceholderText("The command that produced it (optional)")
+
+        evidence = [str(n) for n in note.get("attach", ()) if str(n).strip()]
+        details = f"Filed under {where}"
+        if evidence:
+            details += f", with snip {', '.join(evidence)}"
+        details += "."
+        if self.code:
+            details += " Check it for passwords and tokens: it goes into lab.md as text."
+        hint = QLabel(details)
+        hint.setWordWrap(True)
+        hint.setObjectName("FieldLabel")
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.btn_save.setDefault(True)
+        self.btn_remove = buttons.addButton("Remove note", QDialogButtonBox.ButtonRole.DestructiveRole)
+        self.btn_remove.clicked.connect(self._remove)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        self.text.textChanged.connect(self._sync)
+        self._sync()
+
+        layout = QVBoxLayout(self)
+        if self.code:
+            form = QFormLayout()
+            form.addRow("Command", self.label)
+            layout.addLayout(form)
+        else:
+            self.label.hide()
+        layout.addWidget(self.text, 1)
+        layout.addWidget(hint)
+        layout.addWidget(buttons)
+        self.text.setFocus()
+
+    def _sync(self) -> None:
+        # Saving an empty note would remove it: that is what Remove note is for.
+        self.btn_save.setEnabled(bool(self.text.toPlainText().strip()))
+
+    def _remove(self) -> None:
+        self.removing = True
+        self.accept()
+
+    def values(self) -> tuple[str, str | None]:
+        """(text, label): the label is None for a plain note. Empty text when removing."""
+        if self.removing:
+            return "", None
+        return self.text.toPlainText(), (self.label.text().strip() if self.code else None)

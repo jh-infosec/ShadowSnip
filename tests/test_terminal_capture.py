@@ -341,7 +341,7 @@ def test_filing_from_a_session_opens_the_output_window_prefilled(shadow, monkeyp
         class DialogCode:
             Accepted = 1
 
-        def __init__(self, text, where, can_attach, parent, label=None):
+        def __init__(self, text, where, can_attach, parent, label=None, commands=None):
             seen["text"] = text
             seen["label"] = label
             self.attach = type("A", (), {"setChecked": lambda self, on: None})()

@@ -120,6 +120,9 @@ class ShadowSnipApp(QObject):
         self.preview.lab_entry_move_requested.connect(self.move_lab_entry)
         self.preview.lab_md_open_requested.connect(self.open_lab_md)
         self.preview.finding_requested.connect(self.edit_finding)
+        self.preview.note_edit_requested.connect(self.edit_lab_note)
+        self.preview.note_remove_requested.connect(self.remove_lab_note)
+        self.preview.section_move_requested.connect(self.move_lab_section)
         self.preview.output_requested.connect(lambda attach: self.file_output(attach))
         self.preview.sessions_requested.connect(self.open_sessions)
         self.preview.methodology_requested.connect(self.add_methodology)
@@ -1289,6 +1292,71 @@ class ShadowSnipApp(QObject):
         # Rebuilt after the drop has finished, not from inside it.
         QTimer.singleShot(0, self._refresh_menu_text)
 
+    def edit_lab_note(self, note_id: str) -> None:
+        """Double-click or right-click a note in the Outline: edit it, or remove it (0.32.0)."""
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return
+        note = lab.note_of(self.cfg, note_id)
+        if note is None:
+            self.preview.set_status(f"Note {note_id} is not in the lab record.")
+            return
+        dialog = report_dialogs.NoteDialog(
+            note, lab.entry_section(note) or "the top of the report", self._dialog_parent())
+        dialog.raise_()
+        dialog.activateWindow()
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        text, label = dialog.values()
+        if not text.strip():
+            self.remove_lab_note(note_id, ask=False)  # Remove note in the window was the asking
+            return
+        self._save_note(note_id, text, label)
+
+    def remove_lab_note(self, note_id: str, ask: bool = True) -> None:
+        """Remove a note from the report. It is kept in lab.json's removed list."""
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return
+        if ask:
+            answer = QMessageBox.question(
+                self._dialog_parent(), "Remove note",
+                f"Remove note {note_id} from the report?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self._save_note(note_id, "", None)
+
+    def _save_note(self, note_id: str, text: str, label) -> None:
+        try:
+            result = lab.update_note(self.cfg, note_id, text, label=label)
+        except lab.LabError as exc:
+            self._warn(f"The note could not be saved: {exc}")
+            return
+        self.preview.set_status({
+            "updated": f"Note {note_id} saved.",
+            "removed": f"Note {note_id} removed from the report.",
+            "unchanged": f"Note {note_id} was not changed.",
+        }.get(result, f"Note {note_id} is not in the lab record."))
+        self._refresh_menu_text()
+
+    def move_lab_section(self, path: str, before: str) -> None:
+        """A section dragged in the Outline, or moved up or down (0.32.0)."""
+        if not lab.is_active(self.cfg):
+            return
+        try:
+            moved = lab.move_section(self.cfg, path, before)
+        except lab.LabError as exc:
+            self.preview.set_status(f"Could not rearrange the lab: {exc}")
+            return
+        name = path.rsplit(lab.SECTION_SEPARATOR, 1)[-1]
+        if moved:
+            where = f"before {before.rsplit(lab.SECTION_SEPARATOR, 1)[-1]}" if before else "to the end of its level"
+            self.preview.set_status(f"Moved section {name} {where}.")
+        else:
+            self.preview.set_status(f"Section {name} stayed where it was.")
+        QTimer.singleShot(0, self._refresh_menu_text)
+
     def open_lab_md(self) -> None:
         folder = lab.active_folder(self.cfg)
         if folder is None:
@@ -1431,11 +1499,12 @@ class ShadowSnipApp(QObject):
         return board.text()
 
     def file_output(self, attach: bool = False, text: str | None = None, label: str | None = None,
-                    attach_to: str = "") -> None:
+                    attach_to: str = "", commands: list[str] | None = None) -> None:
         """Copied or highlighted command output (or `text`, from a terminal session),
         filed as a code block after a look. `label` (0.25.0): several commands at once,
         kept whole under that label. `attach_to` (0.26.0): a snip taken while the
-        command ran, offered (and ticked) as the one to show it under."""
+        command ran, offered (and ticked) as the one to show it under. `commands`
+        (0.32.0): the commands in `text`, which the window offers to file one block each."""
         if not self._needs_record("Command output and notes"):
             return
         where = lab.section(self.cfg) or "the top of the report"
@@ -1443,7 +1512,7 @@ class ShadowSnipApp(QObject):
         can_attach = bool(snip)
         dialog = report_dialogs.OutputDialog(
             self._selected_text() if text is None else text, where, can_attach, self._dialog_parent(),
-            label=label,
+            label=label, commands=commands,
         )
         if attach_to:
             dialog.attach.setText(f"Show it under snip {_snip_label(attach_to)}, taken while it ran")
@@ -1452,21 +1521,32 @@ class ShadowSnipApp(QObject):
         dialog.activateWindow()
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        label, text, attach_it = dialog.values()
+        _label, _text, attach_it = dialog.values()
+        blocks = dialog.blocks() if hasattr(dialog, "blocks") else [dialog.values()[:2]]
         target = [snip] if attach_it and snip else []
+        filed = []
         try:
-            entry = lab.add_note(self.cfg, text, attach=target, fmt="code", label=label)
+            for label, text in blocks:
+                entry = lab.add_note(self.cfg, text, attach=target, fmt="code", label=label)
+                if entry is not None:
+                    filed.append(entry)
         except lab.LabError as exc:
             self._warn(f"The output could not be saved: {exc}")
-            return
-        if entry is None:
+            if not filed:
+                return
+        if not filed:
             self.preview.set_status("There was no output to file.")
             return
-        lines = entry["text"].count("\n") + 1
-        self.preview.set_status(
-            f"Output {entry['id']} ({lines} line{'s' if lines != 1 else ''}) filed under "
-            f"{entry['section'] or 'the top of the report'}"
-        )
+        where = filed[0]["section"] or "the top of the report"
+        if len(filed) == 1:
+            lines = filed[0]["text"].count("\n") + 1
+            self.preview.set_status(
+                f"Output {filed[0]['id']} ({lines} line{'s' if lines != 1 else ''}) filed under {where}"
+            )
+        else:
+            self.preview.set_status(
+                f"{len(filed)} commands filed under {where}, as outputs {filed[0]['id']} to {filed[-1]['id']}"
+            )
         self._refresh_menu_text()
 
     def add_methodology(self) -> None:
@@ -1665,7 +1745,8 @@ class ShadowSnipApp(QObject):
         dialog = sessionview.SessionsDialog(folder, vault.read_text, self._dialog_parent(), where, snips=snips)
         dialog.file_requested.connect(lambda text, snip: self.file_output(text=text, attach_to=snip))
         dialog.file_many_requested.connect(
-            lambda text, label, snip: self.file_output(text=text, label=label, attach_to=snip))
+            lambda text, label, snip, commands: self.file_output(
+                text=text, label=label, attach_to=snip, commands=commands))
         dialog.record_requested.connect(self.record_terminal)
         self._sessions_dialog = dialog
         dialog.exec()

@@ -185,6 +185,10 @@ class PreviewWindow(QWidget):
     # 0.9.0, the report: a section's finding, command output to file (attach
     # to the snip on screen?), the methodology phases, and the export.
     finding_requested = Signal(str)
+    # From the outline (0.32.0): edit or remove a note; move a section before a sibling.
+    note_edit_requested = Signal(str)
+    note_remove_requested = Signal(str)
+    section_move_requested = Signal(str, str)
     output_requested = Signal(bool)
     # 0.23.0: the Terminal sessions window.
     sessions_requested = Signal()
@@ -287,6 +291,9 @@ class PreviewWindow(QWidget):
         self.snips_panel.open_md_requested.connect(self.lab_md_open_requested.emit)
         self.snips_panel.export_requested.connect(self.export_requested.emit)
         self.snips_panel.finding_requested.connect(self.finding_requested.emit)
+        self.snips_panel.note_edit_requested.connect(self.note_edit_requested.emit)
+        self.snips_panel.note_remove_requested.connect(self.note_remove_requested.emit)
+        self.snips_panel.section_move_requested.connect(self.section_move_requested.emit)
         self.snips_panel.clip_about_to_change.connect(self._clip_about_to_change)
         self.snips_panel.removed_requested.connect(self.removed_requested.emit)
         self.snips_panel.unlock_requested.connect(self.unlock_requested.emit)

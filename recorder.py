@@ -45,6 +45,13 @@ does, through Media Foundation) and MPEG-4 Part 2 where it does not (Linux
 builds of PySide6 leave H.264 out). Both play in VLC, Windows' Media Player and
 most chat apps.
 
+## Wayland (0.31.0)
+
+Wayland does not let a program grab the screen, so there the frames come
+from the ScreenCast portal over PipeWire instead (screencast.py): the
+desktop asks which screen to share, and `grab` cuts the area out of the
+newest frame. From there on it is the same recorder.
+
 ## Sound
 
 None unless asked for: `microphone=True` adds the default microphone. There
@@ -168,12 +175,9 @@ class Recorder(QObject):
     def start(self) -> None:
         import wayland
 
-        if wayland.is_wayland():
-            # A clip is a screen grab per frame, and Wayland does not let a
-            # program read the screen. The portal that snips use takes about a
-            # quarter of a second a picture: far too slow for video (0.28.0).
-            raise RecorderError("Video clips need an X11 (Xorg) session: Wayland does not let "
-                                "ShadowSnip read the screen fast enough to record it. Snips work.")
+        self._cast = None
+        if wayland.is_wayland() and self._grab is grab_area:
+            self._start_cast()
         try:
             from PySide6.QtMultimedia import (
                 QAudioInput,
@@ -188,6 +192,7 @@ class Recorder(QObject):
 
         first = self._grab(self.screen, self.rect)
         if first.isNull():
+            self._end_cast()
             raise RecorderError("The screen could not be read.")
         width, height = even_size(first.width(), first.height())
         self._size = QSize(width, height)
@@ -217,6 +222,26 @@ class Recorder(QObject):
         self._warm_from = time.monotonic()
         self._timer.start()
         self._offer_first()
+
+    def _start_cast(self) -> None:
+        """On Wayland, frames come from the ScreenCast portal (0.31.0). Raises RecorderError."""
+        import screencast
+
+        reason = screencast.problem()
+        if reason:
+            raise RecorderError(f"Video clips on Wayland could not start: {reason}.")
+        self._cast = screencast.ScreenCast(self)
+        try:
+            self._cast.start(self.screen.geometry())
+        except screencast.ScreenCastError as exc:
+            self._cast = None
+            raise RecorderError(f"Video clips on Wayland could not start: {exc}.") from exc
+        self._grab = self._cast.grab
+
+    def _end_cast(self) -> None:
+        cast, self._cast = getattr(self, "_cast", None), None
+        if cast is not None:
+            cast.stop()
 
     def _offer_first(self) -> None:
         """Offer the first frame until the encoder takes it; the clock starts then."""
@@ -262,6 +287,7 @@ class Recorder(QObject):
         self._active = self.elapsed()
         self._run_started = None
         self._recorder.stop()
+        self._end_cast()
 
     def elapsed(self) -> float:
         """Seconds recorded so far, pauses and the encoder's start-up left out."""
@@ -322,6 +348,7 @@ class Recorder(QObject):
         self._failed = True
         self._stopping = True
         self._timer.stop()
+        self._end_cast()
         try:
             self._recorder.stop()
         except RuntimeError:
