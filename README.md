@@ -558,6 +558,31 @@ password somewhere it should never be. **Never copy from** in Settings adds
 your own executable names to it. A process whose name cannot be determined is
 also skipped, so a protected or elevated app never becomes an exception.
 
+### Keeping copied text for the report (0.33.0)
+
+The hashes, tokens, hostnames and paths you highlight during a test are
+evidence too, and the next copy replaces them. A lab can keep them: open
+**Copied text** (tray menu, or **Copied** beside **Sessions** under the
+picture) and tick **Keep text copied on select in this lab**. From then on
+every copy on select clip in that lab is added to the list.
+
+Nothing reaches the report by itself. In the window, pick clips and:
+
+| Button | What it does |
+| --- | --- |
+| **File as note** | Each picked clip becomes a note in the current section |
+| **File as code block** | Each becomes a code block, spacing kept exactly |
+| **Copy** | Puts the clip back on the clipboard |
+| **Discard** / **Discard all...** | Takes clips off the list |
+
+Filed clips leave the list. Several picked are filed in the order they were
+copied. It is off for every lab until you turn it on for that lab, and it
+only ever sees copy on select's clips, never anything copied with Ctrl+C, so
+the password-manager list and **Never copy from** still decide what can get
+in. The list lives in `staged/clips.json` in the lab folder, encrypted in an
+encrypted lab; a locked lab keeps nothing. It holds the newest 200 clips, up
+to 20,000 characters each.
+
 Nothing fires while Ctrl, Shift, Alt or Win is held, since Ctrl+Shift+C means
 other things in browsers and IDEs, and nothing fires for a drag shorter than
 8 pixels unless it was part of a double-click.

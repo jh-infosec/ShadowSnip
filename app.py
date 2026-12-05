@@ -125,6 +125,7 @@ class ShadowSnipApp(QObject):
         self.preview.section_move_requested.connect(self.move_lab_section)
         self.preview.output_requested.connect(lambda attach: self.file_output(attach))
         self.preview.sessions_requested.connect(self.open_sessions)
+        self.preview.staged_requested.connect(self.open_staged)
         self.preview.methodology_requested.connect(self.add_methodology)
         self.preview.export_requested.connect(self.export_report)
         self.preview.clip_changed.connect(self._on_clip_trimmed)
@@ -269,6 +270,9 @@ class ShadowSnipApp(QObject):
         self.action_sessions = QAction("Terminal sessions...", self)
         self.action_sessions.triggered.connect(self.open_sessions)
         menu.addAction(self.action_sessions)
+        self.action_staged = QAction("Copied text...", self)
+        self.action_staged.triggered.connect(self.open_staged)
+        menu.addAction(self.action_staged)
 
         self.action_encrypt = QAction("Encrypt this lab...", self)
         self.action_encrypt.triggered.connect(self.toggle_lab_encryption)
@@ -361,6 +365,8 @@ class ShadowSnipApp(QObject):
         self.action_finding.setEnabled(notes_live)
         self.action_export.setEnabled(notes_live)
         self.action_exam.setEnabled(notes_live)
+        self.action_staged.setEnabled(notes_live)
+        self.action_staged.setText(self._staged_label() if notes_live else "Copied text...")
         self.action_output.setText(
             f"File command output...\t{hotkey_mod.describe(self.cfg['output_hotkey'])}"
         )
@@ -1732,6 +1738,63 @@ class ShadowSnipApp(QObject):
             dialog.reload(select=target)
         return target
 
+    # -- copied text kept for the report (0.33.0) -------------------------------------------
+    def _stage_clip(self, text: str, kind: str) -> None:
+        """A copy on select clip, kept in the running lab if it keeps copied text."""
+        import staging
+        import vault
+
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return
+        try:
+            item = staging.add(self.cfg, text, kind)
+        except (lab.LabError, vault.VaultError, OSError):
+            return  # keeping a clip is never worth an error box mid-selection
+        if item is None:
+            return
+        self.action_staged.setText(self._staged_label())
+        dialog = getattr(self, "_staged_dialog", None)
+        if dialog is not None:
+            dialog.reload()
+
+    def _staged_label(self) -> str:
+        import staging
+
+        if self._lab_locked():
+            return "Copied text..."
+        try:
+            kept, on = staging.count(self.cfg), staging.enabled(self.cfg)
+        except Exception:  # noqa: BLE001 - a menu label must never fail
+            return "Copied text..."
+        if kept:
+            return f"Copied text ({kept})..."
+        return "Copied text (keeping)..." if on else "Copied text..."
+
+    def open_staged(self) -> None:
+        """The clips this lab kept: file them into the report, copy one back, or discard them."""
+        import stagingview
+
+        if not self._needs_record("Copied text"):
+            return
+        if self._lab_locked() and not self.unlock_lab():
+            return
+        dialog = stagingview.StagingDialog(
+            self.cfg, copy_on_select=self.autocopy.engaged, parent=self._dialog_parent())
+        dialog.filed.connect(self._on_staged_filed)
+        dialog.keeping_changed.connect(lambda _on: self.action_staged.setText(self._staged_label()))
+        self._staged_dialog = dialog
+        try:
+            dialog.exec()
+        finally:
+            self._staged_dialog = None
+        self.action_staged.setText(self._staged_label())
+
+    def _on_staged_filed(self, entries: list) -> None:
+        where = entries[0].get("section") or "the top of the report"
+        noun = "clip" if len(entries) == 1 else "clips"
+        self.preview.set_status(f"Filed {len(entries)} copied {noun} under {where}.")
+        self._refresh_menu_text()
+
     def open_sessions(self) -> None:
         """The lab's recorded terminal sessions, to search, copy or file into the report."""
         import sessionview
@@ -2043,6 +2106,7 @@ class ShadowSnipApp(QObject):
     def _on_auto_copied(self, text: str, kind: str) -> None:
         if self.cfg["auto_copy_toast"]:
             self.toast.show_clip(text, kind)
+        self._stage_clip(text, kind)
         if self.preview.isVisible():
             snippet = text.strip().replace("\n", " ")
             if len(snippet) > 60:

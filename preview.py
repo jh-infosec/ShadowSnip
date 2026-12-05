@@ -192,6 +192,8 @@ class PreviewWindow(QWidget):
     output_requested = Signal(bool)
     # 0.23.0: the Terminal sessions window.
     sessions_requested = Signal()
+    # The lab's copied text (0.33.0).
+    staged_requested = Signal()
     methodology_requested = Signal()
     export_requested = Signal()
     # The snip on screen was marked up: the edited image, to save everywhere.
@@ -561,11 +563,19 @@ class PreviewWindow(QWidget):
         )
         self.btn_sessions.clicked.connect(self.sessions_requested.emit)
 
+        self.btn_staged = QPushButton("Copied")
+        self.btn_staged.setToolTip(
+            "Text copy on select copied in this lab, kept when Keep copied text is on: "
+            "file it as notes or code blocks, or discard it."
+        )
+        self.btn_staged.clicked.connect(self.staged_requested.emit)
+
         output_row = QHBoxLayout()
         output_row.setContentsMargins(0, 0, 0, 0)
         output_row.setSpacing(6)
         output_row.addWidget(self.btn_output, 1)
         output_row.addWidget(self.btn_sessions, 1)
+        output_row.addWidget(self.btn_staged, 1)
 
         note_buttons = QVBoxLayout()
         note_buttons.setContentsMargins(0, 0, 0, 0)
