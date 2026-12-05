@@ -1,6 +1,22 @@
 # Changelog
 
-## Latest: 0.29.0
+## Latest: 0.30.0
+
+KDE shortcuts.
+
+**Added**: **KDE Plasma shortcuts set for you**, as on Xfce and GNOME.
+ShadowSnip's shortcuts appear in System Settings > Shortcuts under
+Commands, added the way Plasma's own settings add a command: a hidden
+`net.local.shadowsnip-<action>.desktop` file, and kglobalaccel told the key
+over D-Bus and asked back what it holds. A key KDE already uses (Print
+Screen is Spectacle's) is reported as taken, with what takes it. Changing a
+hotkey removes the old shortcut and its file.
+
+New: `hotkey_linux.is_kde`, `kde_key`, `kde_component`, `desktop_exec`,
+`kde_taken`, `register_kde`, `unregister_kde`; `tests/fake_kglobalaccel.py`,
+a stand-in kglobalaccel for the tests.
+
+## 0.29.0
 
 Snap to edges.
 

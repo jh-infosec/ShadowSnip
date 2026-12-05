@@ -10,11 +10,9 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 In this order, picked on 4 December 2026:
 
-1. **v0.30.0 - KDE shortcuts**: ShadowSnip's shortcuts set on KDE Plasma
-   automatically, as on Xfce and GNOME.
-2. **v0.31.0 - video clips on Wayland**: recording through the ScreenCast
+1. **v0.31.0 - video clips on Wayland**: recording through the ScreenCast
    portal and a PipeWire stream.
-3. **v0.32.0 - a signed Windows .exe**: the release build signs it, so
+2. **v0.32.0 - a signed Windows .exe**: the release build signs it, so
    SmartScreen stops warning. Needs a code-signing certificate or an Azure
    Trusted Signing account.
 
@@ -31,8 +29,6 @@ In this order, picked on 4 December 2026:
   stream rather than a grab per frame.
 - Copy on select on Wayland: the selection is there, but the program it
   came from cannot be named for the password-manager guard.
-- Hotkeys set automatically on KDE as they are on Xfce and GNOME
-  (`kwriteconfig` and a KGlobalAccel reload).
 
 ### Capture modes
 
@@ -130,6 +126,11 @@ In this order, picked on 4 December 2026:
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.30.0 - KDE shortcuts
+
+ShadowSnip's shortcuts set on KDE Plasma automatically, the way Plasma's own
+settings add a command.
 
 ### v0.29.0 - snap to edges
 
