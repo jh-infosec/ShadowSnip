@@ -1,6 +1,58 @@
 # Changelog
 
-## Latest: 0.30.0
+## Latest: 0.32.0
+
+Notes and sections.
+
+**Added**: **edit a note from the Outline**. Double-click any note (one on
+its own, one under a snip, or command output), or right-click it and pick
+**Edit note...**. Command output keeps its exact spacing, and its command
+label can be changed too. **Remove note** in that window, or on the
+right-click menu (which asks first), takes it out of the report; it is kept
+in lab.json's removed list, as before.
+
+**Added**: **reorder sections**. Drag a section above or below another at the
+same level in the Outline, or right-click it for **Move section up** and
+**Move section down**. Everything under it moves with it, and lab.md, the
+Preview and every export follow the new order. A section keeps its parent:
+dropping it at another level does nothing. The top of the report stays first.
+
+**Added**: **one block per command**. Filing several commands from a
+terminal session, the output window has **One block per command**: each is
+filed as its own code block, labelled with its command, instead of one block
+for all. The text is cut only at the prompt lines of the commands picked, so
+a `$ ` line inside some output stays in that output; a command with no
+output is filed as "(no output)".
+
+New: `lab.note_of`, `lab.move_section`, `lab.section_parent`;
+`lab.update_note(label=)`; `report_dialogs.NoteDialog`;
+`OutputDialog(commands=)` and `OutputDialog.blocks()`;
+`termcapture.split_pasted`; the Outline's `note_edit_requested`,
+`note_remove_requested` and `section_move_requested`;
+`SessionsDialog.file_many_requested` now also carries the commands.
+
+## 0.31.0
+
+Video clips on Wayland.
+
+**Added**: **video clips on Wayland** (GNOME, KDE, Sway, Hyprland). The
+frames come from the desktop's ScreenCast portal over PipeWire, through
+Qt's own PipeWire screen capture, and the chosen area is cut from each one;
+everything else is the same recorder as on X11 (pause, the length limit,
+the microphone, marks and trims). Starting a clip, the desktop asks which
+screen to share: pick the one the area is on, since another screen is
+refused with a message. The pointer is not in Wayland clips. Without
+PipeWire or a ScreenCast portal, the clip says what is missing instead of
+recording black.
+
+**Changed**: ShadowSnip asks Qt for its PipeWire capture on a Wayland
+session (`QT_SCREEN_CAPTURE_BACKEND=pipewire`): Qt tries X11 capture first,
+which on XWayland records black.
+
+New: `screencast.py` (`ScreenCast`, `crop`, `problem`);
+`wayland.capture_backend_for`.
+
+## 0.30.0
 
 KDE shortcuts.
 

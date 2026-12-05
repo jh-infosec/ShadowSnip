@@ -903,6 +903,7 @@ FINDING_TEXT = {
 KEY_ROLE = Qt.ItemDataRole.UserRole
 SECTION_ROLE = Qt.ItemDataRole.UserRole + 1
 FINDING_ROLE = Qt.ItemDataRole.UserRole + 3
+NOTE_ROLE = Qt.ItemDataRole.UserRole + 4  # a note's id (0.32.0)
 ROOT_LABEL = "Top of the report"
 
 
@@ -922,6 +923,11 @@ class OutlineTree(OutlinedTree):
     snip_chosen = Signal(str)
     # A section's path: mark it as a finding, or edit its finding (0.9.0).
     finding_requested = Signal(str)
+    # A note's id: edit it (0.32.0); and remove it.
+    note_edit_requested = Signal(str)
+    note_remove_requested = Signal(str)
+    # (section path, sibling to go before or "" for last): reorder sections (0.32.0).
+    section_move_requested = Signal(str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -943,6 +949,7 @@ class OutlineTree(OutlinedTree):
         self.itemCollapsed.connect(lambda item: self._collapsed.add(item.data(0, KEY_ROLE)))
         self.itemExpanded.connect(lambda item: self._collapsed.discard(item.data(0, KEY_ROLE)))
         self.itemClicked.connect(self._on_clicked)
+        self.itemDoubleClicked.connect(self._on_double_clicked)
         self.tooltip_for = None  # set by the panel: filename -> hover html
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._context_menu)
@@ -1001,13 +1008,16 @@ class OutlineTree(OutlinedTree):
                 tip += f", {finding['host']}"
         tip += "\nDrop a snip or note here to file it under this section."
         if path:
-            tip += "\nRight-click to mark it as a finding."
+            tip += ("\nDrag it above or below another section at its level to reorder."
+                    "\nRight-click to mark it as a finding, or to move it up or down.")
         item.setToolTip(0, tip)
-        # A section is somewhere to drop things, not something to drag.
-        item.setFlags(
-            Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-            | Qt.ItemFlag.ItemIsDropEnabled
-        )
+        flags = (Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+                 | Qt.ItemFlag.ItemIsDropEnabled)
+        if path:
+            # 0.32.0: a section can be dragged among its siblings. The top of
+            # the report cannot: it is always first.
+            flags |= Qt.ItemFlag.ItemIsDragEnabled
+        item.setFlags(flags)
         return item
 
     def _entry_item(self, entry: dict, section: str) -> QTreeWidgetItem:
@@ -1048,8 +1058,10 @@ class OutlineTree(OutlinedTree):
         tip = note["text"]
         if not attached and note.get("evidence"):
             tip += "\n\nEvidence: " + ", ".join(note["evidence"])
+        tip += "\n\nDouble-click to edit."
         item.setToolTip(0, tip)
         item.setData(0, KEY_ROLE, note["key"])
+        item.setData(0, NOTE_ROLE, note.get("id", ""))
         item.setData(0, SECTION_ROLE, section)
         item.setFlags(
             Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
@@ -1103,22 +1115,68 @@ class OutlineTree(OutlinedTree):
         if filename:
             self.snip_chosen.emit(str(filename))
 
+    def _on_double_clicked(self, item, _column) -> None:
+        note_id = str(item.data(0, NOTE_ROLE) or "")
+        if note_id:
+            self.note_edit_requested.emit(note_id)
+
     def _context_menu(self, pos) -> None:
-        """Right-click a section: mark it as a finding, or edit its finding."""
+        """Right-click a section: its finding, or move it. Right-click a note: edit or remove it."""
         item = self.itemAt(pos)
         if item is None:
+            return
+        menu = QMenu(self)
+        note_id = str(item.data(0, NOTE_ROLE) or "")
+        if note_id:
+            menu.addAction("Edit note...").triggered.connect(
+                lambda: self.note_edit_requested.emit(note_id))
+            menu.addAction("Remove note").triggered.connect(
+                lambda: self.note_remove_requested.emit(note_id))
+            menu.exec(self.viewport().mapToGlobal(pos))
             return
         key = str(item.data(0, KEY_ROLE) or "")
         if not key.startswith("section:"):
             return
         path = key.split(":", 1)[1]
         if not path:
-            return  # the top of the report is not a finding
-        menu = QMenu(self)
+            return  # the top of the report is not a finding, and stays first
         marked = bool(item.data(0, FINDING_ROLE))
         action = menu.addAction("Edit finding..." if marked else "Mark as finding...")
         action.triggered.connect(lambda: self.finding_requested.emit(path))
+        menu.addSeparator()
+        up, down = self.section_moves(item)
+        move_up = menu.addAction("Move section up")
+        move_up.setEnabled(up is not None)
+        if up is not None:
+            move_up.triggered.connect(lambda: self.section_move_requested.emit(path, up))
+        move_down = menu.addAction("Move section down")
+        move_down.setEnabled(down is not None)
+        if down is not None:
+            move_down.triggered.connect(lambda: self.section_move_requested.emit(path, down))
         menu.exec(self.viewport().mapToGlobal(pos))
+
+    def _sibling_sections(self, item) -> list:
+        """The section items at `item`'s level, in order, without the top of the report."""
+        holder = item.parent()
+        row = ([holder.child(i) for i in range(holder.childCount())] if holder is not None
+               else [self.topLevelItem(i) for i in range(self.topLevelItemCount())])
+        return [it for it in row if str(it.data(0, KEY_ROLE) or "").startswith("section:")
+                and str(it.data(0, SECTION_ROLE) or "")]
+
+    def section_moves(self, item) -> tuple[str | None, str | None]:
+        """The `before` to send for Move up and for Move down; None where it cannot move."""
+        siblings = self._sibling_sections(item)
+        if item not in siblings:
+            return None, None
+        index = siblings.index(item)
+        up = str(siblings[index - 1].data(0, SECTION_ROLE)) if index > 0 else None
+        if index + 1 >= len(siblings):
+            down = None
+        elif index + 2 < len(siblings):
+            down = str(siblings[index + 2].data(0, SECTION_ROLE))
+        else:
+            down = ""  # last
+        return up, down
 
     # -- dragging -------------------------------------------------------------
     def dropEvent(self, event):
@@ -1129,8 +1187,12 @@ class OutlineTree(OutlinedTree):
         # also move the item itself.
         event.setDropAction(Qt.DropAction.IgnoreAction)
         event.accept()
-        if where is not None:
-            key, section, before = where
+        if where is None:
+            return
+        key, section, before = where
+        if key.startswith("section:"):
+            self.section_move_requested.emit(key.split(":", 1)[1], before or "")
+        else:
             self.move_requested.emit(key, section, before or "")
 
     def resolve_drop(self, source, target, position):
@@ -1145,7 +1207,9 @@ class OutlineTree(OutlinedTree):
         if source is None:
             return None
         key = str(source.data(0, KEY_ROLE) or "")
-        if not key or key.startswith("section:"):
+        if key.startswith("section:"):
+            return self._resolve_section_drop(source, target, position)
+        if not key:
             return None
         if target is None:
             return key, "", None
@@ -1184,6 +1248,37 @@ class OutlineTree(OutlinedTree):
         if after == key:
             return None  # already right there
         return key, section, after
+
+    def _resolve_section_drop(self, source, target, position):
+        """A section dropped among its siblings (0.32.0): ("section:<path>", parent, before) or None.
+
+        Above a sibling: just before it. Onto or below one: just after it.
+        Onto something inside a sibling: after that sibling. Anywhere else
+        (another level, the top of the report, empty space) does nothing: a
+        section keeps its parent.
+        """
+        path = str(source.data(0, SECTION_ROLE) or "")
+        if not path or target is None:
+            return None
+        siblings = self._sibling_sections(source)
+        while target is not None and target not in siblings:
+            target = target.parent()
+            position = QAbstractItemView.DropIndicatorPosition.BelowItem
+        if target is None or target is source:
+            return None
+        index = siblings.index(target)
+        if position == QAbstractItemView.DropIndicatorPosition.AboveItem:
+            before = str(target.data(0, SECTION_ROLE))
+        else:
+            rest = [it for it in siblings[index + 1:] if it is not source]
+            before = str(rest[0].data(0, SECTION_ROLE)) if rest else ""
+        here = siblings.index(source)
+        following = siblings[here + 1] if here + 1 < len(siblings) else None
+        if (following is None and before == "") or (
+                following is not None and before == str(following.data(0, SECTION_ROLE))):
+            return None  # already right there
+        parent = path.rsplit("/", 1)[0] if "/" in path else ""
+        return f"section:{path}", parent, before
 
 
 # -- the rendered lab.md ------------------------------------------------------
@@ -1358,6 +1453,9 @@ class LabSnipsPanel(QWidget):
     export_requested = Signal()
     # From the outline: a section to mark as a finding or edit.
     finding_requested = Signal(str)
+    note_edit_requested = Signal(str)
+    note_remove_requested = Signal(str)
+    section_move_requested = Signal(str, str)
     # A clip in the full-size view is being trimmed (0.14.2).
     clip_about_to_change = Signal(str)
     clip_changed = Signal(str)
@@ -1429,9 +1527,13 @@ class LabSnipsPanel(QWidget):
         self.outline.move_requested.connect(self.move_requested.emit)
         self.outline.snip_chosen.connect(self.select)
         self.outline.finding_requested.connect(self.finding_requested.emit)
+        self.outline.note_edit_requested.connect(self.note_edit_requested.emit)
+        self.outline.note_remove_requested.connect(self.note_remove_requested.emit)
+        self.outline.section_move_requested.connect(self.section_move_requested.emit)
         self.outline_hint = QLabel(
-            "Drag snips and notes between sections, or up and down, to "
-            "rearrange lab.md. Right-click a section to mark it as a finding."
+            "Drag snips, notes and sections up and down to rearrange lab.md. "
+            "Double-click a note to edit it. Right-click a section to mark it "
+            "as a finding."
         )
         self.outline_hint.setObjectName("SnipWhere")
         self.outline_hint.setWordWrap(True)

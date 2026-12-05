@@ -8,25 +8,32 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
 ## Next
 
-In this order, picked on 4 December 2026:
-
-1. **v0.31.0 - video clips on Wayland**: recording through the ScreenCast
-   portal and a PipeWire stream.
-2. **v0.32.0 - a signed Windows .exe**: the release build signs it, so
-   SmartScreen stops warning. Needs a code-signing certificate or an Azure
-   Trusted Signing account.
+Not chosen yet. Signing the .exe was put off on 5 December 2026 (see
+Install and share below for what was found).
 
 ## Still open
 
 ### Install and share
 
-- Signing the Windows .exe, so SmartScreen stops warning on first run (needs
-  a code-signing certificate).
+- Signing the Windows .exe, so SmartScreen stops warning on first run. Put
+  off on 5 December 2026. What was found then:
+  - Azure Artifact Signing (was Trusted Signing) takes individuals only in
+    the USA and Canada: not open from South Africa.
+  - The SignPath Foundation signs open-source projects for free, as "SignPath
+    Foundation", a publisher SmartScreen already knows. It needs an
+    OSI-approved licence (ShadowSnip has no LICENSE file yet), a code signing
+    policy on the project page, MFA, and an approval for each release.
+  - Certum's Open Source Code Signing (EUR 49) signs as "Open Source
+    Developer, John-Henry Bartlett", after an ID check. SimplySign wants a
+    code from a phone each time, so it signs on a PC, not in GitHub Actions,
+    and SmartScreen warnings fade only as downloads build reputation.
+  - Commercial certificates (Sectigo, DigiCert and others) cost roughly
+    USD 200 to 500 a year, with the same reputation build-up.
 
 ### Linux
 
-- Video clips on Wayland, through the ScreenCast portal and a PipeWire
-  stream rather than a grab per frame.
+- The pointer in Wayland clips: Qt asks the ScreenCast portal to leave it
+  out, and has no setting for it.
 - Copy on select on Wayland: the selection is there, but the program it
   came from cannot be named for the password-manager guard.
 
@@ -51,14 +58,10 @@ In this order, picked on 4 December 2026:
 - System sound (Windows' loopback capture), which Qt does not offer.
 - Several sets of marks on one clip, each with its own stretch.
 
-### Terminal capture
-
-- Filing each picked command as its own block, rather than one block for all.
-
 ### Notes and sections
 
-- Editing a note that is not attached to any snip, and reordering the
-  sections themselves.
+- Moving a section to another parent (re-filing everything in it under a
+  new breadcrumb). 0.32.0 reorders sections only among their siblings.
 - A note is filed against whatever section is set at that moment, so a note
   typed after moving on lands in the new section. Whether an attached note
   should instead inherit its snip's section is a real question; today the
@@ -126,6 +129,16 @@ In this order, picked on 4 December 2026:
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.32.0 - notes and sections
+
+Any note edited or removed from the Outline, sections reordered by dragging
+or Move up and down, and several terminal commands filed one block each.
+
+### v0.31.0 - video clips on Wayland
+
+Clips on Wayland through the ScreenCast portal and PipeWire, with the same
+recorder as everywhere else.
 
 ### v0.30.0 - KDE shortcuts
 

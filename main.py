@@ -113,8 +113,9 @@ def wayland_warning(env=None) -> str:
         )
     return (
         "On Wayland, snips go through your desktop's screenshot portal: the "
-        "first one may ask whether ShadowSnip may take screenshots. Video clips "
-        "and copy on select need an X11 (Xorg) session."
+        "first one may ask whether ShadowSnip may take screenshots, and video "
+        "clips ask which screen to share. Copy on select needs an X11 (Xorg) "
+        "session."
     )
 
 
@@ -361,6 +362,11 @@ def main() -> int:
     platform = wayland.qt_platform_for()
     if platform:
         os.environ["QT_QPA_PLATFORM"] = platform
+    backend = wayland.capture_backend_for()
+    if backend:
+        # 0.31.0: video clips. Qt would pick its X11 capture first, which on
+        # XWayland records black; its PipeWire backend goes through the portal.
+        os.environ["QT_SCREEN_CAPTURE_BACKEND"] = backend
 
     app = QApplication(sys.argv)
     app.setApplicationName(config.APP_NAME)

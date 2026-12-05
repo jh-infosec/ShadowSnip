@@ -81,6 +81,18 @@ def qt_platform_for(env=None) -> str | None:
     return "xcb"
 
 
+def capture_backend_for(env=None) -> str | None:
+    """Qt's screen capture backend to ask for: "pipewire" on Wayland (0.31.0), else None.
+
+    Qt tries X11 capture first, and on XWayland that records black. None
+    leaves Qt's own choice, as does a backend the user has set.
+    """
+    env = os.environ if env is None else env
+    if not is_wayland(env) or env.get("QT_SCREEN_CAPTURE_BACKEND"):
+        return None
+    return "pipewire"
+
+
 def request_path(unique_name: str, token: str) -> str:
     """Where the portal will put the answer to a request made with `token`."""
     sender = unique_name.lstrip(":").replace(".", "_")

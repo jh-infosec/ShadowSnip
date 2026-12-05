@@ -932,13 +932,26 @@ def snip_rows(cfg: dict) -> list[dict]:
     return rows
 
 
-def update_note(cfg: dict, note_id: str, text: str) -> str | None:
+def note_of(cfg: dict, note_id: str) -> dict | None:
+    """A copy of one note's entry in the active lab, or None (0.32.0)."""
+    target = active_folder(cfg)
+    if target is None or not cfg.get("lab_index", True):
+        return None
+    for entry in _load_state(target).get("entries", []) or []:
+        if isinstance(entry, dict) and entry_kind(entry) == "note" and str(entry.get("id", "")) == str(note_id):
+            return dict(entry)
+    return None
+
+
+def update_note(cfg: dict, note_id: str, text: str, label: str | None = None) -> str | None:
     """Rewrite a note's text, or remove the note when the text is emptied.
 
-    Clearing a note and saving is how a note is deleted from the snip editor,
-    so an empty text moves the note to the `removed` list in lab.json, the same
-    place a removed snip's notes go, rather than leaving an empty quote in
-    lab.md.
+    Clearing a note and saving is how a note is deleted, so an empty text moves
+    the note to the `removed` list in lab.json, the same place a removed snip's
+    notes go, rather than leaving an empty quote in lab.md.
+
+    `label` (0.32.0, command output only): the command shown above the block;
+    None leaves it as it is, "" takes it away.
 
     Returns "updated", "removed", "unchanged", or None when there is no lab,
     no record, or no such note.
@@ -961,11 +974,22 @@ def update_note(cfg: dict, note_id: str, text: str) -> str | None:
             state.setdefault("removed", []).append(recorded.pop(index))
             _save_state(target, state, cfg)
             return "removed"
-        if str(entry.get("text", "")) == text or (
+        new_label = None
+        if label is not None and is_code(entry):
+            new_label = " ".join(str(label).split())[:300]
+            if new_label == str(entry.get("label", "")):
+                new_label = None
+        same_text = str(entry.get("text", "")) == text or (
             not is_code(entry) and str(entry.get("text", "")).strip() == text
-        ):
+        )
+        if same_text and new_label is None:
             return "unchanged"
         entry["text"] = text
+        if new_label is not None:
+            if new_label:
+                entry["label"] = new_label
+            else:
+                entry.pop("label", None)
         entry["edited"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         _save_state(target, state, cfg)
         return "updated"
@@ -1501,6 +1525,55 @@ def move_entry(cfg: dict, key: str, section, before_key: str | None = None) -> b
     state["entries"] = remaining[:index] + group + remaining[index:]
     if cleaned and cleaned not in state["section_order"]:
         state["section_order"].append(cleaned)
+    _save_state(target, state, cfg)
+    return True
+
+
+def section_parent(path) -> str:
+    """The section a section sits in: "10.0.0.3" for "10.0.0.3/SMB", "" at the top."""
+    path = normalise_section(path)
+    return path.rsplit(SECTION_SEPARATOR, 1)[0] if SECTION_SEPARATOR in path else ""
+
+
+def move_section(cfg: dict, path, before="") -> bool:
+    """Put a section, with everything under it, just before a sibling (0.32.0).
+
+    `before` empty: last among its siblings. Only siblings: a section keeps its
+    parent, because a new parent is a new breadcrumb and every entry in it
+    would be re-filed. The order is kept in `section_order` in lab.json, the
+    same list moving an entry pins, so lab.md, the outline and every report
+    follow it. The top of the report always stays first.
+
+    Returns True when the order changed; False when it did not, or there is no
+    lab, record, or such section.
+    """
+    target = active_folder(cfg)
+    if target is None or not cfg.get("lab_index", True):
+        return False
+    state = _load_state(target)
+    if not state:
+        return False
+    path, before = normalise_section(path), normalise_section(before)
+    current = normalise_section(state.get("section", ""))
+    walk = [p for p, _depth in _walk_sections(_ordered_groups(state, include=[current]))]
+    if not path or path not in walk or before == path:
+        return False
+    parent = section_parent(path)
+    if before and (before not in walk or section_parent(before) != parent):
+        return False
+    moving = [p for p in walk if p == path or p.startswith(path + SECTION_SEPARATOR)]
+    rest = [p for p in walk if p not in moving]
+    if before:
+        index = rest.index(before)
+    elif parent:
+        index = max(i for i, p in enumerate(rest)
+                    if p == parent or p.startswith(parent + SECTION_SEPARATOR)) + 1
+    else:
+        index = len(rest)
+    order = rest[:index] + moving + rest[index:]
+    if order == walk:
+        return False
+    state["section_order"] = order
     _save_state(target, state, cfg)
     return True
 

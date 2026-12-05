@@ -12,6 +12,7 @@ app.py               tray icon, snip pipeline, settings plumbing
 config.py            defaults, load/save, sanitising
 capture.py           screen freezing and multi-monitor crop compositing
 wayland.py           Wayland: the screenshot portal, grim, XWayland for Qt (0.28.0)
+screencast.py        Wayland video clips: Qt's PipeWire screen capture, cropped (0.31.0)
 snapedge.py          snapping the selection to edges found in the frozen picture (0.29.0)
 overlay.py           the dimmed selection windows: made once and reused,
                      repainting only what a drag moves
@@ -24,7 +25,7 @@ lab.py               lab sessions: numbering, sections, notes, command output,
                      and moves
 report.py            exporting a lab: one model of the report, written as a
                      self-contained HTML page or a Word document (python-docx)
-report_dialogs.py    the Finding and File command output dialogs
+report_dialogs.py    the Finding, File command output and Edit note dialogs
 platforms.py         picks the Windows or Linux module for hotkeys and copy on
                      select; nothing else tests the platform for these
 hotkey.py            Windows: RegisterHotKey and a native event filter
@@ -459,6 +460,69 @@ Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
 
+## Notes and sections (0.32.0)
+
+**Editing a note.** Note rows in the Outline carry the note's id
+(`NOTE_ROLE`); a double-click or **Edit note...** emits
+`note_edit_requested(id)`, passed up through the lab panel and the preview
+window to `app.edit_lab_note`. That reads the entry with `lab.note_of` (a
+copy) and opens `report_dialogs.NoteDialog`, which shows the command label
+only for command output. Saving goes through `lab.update_note`, which gained
+`label=` (None leaves it, "" removes it; ignored on plain notes); empty text
+removes the note into lab.json's `removed` list, as it always did. The
+right-click **Remove note** asks first; the dialog's own button is the
+asking.
+
+**Reordering sections.** Order was already kept in `section_order`
+(lab.json), the list moving an entry pins and `_ordered_groups` sorts by.
+`lab.move_section(path, before)` takes the current report order from
+`_walk_sections` (which includes implied parents and planned phases), lifts
+the section and every path under it out, and puts the block back just before
+`before`, or after the last path under its parent when `before` is empty.
+The whole walk is written back as `section_order`, so each subtree stays in
+one piece and `_walk_sections` rebuilds the same tree. Only siblings: a new
+parent would be a new breadcrumb for every entry in it. In the tree,
+sections other than the top of the report are now drag-enabled;
+`resolve_drop` hands a section to `_resolve_section_drop`, which climbs from
+the target to the sibling it is in, and returns `("section:<path>", parent,
+before)`; `dropEvent` turns that into `section_move_requested(path,
+before)`. `section_moves(item)` gives Move up and Move down their `before`.
+
+**One block per command.** `SessionsDialog.file_many_requested` carries the
+picked commands as a fourth argument (PySide passes three to a
+three-argument slot, so older connections still work). `OutputDialog` with
+more than one command shows **One block per command**; `blocks()` returns
+`[(label, text)]`, one pair unless that is ticked, when
+`termcapture.split_pasted` cuts the checked text at `$ <command>` lines
+matching the picked commands in order (skipping past one whose line was
+edited away). `app.file_output` files each block with `lab.add_note(...,
+fmt="code")`.
+
+## Video clips on Wayland (0.31.0)
+
+The recorder takes its frames from a `grab(screen, rect)` callable, so
+Wayland is a different grab, not a different recorder. `Recorder.start`, on
+a Wayland session with the default grab, starts a `screencast.ScreenCast`:
+a `QScreenCapture` in a `QMediaCaptureSession` with a `QVideoSink`, keeping
+the newest `QVideoFrame`. `start` waits in a local event loop (60 s, for the
+desktop's screen picker) for the first frame, an error (the picker
+cancelled) or the timeout. `grab` converts the newest frame to a QImage and
+`crop`s the area out of it, scaling by the frame's width over the screen's
+logical width; a frame of a different shape (another screen shared) comes
+back null and is refused at the start. The cast stops with the recording.
+
+Qt (6.11 and 6.12) has a PipeWire screen capture that goes through the
+ScreenCast portal itself, but `QFFmpegMediaIntegration::createScreenCapture`
+tries X11 capture first, and on XWayland that records black. main.py sets
+`QT_SCREEN_CAPTURE_BACKEND=pipewire` (`wayland.capture_backend_for`) before
+the QApplication. When that backend cannot be made, Qt only warns and falls
+back to another, so `screencast.problem()` checks first for what it needs: a
+PipeWire socket in `$XDG_RUNTIME_DIR` and the ScreenCast portal on the
+session bus. The tests drive the whole route on the offscreen platform,
+where Qt's capture of the test screen stands in for the portal's stream, and
+check a cancelled picker, a timeout and the wrong screen with
+QScreenCapture subclasses.
+
 ## KDE shortcuts (0.30.0)
 
 Done the way Plasma's own Shortcuts settings add a command (`KCMKeys::addCommand`
@@ -522,11 +586,11 @@ on a Wayland session with `$DISPLAY`, unless the user set a platform. A
 native Wayland window cannot position itself or span screens, and the
 overlay needs to do both; on XWayland it does, as on X11.
 
-**Refusals.** `recorder.Recorder.start` and `autocopy_linux.AutoCopy.engage`
-raise with a message on Wayland: a clip needs a grab per frame (the portal
-takes a quarter of a second each), and copy on select's password-manager
-guard needs the program in front, which `xprop` on XWayland cannot see for
-native Wayland windows. Window snips already had no window list there.
+**Refusals.** `autocopy_linux.AutoCopy.engage` raises with a message on
+Wayland: copy on select's password-manager guard needs the program in front,
+which `xprop` on XWayland cannot see for native Wayland windows. Window
+snips already had no window list there. (Video clips refused too until
+0.31.0; see below.)
 
 **GNOME shortcuts.** `hotkey_linux.register_gnome` writes a relocatable
 `org.gnome.settings-daemon.plugins.media-keys.custom-keybinding` under
