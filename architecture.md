@@ -26,6 +26,8 @@ lab.py               lab sessions: numbering, sections, notes, command output,
 report.py            exporting a lab: one model of the report, written as a
                      self-contained HTML page or a Word document (python-docx)
 report_dialogs.py    the Finding, File command output and Edit note dialogs
+staging.py           copy on select clips kept in a lab for the report (0.33.0)
+stagingview.py       the Copied text window: file, copy or discard kept clips
 platforms.py         picks the Windows or Linux module for hotkeys and copy on
                      select; nothing else tests the platform for these
 hotkey.py            Windows: RegisterHotKey and a native event filter
@@ -459,6 +461,35 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Copied text for the report (0.33.0)
+
+`app._on_auto_copied` (copy on select's `copied(text, kind)`, Windows and
+X11 alike) now also calls `_stage_clip`, which hands the clip to
+`staging.add` when a lab is running and not locked. `staging` keeps one file
+per lab, `staged/clips.json`: `{"on", "next", "items": [{"id", "time",
+"kind", "text"}]}`, oldest first, written with `storage.write_atomic` and
+read with `vault.read_text`, so an encrypted lab encrypts it like lab.json
+and a locked one cannot be written (the add is skipped quietly, as any
+failure to keep a clip is: an error box in the middle of selecting text
+would be worse than a lost clip). The subfolder matters: the app's
+QFileSystemWatcher is on the lab folder itself and rebuilds the snip list on
+any change there, which a clip per selection would trigger constantly.
+
+`"on"` is per lab and off by default; `add` returns None unless it is on,
+and drops blank text and a repeat of the newest clip. Ids are `c001` up and
+never reused (`next` remembers the highest), so a clip picked in the window
+cannot be swapped for another by an add arriving meanwhile. `file(ids,
+code)` goes through `lab.add_note`, so filed clips are ordinary notes or
+code blocks in the current section, then discards what was filed.
+
+`stagingview.StagingDialog` works on the running lab through `staging`
+directly. The app keeps the open window in `_staged_dialog` and calls
+`reload()` when a clip arrives, which keeps the picked rows picked.
+
+Only copy on select feeds it. A clipboard watcher would also see what a
+password manager copies; copy on select refuses those programs before any
+Ctrl+C is sent.
 
 ## Notes and sections (0.32.0)
 

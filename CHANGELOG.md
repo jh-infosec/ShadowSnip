@@ -1,6 +1,31 @@
 # Changelog
 
-## Latest: 0.32.0
+## Latest: 0.33.0
+
+Copied text for the report.
+
+**Added**: **keep copied text in a lab**. Turn on **Keep text copied on
+select in this lab** in the new **Copied text** window (the tray menu, or
+**Copied** beside **Sessions** under the picture) and every copy on select
+clip while that lab runs is added to a list in the lab: hashes, tokens,
+hostnames, paths. Nothing reaches the report by itself. In the window you
+read each clip in full, then **File as note** or **File as code block**
+(several at once, in the order they were copied) into the current section,
+**Copy** one back to the clipboard, or **Discard** it. It is off for every
+lab until turned on for that lab, and it takes only copy on select's clips,
+so the password-manager guard and **Never copy from** still decide what can
+get in. The tray menu shows how many clips are waiting.
+
+The list is kept in `staged/clips.json` in the lab folder, encrypted in an
+encrypted lab; a locked lab keeps nothing. At most 200 clips (the oldest go
+first), each up to 20,000 characters, and the same text copied twice in a
+row is kept once.
+
+New: `staging.py` (`enabled`, `set_enabled`, `add`, `items`, `count`,
+`discard`, `file`); `stagingview.py` (`StagingDialog`);
+`app.open_staged`; the preview window's `staged_requested`.
+
+## 0.32.0
 
 Notes and sections.
 

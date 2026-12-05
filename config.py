@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.32.0"
+APP_VERSION = "0.33.0"
 
 
 def config_dir() -> Path:

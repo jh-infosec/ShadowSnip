@@ -85,13 +85,12 @@ Install and share below for what was found).
   and the block list plus the built-in class and process guards cover the
   cases seen so far. Worth revisiting only if the block list starts growing
   faster than the list of programs the feature is actually wanted in.
-- Every clip could become a note in the current section. The hashes, tokens
-  and hostnames highlighted during a session are the same evidence as the
-  screenshots, and they still evaporate into the clipboard. The
-  password-manager blocklist exists partly to make this safe. The open
-  question is not how but whether: an automatic clip is unreviewed text
-  landing in the writeup, and a lab would fill with noise unless it is opt-in
-  per lab, or held in a staging list the user promotes from.
+- Keeping text copied with Ctrl+C as well, not only copy on select's clips.
+  Left out of 0.33.0 on purpose: copy on select refuses password managers
+  before it copies, while a clipboard watcher would only see the text after
+  any program had put it there. The hints password managers set
+  (`ExcludeClipboardContentFromMonitorProcessing` on Windows,
+  `x-kde-passwordManagerHint` on Linux) would be the way in, if it is wanted.
 - How often clipboard sync and a selection really race, measured on a real
   RDP session and VMs, now that 0.27.0 trusts the sync programs: if it is
   rare, the trust could be narrowed to sessions where it is needed
@@ -104,8 +103,9 @@ Install and share below for what was found).
   needs `comtypes`, and support is patchy: good in Office and native controls,
   partial in Chromium, absent in terminals. Worth measuring before adopting.
 - Copy on select silently replaces a snip on the clipboard. The recent strip
-  (0.19.0) puts any recent snip back in one click; whether copied text should
-  join it, as a small shared history, is still open.
+  (0.19.0) puts any recent snip back in one click; in a lab that keeps copied
+  text, the Copied text window (0.33.0) does the same for text. Whether text
+  should join the recent strip itself, outside labs too, is still open.
 
 ### Integration, later
 
@@ -129,6 +129,11 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.33.0 - copied text for the report
+
+A lab can keep its copy on select clips in a staging list, to file as notes
+or code blocks, copy back, or discard. Off until turned on per lab.
 
 ### v0.32.0 - notes and sections
 
