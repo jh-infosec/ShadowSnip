@@ -151,7 +151,7 @@ ShadowSnip opens its window and puts an icon in the notification area. Press
 
 | | Windows | Linux |
 | --- | --- | --- |
-| Snip hotkey | Registered by ShadowSnip itself | Set in the desktop's own keyboard shortcuts. On Xfce and (since 0.28.0) GNOME ShadowSnip adds them for you the first time it runs (Xfce: Settings > Keyboard > Application Shortcuts; GNOME: Settings > Keyboard > Custom Shortcuts); on other desktops it tells you the command to bind. The shortcut runs a small trigger script that tells the running copy to snip in a few milliseconds, and starts ShadowSnip if it is not running, so one press also starts it. |
+| Snip hotkey | Registered by ShadowSnip itself | Set in the desktop's own keyboard shortcuts. On Xfce, GNOME (since 0.28.0) and KDE Plasma (since 0.30.0) ShadowSnip adds them for you the first time it runs (Xfce: Settings > Keyboard > Application Shortcuts; GNOME: Settings > Keyboard > Custom Shortcuts; KDE: System Settings > Shortcuts, under Commands); on other desktops it tells you the command to bind. The shortcut runs a small trigger script that tells the running copy to snip in a few milliseconds, and starts ShadowSnip if it is not running, so one press also starts it. |
 | Quick-note hotkey | Registered by ShadowSnip | Same as the snip hotkey: a desktop shortcut that runs `shadowsnip --note` |
 | Command output hotkey | Registered by ShadowSnip | The same, running `shadowsnip --output`; files the highlighted text (the primary selection) when there is some, else the clipboard |
 | Copy on select | A mouse hook and a synthetic Ctrl+C | X11 already puts highlighted text in the *primary selection* (what middle-click pastes); ShadowSnip copies it to the clipboard. No hook and no keystroke, so a terminal can never receive a stray Ctrl+C. Each selection is copied once it stops changing, and only if the program it was made in is the one still in front, so switching away from a password manager straight after selecting never copies from it. |
@@ -183,8 +183,8 @@ grab, so the snipping screen opens a fraction of a second later.
   shortcuts for you, as it does on Xfce (Settings > Keyboard > View and
   Customize Shortcuts > Custom Shortcuts shows them). A combination GNOME
   already uses, such as Print Screen for its own screenshot tool, is reported
-  as taken. On KDE and others, add a shortcut that runs the command
-  ShadowSnip shows you.
+  as taken. KDE Plasma does the same since 0.30.0. On other desktops, add a
+  shortcut that runs the command ShadowSnip shows you.
 - **Not on Wayland:** video clips, copy on select and window snips. Each says
   so when you try it.
 

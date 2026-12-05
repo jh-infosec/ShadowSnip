@@ -32,6 +32,15 @@ custom shortcuts. A combination GNOME already uses (its own screenshot keys,
 window management, another custom shortcut) is reported as taken. Only
 ShadowSnip's own paths are ever changed or removed.
 
+On KDE Plasma (0.30.0) it is done the way Plasma's own Shortcuts settings
+add a command: a hidden `net.local.shadowsnip-<action>.desktop` in
+~/.local/share/applications marked `X-KDE-GlobalAccel-CommandShortcut`, then
+kglobalaccel over D-Bus (`gdbus`, since the keys are an a(ai) PySide cannot
+send) is told to read it and given the key with `setForeignShortcutKeys`,
+and asked back what it now holds. kglobalaccel keeps the key in
+kglobalshortcutsrc itself. A key KDE already uses is reported as taken,
+with what takes it.
+
 The manager has the same surface as the Windows one (register, unregister,
 spec, registered, supported, triggered) so app.py does not care which it has.
 `triggered` is never emitted here: the request arrives through main.py.
@@ -345,6 +354,143 @@ def unregister_gnome(name: str) -> None:
         _gsettings("reset", f"{GNOME_BINDING}:{path}", key)
 
 
+# -- KDE Plasma (0.30.0) --------------------------------------------------------------------------
+KDE_PREFIX = "net.local.shadowsnip-"
+_KDE_MODIFIERS = {"ctrl": 0x04000000, "control": 0x04000000, "shift": 0x02000000, "alt": 0x08000000,
+                  "win": 0x10000000, "super": 0x10000000, "meta": 0x10000000}
+# Qt::Key values for the named keys ShadowSnip accepts (letters and digits are their ASCII).
+_KDE_KEYS = {
+    "prtsc": 0x01000009, "printscreen": 0x01000009, "print": 0x01000009,
+    "insert": 0x01000006, "delete": 0x01000007, "home": 0x01000010, "end": 0x01000011,
+    "pageup": 0x01000016, "pagedown": 0x01000017, "space": 0x20, "tab": 0x01000001,
+    "escape": 0x01000000, "esc": 0x01000000, "backspace": 0x01000003,
+    "enter": 0x01000004, "return": 0x01000004,
+    "left": 0x01000012, "up": 0x01000013, "right": 0x01000014, "down": 0x01000015,
+}
+for _n in range(1, 25):
+    _KDE_KEYS[f"f{_n}"] = 0x01000030 + _n - 1
+
+
+def kde_key(spec: str) -> int:
+    """'ctrl+shift+s' -> Qt's combined key code (modifiers | key), as kglobalaccel takes it."""
+    xfce_accelerator(spec)   # the same checks and messages as everywhere else
+    combined = 0
+    for part in (p.strip().lower() for p in str(spec).split("+") if p.strip()):
+        if part in _KDE_MODIFIERS:
+            combined |= _KDE_MODIFIERS[part]
+        elif part in _KDE_KEYS:
+            combined |= _KDE_KEYS[part]
+        else:
+            combined |= ord(part.upper())
+    return combined
+
+
+def kde_component(name: str) -> str:
+    """ShadowSnip's own desktop file name for an action: net.local.shadowsnip-snip-prtsc.desktop."""
+    return f"{KDE_PREFIX}{name.replace('_', '-')}.desktop"
+
+
+def kde_applications() -> Path:
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "applications"
+
+
+def desktop_exec(command: str) -> str:
+    """A shell command as a desktop file's Exec: double quotes only, and % doubled."""
+    import shlex
+
+    parts = []
+    for arg in shlex.split(command):
+        arg = arg.replace("%", "%%")
+        if arg and not any(c in arg for c in " \t\n\"'\\><~|&;$*?#()`="):
+            parts.append(arg)
+            continue
+        escaped = arg.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$")
+        parts.append(f'"{escaped}"')
+    return " ".join(parts)
+
+
+def _kga(method: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["gdbus", "call", "--session", "--dest", "org.kde.kglobalaccel",
+                           "--object-path", "/kglobalaccel", "--method", f"org.kde.KGlobalAccel.{method}", *args],
+                          capture_output=True, text=True, timeout=10)
+
+
+def is_kde() -> bool:
+    """KDE Plasma, with gdbus and kglobalaccel to talk to."""
+    if "kde" not in os.environ.get("XDG_CURRENT_DESKTOP", "").lower() or shutil.which("gdbus") is None:
+        return False
+    try:
+        return _kga("allMainComponents").returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _key_arg(key: int) -> str:
+    return f"([{int(key)}, 0, 0, 0],)"
+
+
+def kde_taken(key: int, component: str) -> str:
+    """What KDE already does with this key ("" if nothing), ShadowSnip's own action aside."""
+    done = _kga("globalShortcutsByKey", _key_arg(key), "(0,)")
+    if done.returncode != 0:
+        return ""
+    found = _strings(done.stdout)
+    # Each match is (component, component name, context, context name, action, action name, keys, default keys).
+    for start in range(0, len(found) - 5, 6):
+        unique, friendly, _ctx, _ctx_name, _action, action_name = found[start:start + 6]
+        if unique != component:
+            return f"KDE's '{action_name or _action}' ({friendly or unique})"
+    return ""
+
+
+def register_kde(name: str, spec: str, command: str, label: str) -> None:
+    """Write ShadowSnip's shortcut for `name` into KDE's global shortcuts. Raises HotkeyError."""
+    key = kde_key(spec)
+    component = kde_component(name)
+    taken = kde_taken(key, component)
+    if taken:
+        raise HotkeyError(f"{label} is already used by {taken}")
+    friendly = f"ShadowSnip {name.replace('_', ' ')}"
+    folder = kde_applications()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / component).write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        f"Name={friendly}\n"
+        f"Exec={desktop_exec(command)}\n"
+        "NoDisplay=true\n"
+        "StartupNotify=false\n"
+        "X-KDE-GlobalAccel-CommandShortcut=true\n", encoding="utf-8")
+    for builder in ("kbuildsycoca6", "kbuildsycoca5"):
+        if shutil.which(builder):
+            subprocess.run([builder], capture_output=True, timeout=60)
+            break
+    # As Plasma's own Shortcuts settings do: register and drop a dummy action, which
+    # makes kglobalaccel read the desktop file and give it a _launch action.
+    _kga("doRegister", f"['{component}', '{friendly}', '', '']")
+    _kga("unregister", component, "")
+    action = f"['{component}', '{friendly}', '_launch', '{friendly}']"
+    done = _kga("setForeignShortcutKeys", action, f"[{_key_arg(key)}]")
+    if done.returncode != 0:
+        raise HotkeyError(f"the KDE shortcut could not be set: {done.stderr.strip() or 'unknown error'}")
+    check = _kga("shortcutKeys", action)
+    if check.returncode != 0 or str(key) not in check.stdout:
+        raise HotkeyError("KDE did not keep the shortcut; set it in System Settings > Shortcuts")
+
+
+def unregister_kde(name: str) -> None:
+    """Take ShadowSnip's shortcut for `name` out of KDE, and remove its desktop file."""
+    component = kde_component(name)
+    friendly = f"ShadowSnip {name.replace('_', ' ')}"
+    _kga("setForeignShortcutKeys", f"['{component}', '{friendly}', '_launch', '{friendly}']", "@a(ai) []")
+    _kga("unregister", component, "_launch")
+    try:
+        (kde_applications() / component).unlink()
+    except OSError:
+        pass
+
+
 def _xfconf(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["xfconf-query", "-c", XFCE_CHANNEL, *args],
@@ -366,7 +512,7 @@ class HotkeyManager(QObject):
 
     @property
     def supported(self) -> bool:
-        return is_xfce() or is_gnome()
+        return is_xfce() or is_gnome() or is_kde()
 
     def spec(self, name: str = "snip") -> str:
         return self._specs.get(name, "")
@@ -394,6 +540,15 @@ class HotkeyManager(QObject):
                 raise HotkeyError(f"GNOME's shortcut settings could not be changed ({exc})") from exc
             self._specs[name] = spec
             self._paths[name] = "gnome"
+            return
+
+        if not is_xfce() and is_kde():
+            try:
+                register_kde(name, spec, command, describe(spec))
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise HotkeyError(f"KDE's shortcut settings could not be changed ({exc})") from exc
+            self._specs[name] = spec
+            self._paths[name] = "kde"
             return
 
         if not is_xfce():
@@ -441,6 +596,12 @@ class HotkeyManager(QObject):
             if path == "gnome":
                 try:
                     unregister_gnome(target)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                continue
+            if path == "kde":
+                try:
+                    unregister_kde(target)
                 except (OSError, subprocess.SubprocessError):
                     pass
                 continue

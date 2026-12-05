@@ -28,7 +28,7 @@ report_dialogs.py    the Finding and File command output dialogs
 platforms.py         picks the Windows or Linux module for hotkeys and copy on
                      select; nothing else tests the platform for these
 hotkey.py            Windows: RegisterHotKey and a native event filter
-hotkey_linux.py      Linux: desktop-owned shortcuts (written into Xfce and GNOME)
+hotkey_linux.py      Linux: desktop-owned shortcuts (written into Xfce, GNOME and KDE)
 autocopy.py          Windows copy on select: mouse hook, guards, read-back
 autocopy_linux.py    Linux copy on select: the X11 primary selection
 toast.py             the one-second clip confirmation near the cursor
@@ -458,6 +458,26 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## KDE shortcuts (0.30.0)
+
+Done the way Plasma's own Shortcuts settings add a command (`KCMKeys::addCommand`
+and `GlobalAccelModel::addApplication` in plasma-desktop): a hidden
+`net.local.shadowsnip-<action>.desktop` in `$XDG_DATA_HOME/applications` with
+`X-KDE-GlobalAccel-CommandShortcut=true` and the launch command as `Exec`
+(re-quoted by `desktop_exec`: desktop files take double quotes only and
+double `%`). Then over D-Bus to `org.kde.kglobalaccel`: `doRegister` and
+`unregister` of a dummy action, which makes kglobalaccel read the desktop
+file and give it a `_launch` action; `setForeignShortcutKeys` with the key;
+and `shortcutKeys` to read it back, so a key KDE quietly refused is
+reported. kglobalaccel saves to kglobalshortcutsrc itself; ShadowSnip never
+writes that file. A key travels as `(ai)`: four Qt combined key codes
+(modifier bits | `Qt::Key`), the first used. PySide cannot send `a(ai)`, so
+the calls go through `gdbus`. `kde_taken` asks `globalShortcutsByKey` and
+names the first match that is not ShadowSnip's own. `kbuildsycoca6` (or 5)
+is run first when present, so KService finds the new file at once. The tests
+run all of this against `tests/fake_kglobalaccel.py`, a Gio service declared
+with kglobalaccel's own signatures, where PyGObject is available.
 
 ## Snap to edges (0.29.0)
 
