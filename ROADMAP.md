@@ -60,8 +60,6 @@ Install and share below for what was found).
 
 ### Notes and sections
 
-- Moving a section to another parent (re-filing everything in it under a
-  new breadcrumb). 0.32.0 reorders sections only among their siblings.
 - A note is filed against whatever section is set at that moment, so a note
   typed after moving on lands in the new section. Whether an attached note
   should instead inherit its snip's section is a real question; today the
@@ -129,6 +127,11 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.34.0 - sections, deeper
+
+Sections renamed from the Outline, and moved under another section by
+dropping or picking, with everything in them re-filed.
 
 ### v0.33.0 - copied text for the report
 

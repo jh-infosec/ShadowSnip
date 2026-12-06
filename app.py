@@ -123,6 +123,9 @@ class ShadowSnipApp(QObject):
         self.preview.note_edit_requested.connect(self.edit_lab_note)
         self.preview.note_remove_requested.connect(self.remove_lab_note)
         self.preview.section_move_requested.connect(self.move_lab_section)
+        self.preview.section_rename_requested.connect(self.rename_lab_section)
+        self.preview.section_move_under_requested.connect(self.move_lab_section_under)
+        self.preview.section_reparent_requested.connect(self.reparent_lab_section)
         self.preview.output_requested.connect(lambda attach: self.file_output(attach))
         self.preview.sessions_requested.connect(self.open_sessions)
         self.preview.staged_requested.connect(self.open_staged)
@@ -1362,6 +1365,83 @@ class ShadowSnipApp(QObject):
         else:
             self.preview.set_status(f"Section {name} stayed where it was.")
         QTimer.singleShot(0, self._refresh_menu_text)
+
+    # -- renaming and re-parenting sections (0.34.0) --------------------------------------------
+    def rename_lab_section(self, path: str) -> None:
+        """Right-click a section, Rename section...: a new last part, same parent."""
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return
+        parent, _, name = path.rpartition(lab.SECTION_SEPARATOR)
+        text, ok = QInputDialog.getText(
+            self._dialog_parent(), "Rename section", f"New name for {path}:", text=name)
+        if not ok:
+            return
+        text = " ".join(text.split())
+        if lab.SECTION_SEPARATOR in text:
+            self._warn("A section's name cannot contain /. To move it under another section, use "
+                       "Move under another section... or drop it onto that section.")
+            return
+        self._change_section(path, f"{parent}{lab.SECTION_SEPARATOR}{text}" if parent else text)
+
+    def move_lab_section_under(self, path: str) -> None:
+        """Right-click a section, Move under another section...: pick or type the new parent."""
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return
+        name = path.rsplit(lab.SECTION_SEPARATOR, 1)[-1]
+        current = lab.section_parent(path)
+        top = "(the top of the report)"
+        # Anywhere but itself, inside itself, or where it already is.
+        choices = ([top] if current else []) + [
+            p for p in lab.sections(self.cfg)
+            if p != path and not p.startswith(path + lab.SECTION_SEPARATOR) and p != current]
+        picked, ok = QInputDialog.getItem(
+            self._dialog_parent(), "Move section",
+            f"Move {path} under which section? Pick one, or type a new breadcrumb.",
+            choices, 0, True)
+        if not ok:
+            return
+        parent = "" if picked == top else lab.normalise_section(picked)
+        self._change_section(path, f"{parent}{lab.SECTION_SEPARATOR}{name}" if parent else name)
+
+    def reparent_lab_section(self, path: str, parent: str) -> None:
+        """A section dropped onto another in the Outline: move it under that one."""
+        if not lab.is_active(self.cfg) or self._lab_locked():
+            return
+        name = path.rsplit(lab.SECTION_SEPARATOR, 1)[-1]
+        # Run after the drop has finished, not from inside it: this may ask first.
+        QTimer.singleShot(0, lambda: self._change_section(
+            path, f"{parent}{lab.SECTION_SEPARATOR}{name}" if parent else name, ask_move=True))
+
+    def _change_section(self, path: str, new_path: str, ask_move: bool = False) -> None:
+        """Rename or move a section after the checks, asking first when it merges or was a drop."""
+        new_path = lab.normalise_section(new_path)
+        problem = lab.section_problem(self.cfg, path, new_path)
+        if problem:
+            if new_path != lab.normalise_section(path):
+                self._warn(problem)
+            return
+        merging = lab.section_exists(self.cfg, new_path)
+        if merging or ask_move:
+            where = new_path.rsplit(lab.SECTION_SEPARATOR, 1)[0] if lab.SECTION_SEPARATOR in new_path else ""
+            question = (f"{new_path} already exists. Merge {path} into it? Everything filed in "
+                        f"{path} joins {new_path}." if merging else
+                        f"Move {path} under {where or 'the top of the report'}, as {new_path}? "
+                        "Everything filed in it moves too.")
+            answer = QMessageBox.question(
+                self._dialog_parent(), "Merge sections" if merging else "Move section", question,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            count = lab.rename_section(self.cfg, path, new_path)
+        except lab.LabError as exc:
+            self._warn(f"The section could not be changed: {exc}")
+            return
+        noun = "entry" if count == 1 else "entries"
+        self.preview.set_status(f"{path} is now {new_path} ({count} {noun} re-filed).")
+        self._refresh_menu_text()
 
     def open_lab_md(self) -> None:
         folder = lab.active_folder(self.cfg)

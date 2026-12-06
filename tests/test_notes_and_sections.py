@@ -153,7 +153,8 @@ def test_a_section_drops_among_its_siblings(tree):
     web, ssh, smb = (_item(tree, f"section:host/{n}") for n in ("web", "ssh", "smb"))
     assert tree.resolve_drop(ssh, smb, Above) == ("section:host/ssh", "host", "host/smb")
     assert tree.resolve_drop(smb, web, Below) == ("section:host/smb", "host", "host/ssh")
-    assert tree.resolve_drop(smb, ssh, On) == ("section:host/smb", "host", "")
+    # 0.34.0: onto a sibling is under it, not after it.
+    assert tree.resolve_drop(smb, ssh, On) == ("section:host/smb", "host/ssh", None)
     # Onto a note inside a sibling: after that sibling.
     assert tree.resolve_drop(_item(tree, "section:Report"), _item(tree, "note:n001"), Above) == (
         "section:Report", "", "host")

@@ -643,7 +643,7 @@ The lab panel beside the image has three tabs:
 | Tab | What it is for |
 | --- | --- |
 | **Snips** | Every snip in the lab, newest first, with its section, caption and notes |
-| **Outline** | `lab.md` as a tree: sections, the snips in them, the notes under those. Drag a snip or note onto a section to file it there, or above or below another entry to move it to that spot. A snip always takes its attached notes with it. Drag a section above or below another at its level to reorder them (or right-click it: **Move section up**, **Move section down**). Double-click a note to edit it (0.32.0). |
+| **Outline** | `lab.md` as a tree: sections, the snips in them, the notes under those. Drag a snip or note onto a section to file it there, or above or below another entry to move it to that spot. A snip always takes its attached notes with it. Drag a section above or below another at its level to reorder them (or right-click it: **Move section up**, **Move section down**), or onto another section to move it under that one (0.34.0). Right-click a section to rename it. Double-click a note to edit it (0.32.0). |
 | **Preview** | `lab.md` rendered as it will read, screenshots scaled to fit, with **Open lab.md** to edit the file itself and **Export report...** to hand it over |
 
 Rearranging in the outline is saved to `lab.json` and `lab.md` straight away.
@@ -656,10 +656,20 @@ snip and command output alike. Command output keeps its spacing exactly, and
 the command shown above it can be changed. **Remove note** takes it out of
 the report.
 
-**Reordering sections (0.32.0).** A section moves with everything under it,
-and only among the sections at its own level: moving `10.0.0.3/SMB` under
-another host would be re-filing it, which the Section box does. The top of
-the report is always first.
+**Reordering sections (0.32.0).** Drag a section above or below another at
+its own level; it moves with everything under it. The top of the report is
+always first.
+
+**Renaming and moving sections (0.34.0).** Right-click a section for
+**Rename section...**, or drop it onto another section to move it under
+that one (onto **Top of the report** for the top level). **Move under
+another section...** on the right-click menu does the same from a list,
+where you can also type a breadcrumb that does not exist yet. Everything
+filed in the section and below it is re-filed: snips, notes, output, its
+finding, its planned phases, and removed snips, so a restore lands in the
+right place. A move asks first. Moving onto a section that already exists
+merges them, after asking; two findings cannot be merged, so remove one
+first.
 
 ### Findings
 
