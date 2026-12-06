@@ -1578,6 +1578,102 @@ def move_section(cfg: dict, path, before="") -> bool:
     return True
 
 
+def section_problem(cfg: dict, path, new_path) -> str:
+    """Why `path` cannot become `new_path`, or "" when it can (0.34.0)."""
+    path, new_path = normalise_section(path), normalise_section(new_path)
+    if not path:
+        return "The top of the report has no name to change."
+    if not new_path:
+        return "A section needs a name."
+    if new_path == path:
+        return "That is already its name."
+    if new_path.startswith(path + SECTION_SEPARATOR):
+        return f"{path} cannot go inside itself."
+    target = active_folder(cfg)
+    state = _load_state(target) if target is not None and cfg.get("lab_index", True) else {}
+    if not state:
+        return "There is no lab record to change."
+    if path not in sections(cfg):
+        return f"There is no section {path}."
+    stored = _findings_of(state)
+    moving = [p for p in stored if p == path or p.startswith(path + SECTION_SEPARATOR)]
+    for old in moving:
+        landing = new_path + old[len(path):]
+        if landing in stored and landing not in moving:
+            return (f"{old} and {landing} are both findings. Remove one of the findings first, "
+                    "or pick another name.")
+    return ""
+
+
+def section_exists(cfg: dict, path) -> bool:
+    """Whether a section of that path is in the running lab already."""
+    return normalise_section(path) in sections(cfg)
+
+
+def rename_section(cfg: dict, path, new_path) -> int:
+    """Rename a section, or move it under another parent, with everything in it (0.34.0).
+
+    `new_path` is the whole new breadcrumb: "10.0.0.3/Samba" renames
+    "10.0.0.3/SMB", "10.0.0.4/SMB" moves it to another host. Every entry filed
+    in the section or below it is re-filed, and so are its planned phases,
+    findings, place in `section_order`, the current section if it is in there,
+    and removed snips (so a restore puts them back where the section now is).
+    When `new_path` already exists the two are merged: the entries join it.
+
+    A renamed section keeps its place; one moved to a new parent goes last
+    among its new siblings. Returns how many entries were re-filed. Raises
+    LabError with section_problem()'s reason when it cannot be done.
+    """
+    problem = section_problem(cfg, path, new_path)
+    if problem:
+        raise LabError(problem)
+    path, new_path = normalise_section(path), normalise_section(new_path)
+    target = active_folder(cfg)
+    state = _load_state(target)
+    prefix = path + SECTION_SEPARATOR
+
+    def moved(value) -> str | None:
+        value = normalise_section(value)
+        if value == path or value.startswith(prefix):
+            return normalise_section(new_path + value[len(path):])
+        return None
+
+    # Pin the report order as it is now, so the re-filed block keeps its place.
+    current = normalise_section(state.get("section", ""))
+    order = [p for p, _depth in _walk_sections(_ordered_groups(state, include=[current]))]
+
+    count = 0
+    for entry in state.get("entries", []) if isinstance(state.get("entries"), list) else []:
+        if isinstance(entry, dict) and moved(entry_section(entry)) is not None:
+            entry["section"] = moved(entry_section(entry))
+            count += 1
+    for entry in state.get("removed", []) if isinstance(state.get("removed"), list) else []:
+        if isinstance(entry, dict) and moved(entry.get("section", "")) is not None:
+            entry["section"] = moved(entry.get("section", ""))
+    if isinstance(state.get("planned"), list):
+        planned = []
+        for p in state["planned"]:
+            p = moved(p) or normalise_section(p)
+            if p and p not in planned:
+                planned.append(p)
+        state["planned"] = planned
+    if isinstance(state.get("findings"), dict):
+        state["findings"] = {(moved(k) or k): v for k, v in state["findings"].items()}
+    if moved(current) is not None:
+        state["section"] = moved(current)
+
+    renamed = []
+    for p in order:
+        p = moved(p) or p
+        if p not in renamed:
+            renamed.append(p)
+    state["section_order"] = renamed
+    _save_state(target, state, cfg)
+    if section_parent(new_path) != section_parent(path):
+        move_section(cfg, new_path, "")
+    return count
+
+
 def _find_entry(recorded, key) -> dict | None:
     kind, _, ident = str(key or "").partition(":")
     for entry in recorded:

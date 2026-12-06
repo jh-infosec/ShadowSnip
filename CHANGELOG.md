@@ -1,6 +1,32 @@
 # Changelog
 
-## Latest: 0.33.0
+## Latest: 0.34.0
+
+Sections, deeper.
+
+**Added**: **rename a section** from the Outline: right-click it, **Rename
+section...**. Everything filed in it and in the sections under it moves to
+the new name, along with its finding, its planned phases, its place in the
+report, and the current section if you were filing there. Removed snips
+follow too, so restoring one puts it back where its section now is.
+
+**Added**: **move a section under another**. Drop a section onto another
+section in the Outline (onto the top of the report for the top level), or
+right-click it, **Move under another section...**, and pick a section or
+type a new breadcrumb. It asks first, then re-files everything in it, and
+the section goes last among its new siblings. Moving into a section that
+already exists merges the two, after asking. Two findings cannot be merged:
+remove one first.
+
+**Changed**: dropping a section onto a section at its own level now moves it
+under that one. Dropping it above or below still reorders, as in 0.32.0.
+
+New: `lab.rename_section`, `lab.section_problem`, `lab.section_exists`;
+the Outline's `section_rename_requested`, `section_move_under_requested`
+and `section_reparent_requested`; `app.rename_lab_section`,
+`move_lab_section_under`, `reparent_lab_section`.
+
+## 0.33.0
 
 Copied text for the report.
 

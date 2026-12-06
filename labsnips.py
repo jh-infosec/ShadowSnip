@@ -928,6 +928,10 @@ class OutlineTree(OutlinedTree):
     note_remove_requested = Signal(str)
     # (section path, sibling to go before or "" for last): reorder sections (0.32.0).
     section_move_requested = Signal(str, str)
+    # 0.34.0: rename a section; ask where to move it; move it under a parent ("" = the top).
+    section_rename_requested = Signal(str)
+    section_move_under_requested = Signal(str)
+    section_reparent_requested = Signal(str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1144,6 +1148,10 @@ class OutlineTree(OutlinedTree):
         action = menu.addAction("Edit finding..." if marked else "Mark as finding...")
         action.triggered.connect(lambda: self.finding_requested.emit(path))
         menu.addSeparator()
+        menu.addAction("Rename section...").triggered.connect(
+            lambda: self.section_rename_requested.emit(path))
+        menu.addAction("Move under another section...").triggered.connect(
+            lambda: self.section_move_under_requested.emit(path))
         up, down = self.section_moves(item)
         move_up = menu.addAction("Move section up")
         move_up.setEnabled(up is not None)
@@ -1191,7 +1199,12 @@ class OutlineTree(OutlinedTree):
             return
         key, section, before = where
         if key.startswith("section:"):
-            self.section_move_requested.emit(key.split(":", 1)[1], before or "")
+            path = key.split(":", 1)[1]
+            parent = path.rsplit("/", 1)[0] if "/" in path else ""
+            if section != parent:
+                self.section_reparent_requested.emit(path, section)
+            else:
+                self.section_move_requested.emit(path, before or "")
         else:
             self.move_requested.emit(key, section, before or "")
 
@@ -1252,14 +1265,24 @@ class OutlineTree(OutlinedTree):
     def _resolve_section_drop(self, source, target, position):
         """A section dropped among its siblings (0.32.0): ("section:<path>", parent, before) or None.
 
-        Above a sibling: just before it. Onto or below one: just after it.
-        Onto something inside a sibling: after that sibling. Anywhere else
-        (another level, the top of the report, empty space) does nothing: a
-        section keeps its parent.
+        Above a sibling: just before it. Below one: just after it. Onto
+        something inside a sibling: after that sibling.
+
+        0.34.0: onto a section, at any level: under that section, returned as
+        ("section:<path>", new parent, None); onto the top of the report, to
+        the top level. Not into itself or anything under it. Above or below a
+        section at another level does nothing.
         """
         path = str(source.data(0, SECTION_ROLE) or "")
         if not path or target is None:
             return None
+        target_key = str(target.data(0, KEY_ROLE) or "")
+        if position == QAbstractItemView.DropIndicatorPosition.OnItem and target_key.startswith("section:"):
+            new_parent = str(target.data(0, SECTION_ROLE) or "")
+            current = path.rsplit("/", 1)[0] if "/" in path else ""
+            if new_parent == path or new_parent.startswith(path + "/") or new_parent == current:
+                return None
+            return f"section:{path}", new_parent, None
         siblings = self._sibling_sections(source)
         while target is not None and target not in siblings:
             target = target.parent()
@@ -1456,6 +1479,9 @@ class LabSnipsPanel(QWidget):
     note_edit_requested = Signal(str)
     note_remove_requested = Signal(str)
     section_move_requested = Signal(str, str)
+    section_rename_requested = Signal(str)
+    section_move_under_requested = Signal(str)
+    section_reparent_requested = Signal(str, str)
     # A clip in the full-size view is being trimmed (0.14.2).
     clip_about_to_change = Signal(str)
     clip_changed = Signal(str)
@@ -1530,10 +1556,13 @@ class LabSnipsPanel(QWidget):
         self.outline.note_edit_requested.connect(self.note_edit_requested.emit)
         self.outline.note_remove_requested.connect(self.note_remove_requested.emit)
         self.outline.section_move_requested.connect(self.section_move_requested.emit)
+        self.outline.section_rename_requested.connect(self.section_rename_requested.emit)
+        self.outline.section_move_under_requested.connect(self.section_move_under_requested.emit)
+        self.outline.section_reparent_requested.connect(self.section_reparent_requested.emit)
         self.outline_hint = QLabel(
-            "Drag snips, notes and sections up and down to rearrange lab.md. "
-            "Double-click a note to edit it. Right-click a section to mark it "
-            "as a finding."
+            "Drag snips, notes and sections up and down to rearrange lab.md; "
+            "drop a section onto another to move it under that one. Double-click "
+            "a note to edit it. Right-click a section to rename it or mark it as a finding."
         )
         self.outline_hint.setObjectName("SnipWhere")
         self.outline_hint.setWordWrap(True)

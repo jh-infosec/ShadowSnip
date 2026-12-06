@@ -462,6 +462,34 @@ Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
 
+## Renaming and moving sections (0.34.0)
+
+A section is only a breadcrumb in lab.json, written in many places, so
+`lab.rename_section(path, new_path)` rewrites every one of them through one
+`moved()` mapping (the path itself, or anything starting `path/`, gets the
+new prefix): each entry's `section`, the `removed` list's, `planned`, the
+keys of `findings`, and `section` (the current one). The report order is
+taken from `_walk_sections` before the change, mapped the same way and
+de-duplicated, and written as `section_order`, so a rename keeps its place.
+A new parent then gets `move_section(new_path, "")`, last among its new
+siblings. A merge needs nothing extra: entries are grouped by section, so
+two sets of entries with the same breadcrumb are one section, in capture
+order.
+
+`section_problem` is the single check, used by the app before it asks
+anything and by `rename_section` itself: not the top of the report, not
+empty, not the same, not inside itself, the section exists, and no two
+findings would land on one path (a finding is one record per section, so
+merging two would lose one).
+
+In the Outline, a section dropped OnItem onto any section other than itself,
+its descendants or its current parent resolves to `("section:<path>", new
+parent, None)`, and `dropEvent` tells it from a reorder by the parent
+differing from the current one, emitting `section_reparent_requested`. The
+app runs `_change_section` from a zero timer, outside the drop, because it
+asks first. Before 0.34.0, OnItem on a sibling meant "after it"; Above and
+Below still reorder.
+
 ## Copied text for the report (0.33.0)
 
 `app._on_auto_copied` (copy on select's `copied(text, kind)`, Windows and
