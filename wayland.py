@@ -61,6 +61,14 @@ class WaylandError(RuntimeError):
     """A screenshot that could not be taken, with a message fit to show."""
 
 
+class WaylandCancelled(WaylandError):
+    """The desktop's own picker was closed without taking anything (0.36.0)."""
+
+
+# The desktop's window picker waits for the user, so it gets longer than a plain screenshot.
+PICKER_TIMEOUT_MS = 300_000
+
+
 def is_wayland(env=None) -> bool:
     """A Wayland session on Linux, whatever platform Qt itself was started with."""
     env = os.environ if env is None else env
@@ -115,8 +123,13 @@ class _Answer(QObject):
         self.loop.quit()
 
 
-def portal_screenshot(timeout_ms: int = PORTAL_TIMEOUT_MS, sender: str = PORTAL) -> QImage:
+def portal_screenshot(timeout_ms: int = PORTAL_TIMEOUT_MS, sender: str = PORTAL,
+                      interactive: bool = False) -> QImage:
     """The whole desktop, from the screenshot portal. Raises WaylandError.
+
+    `interactive` (0.36.0): the desktop shows its own screenshot window first,
+    where a window (or an area, or a screen) is chosen, and the picture is of
+    that. Closing it raises WaylandCancelled.
 
     `sender` is whose Response is accepted: the portal itself. (The tests
     pass "" to accept a stand-in.)
@@ -139,7 +152,7 @@ def portal_screenshot(timeout_ms: int = PORTAL_TIMEOUT_MS, sender: str = PORTAL)
         portal = QDBusInterface(PORTAL, PORTAL_PATH, SCREENSHOT, bus)
         if not portal.isValid():
             raise WaylandError("this desktop has no screenshot portal (xdg-desktop-portal)")
-        reply = portal.call("Screenshot", "", {"handle_token": token, "interactive": False})
+        reply = portal.call("Screenshot", "", {"handle_token": token, "interactive": bool(interactive)})
         if reply.type() == QDBusMessage.MessageType.ErrorMessage:
             raise WaylandError(f"the screenshot portal refused: {reply.errorMessage()}")
         returned = _object_path(reply.arguments())
@@ -155,6 +168,8 @@ def portal_screenshot(timeout_ms: int = PORTAL_TIMEOUT_MS, sender: str = PORTAL)
             bus.disconnect(sender, path, REQUEST, "Response", answer, slot)
     if answer.code is None:
         raise WaylandError("the screenshot portal did not answer")
+    if answer.code == 1 and interactive:
+        raise WaylandCancelled("nothing was picked")
     if answer.code == 1:
         raise WaylandError("the screenshot was refused. If the desktop asked whether ShadowSnip may "
                            "take screenshots, allow it and snip again")
@@ -186,6 +201,27 @@ def _take_file(uri: str) -> QImage:
     if image.isNull():
         raise WaylandError("the screenshot portal's file could not be read")
     return image
+
+
+def pick_window(timeout_ms: int = PICKER_TIMEOUT_MS) -> QImage:
+    """A window chosen in the desktop's own screenshot window (0.36.0). Raises WaylandError.
+
+    Wayland gives no program a list of the others' windows, so ShadowSnip's
+    Window mode cannot light one up on Wayland. The screenshot portal's
+    interactive mode can: GNOME opens its screenshot UI, where Window picks
+    one, and KDE opens Spectacle's. What comes back is already cut to what was
+    chosen. Sway and other wlroots desktops have no picker in their portal;
+    there it says so. Raises WaylandCancelled when it is closed.
+    """
+    try:
+        return portal_screenshot(timeout_ms=timeout_ms, interactive=True)
+    except WaylandCancelled:
+        raise
+    except WaylandError as exc:
+        if "no screenshot portal" in str(exc):
+            raise WaylandError("this desktop has no screenshot portal, so it has no window picker. "
+                               "Drag a rectangle round the window instead") from exc
+        raise
 
 
 def grim_screenshot() -> QImage:

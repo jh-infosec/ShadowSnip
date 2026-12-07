@@ -32,15 +32,22 @@ Install and share below for what was found).
 
 ### Linux
 
-- The pointer in Wayland clips: Qt asks the ScreenCast portal to leave it
-  out, and has no setting for it.
+- The pointer in Wayland clips. Qt's PipeWire capture asks the ScreenCast
+  portal for `cursor_mode` 1 (hidden) and has no setting for it, and on
+  Wayland the pointer's position over other programs' windows is not given
+  to ShadowSnip, so it cannot be drawn in afterwards. The route that would
+  work: ShadowSnip's own ScreenCast session (CreateSession, SelectSources
+  with `cursor_mode` 2, embedded; Start; OpenPipeWireRemote) over jeepney,
+  which secretstorage already brings, and the stream read with GStreamer's
+  `pipewiresrc` (gstreamer1.0-pipewire) into the recorder's frames. Left out
+  of 0.36.0 because none of it can be tested without a real compositor.
 - Copy on select on Wayland: the selection is there, but the program it
   came from cannot be named for the password-manager guard.
 
 ### Capture modes
 
-- Window snips on Wayland, which does not let one program list another's
-  windows; the screenshot portal's own window picker is the likely route.
+- Window snips on wlroots desktops (Sway, Hyprland), whose portal has no
+  picker: `slurp` could choose a window there, with grim taking it.
 - Covered windows on Linux, which would need a compositor that keeps each
   window's picture (X11 has none of its own).
 
@@ -131,6 +138,11 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.36.0 - Wayland gaps
+
+Window snips on Wayland through the desktop's own screenshot picker. The
+pointer in Wayland clips stays open, with the route written down.
 
 ### v0.35.0 - encrypted lab polish
 

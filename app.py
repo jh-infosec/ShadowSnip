@@ -2490,19 +2490,60 @@ class ShadowSnipApp(QObject):
             self._warn("No screen could be captured.")
             return
         self._grabs = grabs
+        import wayland
         import winlist
 
+        window_source = winlist.visible_windows if winlist.supported() else None
         self.controller = SelectionController(
             grabs, self.cfg["dim_opacity"], self,
             mode=self.cfg.get("snip_mode", "rect"),
-            window_source=winlist.visible_windows if winlist.supported() else None,
+            window_source=window_source,
             snap=bool(self.cfg.get("snip_snap", True)),
+            # 0.36.0: Window on Wayland opens the desktop's own picker. Not for
+            # a clip's area: the picker gives back a picture, not a place.
+            window_picker=(window_source is None and wayland.is_wayland()
+                           and getattr(self, "_purpose", "snip") == "snip"),
         )
         self.controller.magnifier = bool(self.cfg.get("snip_magnifier", True))
         self.controller.mode_changed.connect(self._remember_snip_mode)
+        self.controller.window_picker_requested.connect(self._pick_wayland_window)
         self.controller.selected.connect(self._on_selected)
         self.controller.cancelled.connect(self._on_cancelled)
         self.controller.start()
+
+    def _pick_wayland_window(self) -> None:
+        """Window on Wayland (0.36.0): the overlay goes, and the desktop's own picker takes over."""
+        if self.controller is not None:
+            self.controller.close_all()
+        self.controller = None
+        self._grabs = []
+        # After the overlay has gone from the screen, so it is not in the picture.
+        QTimer.singleShot(120, self._run_wayland_picker)
+
+    def _run_wayland_picker(self) -> None:
+        import wayland
+
+        try:
+            image = wayland.pick_window()
+        except wayland.WaylandCancelled:
+            self.preview.set_status("No window was picked.")
+            self._on_cancelled()
+            return
+        except wayland.WaylandError as exc:
+            self._on_cancelled()
+            self._warn(f"The window could not be snipped: {exc}.")
+            return
+        except Exception as exc:  # noqa: BLE001 - `busy` must never stay set
+            self._on_cancelled()
+            self._warn(f"The window could not be snipped: {exc}")
+            return
+        try:
+            self._handle_snip(image)
+        finally:
+            self._purpose = "snip"
+            self._reshow_preview = False
+            self.busy = False
+            self.autocopy.resume()
 
     def _on_cancelled(self) -> None:
         self._purpose = "snip"

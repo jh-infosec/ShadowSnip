@@ -191,8 +191,16 @@ grab, so the snipping screen opens a fraction of a second later.
   so). Pause, the length limit, the microphone, marks and trims work as on
   X11. The pointer is not in Wayland clips. It needs PipeWire running, which
   GNOME, KDE and current Sway setups have; without it the clip says so.
-- **Not on Wayland:** copy on select and window snips. Each says so when you
-  try it.
+- **Window snips (0.36.0)** go through the desktop's own screenshot window,
+  because Wayland does not let a program list other programs' windows. Pick
+  **Window** on the bar (or press `W`) and the snipping screen gives way to
+  GNOME's screenshot UI or KDE's Spectacle: choose the window there, and the
+  snip is that window, copied and filed like any other. Closing it takes no
+  snip. Sway and other wlroots desktops have no picker in their portal, so
+  there Window says so; drag a rectangle instead. Window is not remembered as
+  your mode on Wayland, so the next snip starts as a rectangle.
+- **Not on Wayland:** copy on select, and the pointer in video clips. Copy
+  on select says so when you try it.
 
 Everything else (snipping, labs, sections, notes, the outline and preview,
 removal, the viewer) is the same code on both.
@@ -370,11 +378,12 @@ Windows Snipping Tool. **Window** lights up the window under the pointer,
 with its size, and a click takes exactly that window: on Windows its frame as
 drawn, without the invisible border and shadow; on Linux including the title
 bar. A window covered by another is snipped as it appears on screen, since the
-snip is taken from the frozen picture. **Freeform** follows the pointer while
+snip is taken from the frozen picture. On Wayland, Window opens the
+desktop's own window picker instead (0.36.0, see [Wayland](#wayland)). **Freeform** follows the pointer while
 the button is held and fills everything outside the shape with white, as
 Snipping Tool does; the clipboard's bitmap and JPEG have no transparency, so
-white is the one fill that comes out the same everywhere. Window snips need
-X11 on Linux (`xprop` and `xwininfo`, from x11-utils).
+white is the one fill that comes out the same everywhere. Window snips on
+X11 need `xprop` and `xwininfo` (from x11-utils).
 
 A window partly hidden behind another is snipped from the window itself on
 Windows (since 0.13.0), so what covers it is not in the snip. A window that
