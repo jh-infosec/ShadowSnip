@@ -627,6 +627,19 @@ rectangle from where the drag began. Freeform and window snips do not snap.
 
 ## Wayland (0.28.0)
 
+**Window snips (0.36.0).** `wayland.portal_screenshot(interactive=True)` asks
+the same Screenshot method with `interactive` true, so the desktop shows its
+own screenshot window and returns a picture already cut to what was chosen;
+response 1 there is the picker being closed (`WaylandCancelled`), not a
+refusal. `SelectionController` takes `window_picker`: when there is no
+window list and the app says a picker exists, `set_mode("window")` does not
+change the mode but marks the overlay finished and emits
+`window_picker_requested`, and a remembered "window" mode starts as "rect"
+so the picker never opens by itself. The app closes the overlay, waits 120
+ms for it to leave the screen, calls `wayland.pick_window()` and hands the
+picture to `_handle_snip`, the same path as any snip; every way out clears
+`busy`. A clip's area is never offered it (`_purpose == "record"`).
+
 **Capture.** `capture.grab_all_screens` asks `wayland.screenshot()` for one
 picture of the whole desktop when `wayland.is_wayland()` and cuts it into a
 `ScreenGrab` per screen (`grabs_from_image`, pixels per logical pixel taken

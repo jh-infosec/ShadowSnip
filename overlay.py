@@ -122,11 +122,19 @@ class SelectionController(QObject):
     cancelled = Signal()
     # The mode was changed on the bar or with a key (0.12.0), to remember it.
     mode_changed = Signal(str)
+    # Window was picked where the desktop has its own window picker (Wayland, 0.36.0).
+    window_picker_requested = Signal()
 
     def __init__(self, grabs, dim_opacity: int = 110, parent=None,
                  button_down=left_button_down, cursor_pos=QCursor.pos,
-                 mode: str = "rect", window_source=None, snap: bool = False, snap_off=None):
+                 mode: str = "rect", window_source=None, snap: bool = False, snap_off=None,
+                 window_picker: bool = False):
         super().__init__(parent)
+        # 0.36.0: with no window list but a picker of the desktop's own,
+        # Window hands over to that picker instead of being a mode here.
+        self._window_picker = bool(window_picker) and window_source is None
+        if self._window_picker and mode == "window":
+            mode = "rect"
         # Snapping to edges (0.29.0): on when Settings says so; `snap_off()`
         # says whether it is held off right now (Alt), injected for the tests.
         self._snapper = None
@@ -230,6 +238,11 @@ class SelectionController(QObject):
         if mode not in MODES or self.dragging:
             return
         self.notice = ""
+        if mode == "window" and self._window_picker:
+            if not self._finished:
+                self._finished = True
+                self.window_picker_requested.emit()
+            return
         if mode == "window" and not self.windows():
             self.notice = "No windows found to snip here; drag a rectangle instead."
             mode = "rect"

@@ -27,6 +27,9 @@ class Screenshot(QObject):
     @Slot(str, "QVariantMap", QDBusMessage, result="QDBusObjectPath")
     def Screenshot(self, parent, options, message):
         token = options.get("handle_token", "t")
+        # 0.36.0: what was asked for, for the tests to check.
+        with open(PNG + ".asked", "a", encoding="utf-8") as asked:
+            asked.write(f"interactive={bool(options.get('interactive', False))}\n")
         sender = message.service().lstrip(":").replace(".", "_")
         path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
         image = QImage(400, 200, QImage.Format.Format_RGB32)

@@ -1,6 +1,32 @@
 # Changelog
 
-## Latest: 0.35.0
+## Latest: 0.36.0
+
+Wayland gaps.
+
+**Added**: **window snips on Wayland**. Wayland does not let one program list
+another's windows, so ShadowSnip cannot light one up there. **Window** on
+the snipping bar (or `W`) now hands over to the desktop's own screenshot
+window through the screenshot portal's interactive mode: GNOME's screenshot
+UI, or KDE's Spectacle. Choose the window there and that picture is the
+snip, copied, saved and filed as usual. Closing the picker takes no snip and
+says so. On desktops whose portal has no picker (Sway and other wlroots
+desktops) it says so; a rectangle still works. Window is not remembered as
+the mode on Wayland, and a clip's area never offers it, since the picker
+gives back a picture rather than a place on the screen.
+
+**Not done**: the pointer in Wayland clips. Qt's screen capture asks the
+desktop to leave the pointer out and has no setting for it, and Wayland
+does not tell a program where the pointer is over other programs' windows,
+so it cannot be drawn in afterwards either. The way that would work (a
+ScreenCast session of ShadowSnip's own, asking for the pointer, read through
+GStreamer) is in the roadmap.
+
+New: `wayland.pick_window()`, `wayland.WaylandCancelled`,
+`portal_screenshot(interactive=)`; `SelectionController(window_picker=)`
+and its `window_picker_requested`; `app._pick_wayland_window`.
+
+## 0.35.0
 
 Encrypted lab polish.
 
