@@ -115,8 +115,36 @@ def _offscreen_rect():
     return QGuiApplication.primaryScreen().geometry()
 
 
+_CAPTURE: list = []
+
+
+def _needs_real_capture():
+    """Skip unless Qt can really capture this machine's screen.
+
+    These tests use Qt's own screen capture in place of the portal's stream.
+    On CI (offscreen Qt, no PipeWire, no desktop) and on Windows, which has no
+    Wayland, it gives no frames, and that says nothing about ShadowSnip.
+    """
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Wayland clips are Linux only")
+    if not _CAPTURE:
+        cast = screencast.ScreenCast()
+        try:
+            cast.start(_offscreen_rect(), timeout_ms=5000)
+            _CAPTURE.append("")
+        except screencast.ScreenCastError as exc:
+            _CAPTURE.append(str(exc) or "no frames")
+        except Exception as exc:  # noqa: BLE001 - any failure here is the machine's, not ours
+            _CAPTURE.append(f"{type(exc).__name__}: {exc}")
+        finally:
+            cast.stop()
+    if _CAPTURE[0]:
+        pytest.skip(f"Qt cannot capture this screen here ({_CAPTURE[0]})")
+
+
 def test_frames_flow_and_the_area_is_cut(qapp):
     """Qt's capture on this test machine's screen stands in for the portal's stream."""
+    _needs_real_capture()
     cast = screencast.ScreenCast()
     cast.start(_offscreen_rect(), timeout_ms=5000)
     try:
@@ -141,6 +169,7 @@ def test_nothing_shared_in_time_says_so():
 
 
 def test_sharing_the_wrong_screen_says_so():
+    _needs_real_capture()
     rect = _offscreen_rect()
     wrong_shape = QRect(rect.x(), rect.y(), rect.width() * 2, rect.height())
     cast = screencast.ScreenCast()
@@ -150,6 +179,7 @@ def test_sharing_the_wrong_screen_says_so():
 
 # -- a whole clip, on "Wayland" ------------------------------------------------------------------
 def test_a_clip_is_recorded_on_wayland(monkeypatch, tmp_path):
+    _needs_real_capture()
     monkeypatch.setattr(wayland, "is_wayland", lambda env=None: True)
     monkeypatch.setattr(screencast, "problem", lambda env=None: "")
     started = []

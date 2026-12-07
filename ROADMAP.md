@@ -128,6 +128,11 @@ Install and share below for what was found).
 
 ## Done
 
+### v0.34.1 - the release for 0.31.0 to 0.34.0
+
+Tests that needed a real screen capture skip where there is none, so the
+tagged builds run again.
+
 ### v0.34.0 - sections, deeper
 
 Sections renamed from the Outline, and moved under another section by
