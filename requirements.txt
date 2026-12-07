@@ -17,3 +17,7 @@ winrt-Windows.Security.Cryptography>=2.0; sys_platform == "win32"
 # Unlocking encrypted labs with Windows Hello (0.18.0).
 winrt-Windows.Security.Credentials>=2.0; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=2.0; sys_platform == "win32"
+# Unlocking encrypted labs from the desktop's keyring on Linux (0.35.0): the
+# freedesktop Secret Service, over D-Bus. Pure Python. Without it, the
+# secret-tool command (libsecret-tools) is used if it is installed.
+secretstorage>=3.3; sys_platform == "linux"

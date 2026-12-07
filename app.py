@@ -57,6 +57,15 @@ from toast import ClipToast
 UPDATE_CHECK_DELAY_MS = 8000
 
 
+def _quick_unlock_label() -> str:
+    """The tray item that unlocks a lab without its password: Windows Hello, or the keyring (0.35.0)."""
+    import hello
+
+    method = hello.method()
+    return (f"Unlock with {method} on this PC" if method == "Windows Hello"
+            else f"Unlock with {method} on this computer")
+
+
 class ShadowSnipApp(QObject):
     # (release or None, error text) from the daily update check's worker thread (0.20.0).
     _update_answered = Signal(object, str)
@@ -337,9 +346,11 @@ class ShadowSnipApp(QObject):
         folder = lab.active_folder(self.cfg)
         import hello
 
+        self.action_hello.setText(_quick_unlock_label())
         for action, shown, checked in (
             (self.action_hide_names, encrypted, encrypted and vault.hides_names(folder)),
-            (self.action_hello, encrypted and sys.platform == "win32" and hello.available(),
+            (self.action_hello,
+             encrypted and (sys.platform == "win32" or sys.platform.startswith("linux")) and hello.available(),
              encrypted and vault.hello_enrolled(folder)),
         ):
             was = action.blockSignals(True)
@@ -801,16 +812,31 @@ class ShadowSnipApp(QObject):
         folder = lab.active_folder(self.cfg)
         if folder is None or not vault.is_unlocked(folder):
             return
+        method = hello.method()
+        here = "this PC" if method == "Windows Hello" else "this computer"
+        if on and method == "the keyring":
+            answer = QMessageBox.question(
+                self._dialog_parent(), "Unlock with the keyring",
+                "The lab's key will be kept in your desktop's keyring, which opens when you log in. "
+                "Anyone at your logged-in session, and any program running as you, could then open "
+                "this lab without its password.\n\nKeep the key in the keyring?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self._refresh_menu_text()
+                return
         try:
             vault.set_hello(folder, on)
         except hello.HelloCancelled:
-            self.preview.set_status("Windows Hello was cancelled; nothing changed.")
+            self.preview.set_status(f"{method[0].upper()}{method[1:]} was cancelled; nothing changed.")
         except (hello.HelloError, OSError) as exc:
-            self._warn(f"Windows Hello could not be set up: {exc}")
+            self._warn(f"{method[0].upper()}{method[1:]} could not be set up: {exc}")
         else:
             self.preview.set_status(
-                "This PC will unlock the lab with Windows Hello. The password still works everywhere." if on
-                else "Windows Hello no longer unlocks this lab on this PC.")
+                f"{here[0].upper()}{here[1:]} will unlock the lab with {method}. "
+                "The password still works everywhere." if on
+                else f"{method[0].upper()}{method[1:]} no longer unlocks this lab on {here}.")
         self._refresh_menu_text()
 
     def lock_lab(self, reason: str = "") -> bool:
