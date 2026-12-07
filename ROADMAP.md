@@ -32,15 +32,9 @@ Install and share below for what was found).
 
 ### Linux
 
-- The pointer in Wayland clips. Qt's PipeWire capture asks the ScreenCast
-  portal for `cursor_mode` 1 (hidden) and has no setting for it, and on
-  Wayland the pointer's position over other programs' windows is not given
-  to ShadowSnip, so it cannot be drawn in afterwards. The route that would
-  work: ShadowSnip's own ScreenCast session (CreateSession, SelectSources
-  with `cursor_mode` 2, embedded; Start; OpenPipeWireRemote) over jeepney,
-  which secretstorage already brings, and the stream read with GStreamer's
-  `pipewiresrc` (gstreamer1.0-pipewire) into the recorder's frames. Left out
-  of 0.36.0 because none of it can be tested without a real compositor.
+- The pointer in Wayland clips (0.37.0) needs GStreamer's PipeWire plugin;
+  reading PipeWire directly would drop that dependency, but there is no
+  maintained Python binding for it.
 - Copy on select on Wayland: the selection is there, but the program it
   came from cannot be named for the password-manager guard.
 
@@ -76,8 +70,9 @@ Install and share below for what was found).
 
 ### Encrypted labs
 
-- Recording straight into memory on Windows too (Qt records to a file path;
-  on Linux that path is in RAM, on Windows a private temp folder).
+- A clip recorded into memory (0.37.0) is held whole until Stop; a ten-minute
+  clip at a high frame rate can be a few hundred MB of RAM. Encrypting it in
+  chunks as it records would bound that.
 - Asking for the keyring item to be unlocked on each use (a Secret Service
   prompt every time), for people who want the keyring to protect a lab more
   than their login does. Today the keyring's own lock is the only gate.
@@ -104,9 +99,9 @@ Install and share below for what was found).
   RDP session and VMs, now that 0.27.0 trusts the sync programs: if it is
   rare, the trust could be narrowed to sessions where it is needed
   (`GetSystemMetrics(SM_REMOTESESSION)`).
-- Middle-click paste, the other half of what Linux gives you. The mouse hook is
-  already there. Off by default, since middle-click closes tabs and starts
-  autoscroll.
+- Middle-click paste (0.37.0) relies on the system text cursor. Programs that
+  draw their own without one (some Qt and game-engine apps) are left alone;
+  UI Automation could find their text boxes too.
 - UI Automation `TextPattern` could read a selection without synthesising a
   keystroke at all, which would remove the whole class of misfire risk. It
   needs `comtypes`, and support is patchy: good in Office and native controls,
@@ -138,6 +133,12 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.37.0 - middle-click paste, clips into memory, the Wayland pointer
+
+Middle-click paste on Windows, encrypted labs' clips recorded into memory on
+every system, and the pointer drawn into Wayland clips through a ScreenCast
+session of ShadowSnip's own.
 
 ### v0.36.0 - Wayland gaps
 

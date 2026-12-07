@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import sys
+
 import platforms
 import skins
 import config as config_mod
@@ -133,6 +135,15 @@ class SettingsDialog(QDialog):
         self.clip_mic_check = QCheckBox("Record the microphone")
         self.clip_mic_check.setChecked(bool(cfg.get("clip_microphone", False)))
         self.clip_mic_check.setToolTip("Off unless ticked. The bar shows \"mic on\" while it records.")
+        # 0.37.0: Windows and X11 clips never had the pointer; this is Wayland's.
+        self.clip_pointer_check = QCheckBox("Show the pointer in clips on Wayland")
+        self.clip_pointer_check.setToolTip(
+            "Needs GStreamer's PipeWire plugin (sudo apt install gstreamer1.0-pipewire). "
+            "Without it, clips are recorded without the pointer, as before.")
+        self.clip_pointer_check.setChecked(bool(cfg.get("clip_pointer", True)))
+        import wayland
+
+        self.clip_pointer_check.setVisible(wayland.is_wayland())
         # 0.14.1: where a clip plays.
         self.clip_player_combo = QComboBox()
         self.clip_player_combo.addItem("In ShadowSnip", "app")
@@ -310,6 +321,14 @@ class SettingsDialog(QDialog):
             "VMware Tools, VirtualBox Guest Additions) takes the clipboard over as it syncs it. "
             "With this on, that counts as your copy. Off: those clips are skipped.")
         self.auto_copy_sync.setChecked(cfg["auto_copy_trust_sync"])
+        # 0.37.0: Windows only; Linux pastes on middle-click by itself.
+        self.auto_copy_middle = QCheckBox("Middle-click pastes into the text box you are typing in")
+        self.auto_copy_middle.setToolTip(
+            "As on Linux. Only where a text cursor is showing and the pointer is on that box "
+            "(in a browser, near the cursor); anywhere else middle-click does what it always did. "
+            "Never into password managers, consoles, VMs or remote sessions.")
+        self.auto_copy_middle.setChecked(cfg.get("auto_copy_middle_paste", False))
+        self.auto_copy_middle.setVisible(sys.platform == "win32")
         self.auto_copy_drag = QSpinBox()
         self.auto_copy_drag.setRange(1, 200)
         self.auto_copy_drag.setSuffix(" px")
@@ -486,6 +505,7 @@ class SettingsDialog(QDialog):
         snipping.addRow("Video clips", self.clip_fps_combo)
         snipping.addRow("Longest clip", self.clip_minutes_spin)
         snipping.addRow("", self.clip_mic_check)
+        snipping.addRow("", self.clip_pointer_check)
         snipping.addRow("Play clips", self.clip_player_combo)
         snipping.addRow("Save folder", folder_row)
         snipping.addRow("Replaced file name", self.name_edit)
@@ -518,6 +538,7 @@ class SettingsDialog(QDialog):
         copying.addRow(self.auto_copy_double)
         copying.addRow(self.auto_copy_shift)
         copying.addRow(self.auto_copy_sync)
+        copying.addRow(self.auto_copy_middle)
         copying.addRow(self.auto_copy_skip)
         copying.addRow(self.auto_copy_dedupe)
         copying.addRow(self.auto_copy_toast)
@@ -764,6 +785,7 @@ class SettingsDialog(QDialog):
         cfg["clip_fps"] = int(self.clip_fps_combo.currentData())
         cfg["clip_max_minutes"] = self.clip_minutes_spin.value()
         cfg["clip_microphone"] = self.clip_mic_check.isChecked()
+        cfg["clip_pointer"] = self.clip_pointer_check.isChecked()
         cfg["clip_player"] = self.clip_player_combo.currentData()
         cfg["snip_magnifier"] = self.magnifier_check.isChecked()
         cfg["snip_snap"] = self.snap_check.isChecked()
@@ -791,6 +813,7 @@ class SettingsDialog(QDialog):
         cfg["auto_copy_toast"] = self.auto_copy_toast.isChecked()
         cfg["auto_copy_shift_click"] = self.auto_copy_shift.isChecked()
         cfg["auto_copy_trust_sync"] = self.auto_copy_sync.isChecked()
+        cfg["auto_copy_middle_paste"] = self.auto_copy_middle.isChecked()
         cfg["auto_copy_min_drag"] = self.auto_copy_drag.value()
         # Normalised here rather than left for config.save, so the dict handed
         # back is already in its final shape even if the write then fails.

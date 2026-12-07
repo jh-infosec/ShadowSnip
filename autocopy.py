@@ -124,6 +124,16 @@ if sys.platform == "win32":
     _user32.IsWindowVisible.restype = wintypes.BOOL
     _user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
     _user32.GetWindowTextLengthW.restype = ctypes.c_int
+    # Middle-click paste (0.37.0).
+    _user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    _user32.WindowFromPoint.restype = wintypes.HWND
+    _user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    _user32.GetAncestor.restype = wintypes.HWND
+    _user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    _user32.ClientToScreen.restype = wintypes.BOOL
+    _user32.GetGUIThreadInfo.restype = wintypes.BOOL
+    _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    _user32.GetWindowRect.restype = wintypes.BOOL
     _get_window_long = getattr(_user32, "GetWindowLongPtrW", _user32.GetWindowLongW)
     _get_window_long.argtypes = [wintypes.HWND, ctypes.c_int]
     _get_window_long.restype = ctypes.c_ssize_t
@@ -138,6 +148,21 @@ GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
+WM_MBUTTONDOWN = 0x0207
+WM_MBUTTONUP = 0x0208
+GA_ROOT = 2
+VK_V = 0x56
+
+# Middle-click paste (0.37.0): windows that draw a whole page as one window,
+# where "the pointer is over the text box" can only be told by how near the
+# pointer is to the text cursor. Anywhere else on the page, middle-click keeps
+# its own meaning there (open a link in a new tab, scroll).
+PAGE_CLASSES = {
+    "Chrome_RenderWidgetHostHWND",   # Chrome, Edge, Brave, Opera, Electron apps
+    "MozillaWindowClass",            # Firefox
+}
+# How near (screen pixels) to the text cursor a middle-click in such a page must be.
+NEAR_CARET = (240, 36)
 
 SM_CXDOUBLECLK = 36
 SM_CYDOUBLECLK = 37
@@ -264,6 +289,41 @@ class AutoCopyError(RuntimeError):
     pass
 
 
+def paste_here(point, root_at_point, foreground, caret, process, window_class, cfg,
+               blocked: set) -> bool:
+    """Whether a middle-click at `point` should paste (0.37.0). Pure, for the tests.
+
+    Pastes only into the text box being typed in, never anywhere else: the
+    window under the pointer is the window in front, a text cursor is showing
+    in it (`caret`: (caret window, its class, its screen rectangle as
+    (left, top, right, bottom)), or None), and the pointer is on the window
+    holding that cursor. In a browser or an Electron app, where the whole page
+    is one window, the pointer must also be close to the text cursor. The
+    window guards of copy on select apply: never a password manager or an
+    unknown program, and never a console, VM or remote session while those
+    are skipped.
+    """
+    if not cfg.get("auto_copy_middle_paste", False):
+        return False
+    if not foreground or root_at_point != foreground or caret is None:
+        return False
+    if process is None or process in blocked or without_exe(process) in blocked:
+        return False
+    if cfg.get("auto_copy_skip_consoles", True) and (
+            window_class in BLOCKED_CLASSES or process in GUEST_PROCESSES):
+        return False
+    _caret_window, caret_class, (left, top, right, bottom), caret_window_rect = caret
+    x, y = point
+    wl, wt, wr, wb = caret_window_rect
+    if not (wl <= x < wr and wt <= y < wb):
+        return False
+    if caret_class in PAGE_CLASSES:
+        near_x, near_y = NEAR_CARET
+        if not (left - near_x <= x <= right + near_x and top - near_y <= y <= bottom + near_y):
+            return False
+    return True
+
+
 class _ClickRun:
     """Counts consecutive clicks the way Windows counts them.
 
@@ -319,6 +379,7 @@ class AutoCopy(QObject):
         self._hook = None
         self._proc = None  # kept alive; a collected callback crashes the hook
         self._paused = False
+        self._eat_middle_up = False
         self._down: tuple[int, int] | None = None
         self._clicks = 0
         self._run = _ClickRun()
@@ -392,6 +453,7 @@ class AutoCopy(QObject):
         self._last_text = None
         self._shift_timer.stop()
         self._shift_kind = None
+        self._eat_middle_up = False
 
     def pause(self) -> None:
         """Stop reacting without tearing the hook down, during a snip."""
@@ -416,6 +478,17 @@ class AutoCopy(QObject):
         """
         try:
             if code >= 0 and not self._paused:
+                if wparam == WM_MBUTTONDOWN and self._cfg.get("auto_copy_middle_paste", False):
+                    x, y, _ = _event(lparam)
+                    if self._middle_pastes(x, y):
+                        # Swallowed, with its button up, so the program never
+                        # sees a middle-click it would act on as well.
+                        self._eat_middle_up = True
+                        QTimer.singleShot(0, self._paste)
+                        return 1
+                elif wparam == WM_MBUTTONUP and self._eat_middle_up:
+                    self._eat_middle_up = False
+                    return 1
                 if wparam == WM_LBUTTONDOWN:
                     x, y, when = _event(lparam)
                     self._on_press(x, y, when)
@@ -488,6 +561,23 @@ class AutoCopy(QObject):
     def _is_drag(self, start, end) -> bool:
         minimum = int(self._cfg.get("auto_copy_min_drag", 8) or 0)
         return abs(end[0] - start[0]) >= minimum or abs(end[1] - start[1]) >= minimum
+
+    # -- middle-click paste (0.37.0) ---------------------------------------
+    def _middle_pastes(self, x: int, y: int) -> bool:
+        """Decided inside the hook, so kept to a handful of quick Win32 calls."""
+        foreground = _user32.GetForegroundWindow()
+        if not foreground or _is_own_window(foreground) or _modifier_held():
+            return False
+        at = _user32.WindowFromPoint(wintypes.POINT(x, y))
+        root = _user32.GetAncestor(at, GA_ROOT) if at else None
+        return paste_here((x, y), root, foreground, _caret_of(foreground), _process_name(foreground),
+                          _class_name(foreground), self._cfg, self._blocked_processes())
+
+    def _paste(self) -> None:
+        """Ctrl+V into the text box, as if typed. What is pasted is whatever is on the clipboard."""
+        if self._paused or not self.engaged:
+            return
+        _send_keys([(VK_CONTROL, 0), (VK_V, 0), (VK_V, KEYEVENTF_KEYUP), (VK_CONTROL, KEYEVENTF_KEYUP)])
 
     # -- the copy ----------------------------------------------------------
     def _capture(self, kind: str = "selection") -> None:
@@ -792,7 +882,11 @@ INPUT_KEYBOARD = 1
 
 def _ctrl_c_inputs():
     """Ctrl down, C down, C up, Ctrl up, as one array for SendInput."""
-    keys = [(VK_CONTROL, 0), (VK_C, 0), (VK_C, KEYEVENTF_KEYUP), (VK_CONTROL, KEYEVENTF_KEYUP)]
+    return _key_inputs([(VK_CONTROL, 0), (VK_C, 0), (VK_C, KEYEVENTF_KEYUP), (VK_CONTROL, KEYEVENTF_KEYUP)])
+
+
+def _key_inputs(keys):
+    """(virtual key, flags) pairs as one INPUT array for SendInput."""
     inputs = (_INPUT * len(keys))()
     for slot, (key, flags) in zip(inputs, keys):
         slot.type = INPUT_KEYBOARD
@@ -824,6 +918,54 @@ def _send_ctrl_c() -> None:
     keybd_event(VK_C, 0, 0, 0)
     keybd_event(VK_C, 0, KEYEVENTF_KEYUP, 0)
     keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+
+
+def _send_keys(keys) -> bool:
+    """Keystrokes in one SendInput call (0.37.0). On a partial send, lets every key go."""
+    inputs = _key_inputs(keys)
+    try:
+        sent = int(_user32.SendInput(len(inputs), inputs, ctypes.sizeof(_INPUT)))
+    except (AttributeError, OSError):
+        sent = 0
+    if 0 < sent < len(inputs):
+        for key, _flags in keys:
+            _user32.keybd_event(key, 0, KEYEVENTF_KEYUP, 0)
+    return sent == len(inputs)
+
+
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("hwndActive", ctypes.c_void_p),
+        ("hwndFocus", ctypes.c_void_p),
+        ("hwndCapture", ctypes.c_void_p),
+        ("hwndMenuOwner", ctypes.c_void_p),
+        ("hwndMoveSize", ctypes.c_void_p),
+        ("hwndCaret", ctypes.c_void_p),
+        ("rcCaret", wintypes.RECT),
+    ]
+
+
+def _caret_of(window):
+    """The text cursor showing in `window`'s thread, as paste_here() wants it, or None."""
+    try:
+        thread = _user32.GetWindowThreadProcessId(window, None)
+        info = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
+        if not thread or not _user32.GetGUIThreadInfo(thread, ctypes.byref(info)) or not info.hwndCaret:
+            return None
+        caret = info.hwndCaret
+        top_left = wintypes.POINT(info.rcCaret.left, info.rcCaret.top)
+        bottom_right = wintypes.POINT(info.rcCaret.right, info.rcCaret.bottom)
+        _user32.ClientToScreen(caret, ctypes.byref(top_left))
+        _user32.ClientToScreen(caret, ctypes.byref(bottom_right))
+        frame = wintypes.RECT()
+        _user32.GetWindowRect(caret, ctypes.byref(frame))
+        return (caret, _class_name(caret),
+                (top_left.x, top_left.y, bottom_right.x, bottom_right.y),
+                (frame.left, frame.top, frame.right, frame.bottom))
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        return None
 
 
 def _clipboard_sequence() -> int:

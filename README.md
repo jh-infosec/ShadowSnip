@@ -199,8 +199,15 @@ grab, so the snipping screen opens a fraction of a second later.
   snip. Sway and other wlroots desktops have no picker in their portal, so
   there Window says so; drag a rectangle instead. Window is not remembered as
   your mode on Wayland, so the next snip starts as a rectangle.
-- **Not on Wayland:** copy on select, and the pointer in video clips. Copy
-  on select says so when you try it.
+- **The pointer in clips (0.37.0).** Qt's own screen capture leaves the
+  pointer out, so ShadowSnip runs the screen share itself and asks the
+  desktop to draw the pointer in, reading the stream through GStreamer. It
+  needs GStreamer's PipeWire plugin: `sudo apt install gstreamer1.0-pipewire`
+  (on Kali and Debian; `gst-plugin-pipewire` on Arch). Without it, or if the
+  desktop cannot draw the pointer into a screen share, clips are recorded as
+  before, without it, and the status line says why. **Show the pointer in
+  clips on Wayland** in Settings turns it off.
+- **Not on Wayland:** copy on select. It says so when you try it.
 
 Everything else (snipping, labs, sections, notes, the outline and preview,
 removal, the viewer) is the same code on both.
@@ -566,6 +573,22 @@ you press Ctrl+C like everyone else, and the cost of the other mistake is a
 password somewhere it should never be. **Never copy from** in Settings adds
 your own executable names to it. A process whose name cannot be determined is
 also skipped, so a protected or elevated app never becomes an exception.
+
+### Middle-click paste (0.37.0, Windows)
+
+**Middle-click pastes into the text box you are typing in**, under Copy on
+select in Settings, is the other half of what Linux does: highlight to copy,
+middle-click to paste. It is off by default, because middle-click already
+means things on Windows (open a link in a new tab, close a tab, scroll), and
+it only takes over where pasting is plainly meant: a text cursor is showing
+and the pointer is on the box that holds it. In a browser or an Electron app,
+where the whole page is one window, the pointer must also be close to the
+text cursor, so a middle-click on a link still opens it in a new tab. What
+it pastes is the clipboard, whatever put it there, by sending Ctrl+V. The
+same guards as copy on select apply: never into a password manager, a
+program that cannot be identified, or **Never copy from**, and not into
+consoles, VMs or remote sessions while those are skipped. Copy on select has
+to be on, since it is the same mouse hook.
 
 ### Keeping copied text for the report (0.33.0)
 
@@ -1206,7 +1229,7 @@ What is different:
 | **Open**, **Play in video player**, **Copy** a clip as a file | Another program gets a decrypted copy in a private temporary folder, wiped when the lab is stopped or ShadowSnip quits. The lab folder itself is never decrypted |
 | `latest.png` | Not written: it would be a plain copy outside the lab |
 | Export report | Written as a plain file, as an export is for handing over; offered in Documents rather than in the lab folder, and the window says so |
-| Recording a clip | Qt can only record to a file, so the video is written into the private temporary folder while it records (in RAM, `/dev/shm`, on Linux), then encrypted into the lab when you press Stop. A private folder left behind by a crash is deleted the next time ShadowSnip starts |
+| Recording a clip | Since 0.37.0 the video is recorded into memory, on Windows and Linux alike, and encrypted into the lab when you press Stop: no part of it is ever written to disk unencrypted. (Before, it went through the private temporary folder, which is RAM on Linux but the disk on Windows.) A clip in memory is lost if ShadowSnip is closed mid-recording, as a clip on disk would have been unusable then anyway |
 | The clipboard | Plain, as always: whatever you copy, another program can paste |
 
 How it works: each lab has its own random 256-bit key that encrypts every file

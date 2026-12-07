@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.36.0"
+APP_VERSION = "0.37.0"
 
 
 def config_dir() -> Path:
@@ -60,6 +60,9 @@ DEFAULTS = {
     "record_hotkey": "ctrl+alt+r",
     "clip_fps": 15,
     "clip_microphone": False,
+    # 0.37.0, Wayland: the pointer drawn into clips, when GStreamer's PipeWire
+    # plugin is installed (pwcast.py). Without it, clips are recorded as before.
+    "clip_pointer": True,
     "clip_max_minutes": 10,
     # Where a clip plays (0.14.1): "app" in ShadowSnip, "external" in the video player.
     "clip_player": "app",
@@ -131,6 +134,9 @@ DEFAULTS = {
     # They take the clipboard over to sync it, often inside the read-back, and
     # every clip there was being thrown away as unverified.
     "auto_copy_trust_sync": True,
+    # 0.37.0, Windows: a middle-click in the text box being typed in pastes,
+    # as on Linux. Off by default: middle-click means other things on Windows.
+    "auto_copy_middle_paste": False,
     # Extra executable names never copied from, on top of the built-in list of
     # password managers in autocopy.BLOCKED_PROCESSES. Lowercase, with the
     # extension: "myvault.exe".
@@ -321,6 +327,7 @@ def _sanitise(cfg: dict) -> dict:
         "auto_copy_toast",
         "auto_copy_shift_click",
         "auto_copy_trust_sync",
+        "auto_copy_middle_paste",
         "png_effort_reviewed",
         "history_reviewed",
         "keep_edits",
@@ -334,6 +341,7 @@ def _sanitise(cfg: dict) -> dict:
         "snip_magnifier",
         "snip_snap",
         "clip_microphone",
+        "clip_pointer",
     ):
         cfg[flag] = bool(cfg.get(flag))
     cfg["auto_copy_extra_blocked"] = normalise_names(cfg.get("auto_copy_extra_blocked"))

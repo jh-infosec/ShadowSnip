@@ -1,6 +1,39 @@
 # Changelog
 
-## Latest: 0.36.0
+## Latest: 0.37.0
+
+Middle-click paste, clips into memory, and the pointer in Wayland clips.
+
+**Added**: **middle-click paste on Windows**, the other half of what Linux
+gives you. Off by default (Settings, under Copy on select). A middle-click
+pastes, by sending Ctrl+V, only where a text cursor is showing and the
+pointer is on the box holding it; in a browser or an Electron app the
+pointer must also be near the text cursor, so a middle-click on a link still
+opens a new tab. The click is swallowed when it pastes and left alone
+otherwise. Copy on select's guards apply: no password managers, unknown
+programs or **Never copy from** entries, and no consoles, VMs or remote
+sessions while those are skipped.
+
+**Changed**: **an encrypted lab's clips are recorded into memory**, on
+Windows as on Linux (Qt's `QMediaRecorder.setOutputDevice` into a buffer),
+and encrypted into the lab when you press Stop. On Windows they used to be
+recorded to a private folder on the disk first.
+
+**Added**: **the pointer in Wayland clips**. Qt's screen capture asks the
+desktop to leave it out, so ShadowSnip now runs the ScreenCast portal
+conversation itself (over D-Bus with `jeepney`), asking for the pointer to
+be drawn into the stream, and reads the stream with GStreamer. It needs
+GStreamer's PipeWire plugin (`sudo apt install gstreamer1.0-pipewire`).
+Without it, or on a desktop that cannot draw the pointer in, clips are
+recorded as in 0.31.0 and the status line says why. **Show the pointer in
+clips on Wayland** in Settings turns it off.
+
+New: `pwcast.py` (`PointerCast`, `problem`, `gst_command`);
+`autocopy.paste_here()`; `Recorder(memory=, pointer=)` and `Recorder.data`;
+`lab.save(companion_data=)`; settings `auto_copy_middle_paste` and
+`clip_pointer`; `jeepney` in requirements.txt for Linux.
+
+## 0.36.0
 
 Wayland gaps.
 

@@ -146,9 +146,19 @@ class Recorder(QObject):
     started = Signal()
 
     def __init__(self, rect: QRect, path: Path, fps: int = DEFAULT_FPS, microphone: bool = False,
-                 max_seconds: int = DEFAULT_MAX_SECONDS, grab=grab_area, parent=None):
+                 max_seconds: int = DEFAULT_MAX_SECONDS, grab=grab_area, parent=None,
+                 memory: bool = False, pointer: bool = True):
         super().__init__(parent)
         self.path = Path(path)
+        # 0.37.0: record into memory (a QBuffer) rather than a file, for an
+        # encrypted lab: nothing of the clip is ever on disk unencrypted. The
+        # finished clip is then `data`, and `path` is only its name.
+        self.memory = bool(memory)
+        # 0.37.0, Wayland: try to have the pointer drawn into the clip (pwcast.py).
+        self.pointer = bool(pointer)
+        self.pointer_note = ""
+        self.data: bytes | None = None
+        self._buffer = None
         self.fps = fps if fps in FRAME_RATES else DEFAULT_FPS
         self.microphone = bool(microphone)
         self.max_seconds = max(1, int(max_seconds))
@@ -215,7 +225,14 @@ class Recorder(QObject):
         self._recorder.setQuality(QMediaRecorder.Quality.HighQuality)
         self._recorder.setVideoFrameRate(self.fps)
         self._recorder.setVideoResolution(self._size)
-        self._recorder.setOutputLocation(QUrl.fromLocalFile(str(self.path)))
+        if self.memory:
+            from PySide6.QtCore import QBuffer, QIODevice
+
+            self._buffer = QBuffer(self)
+            self._buffer.open(QIODevice.OpenModeFlag.ReadWrite)
+            self._recorder.setOutputDevice(self._buffer)
+        else:
+            self._recorder.setOutputLocation(QUrl.fromLocalFile(str(self.path)))
         self._recorder.errorOccurred.connect(self._on_error)
         self._recorder.recorderStateChanged.connect(self._on_state)
         self._recorder.record()
@@ -224,12 +241,34 @@ class Recorder(QObject):
         self._offer_first()
 
     def _start_cast(self) -> None:
-        """On Wayland, frames come from the ScreenCast portal (0.31.0). Raises RecorderError."""
+        """On Wayland, frames come from the ScreenCast portal (0.31.0). Raises RecorderError.
+
+        0.37.0: with the pointer, through pwcast, when this desktop can (and
+        `pointer` is on); otherwise, or if that fails for any reason but the
+        share being cancelled, through Qt as before, and `pointer_note` says why.
+        """
         import screencast
 
         reason = screencast.problem()
         if reason:
             raise RecorderError(f"Video clips on Wayland could not start: {reason}.")
+        if self.pointer:
+            import pwcast
+
+            why = pwcast.problem()
+            if not why:
+                cast = pwcast.PointerCast(self)
+                try:
+                    cast.start(self.screen.geometry())
+                except pwcast.ScreenCastCancelled as exc:
+                    raise RecorderError(f"Video clips on Wayland could not start: {exc}.") from exc
+                except screencast.ScreenCastError as exc:
+                    why = str(exc)
+                else:
+                    self._cast = cast
+                    self._grab = cast.grab
+                    return
+            self.pointer_note = f"The pointer is not in this clip: {why}."
         self._cast = screencast.ScreenCast(self)
         try:
             self._cast.start(self.screen.geometry())
@@ -360,6 +399,16 @@ class Recorder(QObject):
         from PySide6.QtMultimedia import QMediaRecorder
 
         if state != QMediaRecorder.RecorderState.StoppedState or not self._stopping or self._failed:
+            return
+        if self._buffer is not None:
+            data = bytes(self._buffer.data())
+            self._buffer.close()
+            self._buffer = None
+            if data:
+                self.data = data
+                self.finished.emit(str(self.path))
+            else:
+                self.failed.emit("The clip could not be written.")
             return
         written = Path(self._recorder.actualLocation().toLocalFile() or self.path)
         if written.is_file() and written.stat().st_size > 0:
