@@ -415,8 +415,13 @@ def set_section(cfg: dict, path) -> str:
 
 
 # -- saving ----------------------------------------------------------------
-def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None) -> Path | None:
+def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None,
+         companion_data: bytes | None = None) -> Path | None:
     """Write one snip into the active lab. Returns None when none is active.
+
+    `companion_data` (0.37.0): the clip's bytes, recorded into memory, written
+    beside the poster under `companion`'s suffix; `companion` itself is then
+    only a name and is never read.
 
     Files are named `003_2026-08-11_14-31-07.png`: the sequence number first
     so the folder sorts in capture order, the timestamp after it so the name
@@ -437,7 +442,9 @@ def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None) -> Pat
         import vault
 
         moved_to = path.with_suffix(Path(companion).suffix)
-        if vault.vault_for(moved_to) is not None:
+        if companion_data is not None:
+            storage.write_atomic(moved_to, companion_data)   # encrypted on the way in, if the lab is
+        elif vault.vault_for(moved_to) is not None:
             vault.seal(Path(companion), moved_to)   # encrypted into an encrypted lab
         else:
             Path(companion).replace(moved_to)

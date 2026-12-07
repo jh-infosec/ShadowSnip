@@ -234,7 +234,7 @@ def test_a_finished_clip_is_shown_and_picked_out_in_the_list(cfg, tmp_path, monk
         _refresh_menu_text=lambda: None, _last_lab_file="old.png", _last_history_file="old.png",
         _snip_paths={"history": Path("old.png")},
     )
-    state._save_clip = lambda v, f, s: app_mod.ShadowSnipApp._save_clip(state, v, f, s)
+    state._save_clip = lambda v, f, s, **k: app_mod.ShadowSnipApp._save_clip(state, v, f, s, **k)
     app_mod.ShadowSnipApp._on_record_finished(state, str(video))
     poster = Path(shown[0][0][0]).with_suffix(".png")
     assert poster.is_file() and Path(shown[0][0][0]).suffix == ".mp4"

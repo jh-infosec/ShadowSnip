@@ -21,3 +21,6 @@ winrt-Windows.Storage.Streams>=2.0; sys_platform == "win32"
 # freedesktop Secret Service, over D-Bus. Pure Python. Without it, the
 # secret-tool command (libsecret-tools) is used if it is installed.
 secretstorage>=3.3; sys_platform == "linux"
+# Wayland clips with the pointer (0.37.0): ShadowSnip's own ScreenCast portal
+# session over D-Bus (pwcast.py). Comes with secretstorage; named here as well.
+jeepney>=0.8; sys_platform == "linux"

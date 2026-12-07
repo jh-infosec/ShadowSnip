@@ -2582,17 +2582,20 @@ class ShadowSnipApp(QObject):
 
         temp = storage.save_dir(self.cfg) / ".recording"
         found = vault.vault_for(lab.active_folder(self.cfg)) if lab.is_active(self.cfg) else None
-        if found is not None:
-            # An encrypted lab's clip is recorded into the private temp folder
-            # (RAM on Linux), then encrypted into the lab when it stops (0.18.0).
-            temp = found.handoff_dir() / "recording"
+        # 0.37.0: an encrypted lab's clip is recorded into memory and encrypted
+        # into the lab when it stops, so no part of it is ever on disk
+        # unencrypted, on Windows as on Linux. (0.18.0 to 0.36.0 recorded it to
+        # the private temp folder: RAM on Linux, but the disk on Windows.)
+        in_memory = found is not None
         try:
-            temp.mkdir(parents=True, exist_ok=True)
+            if not in_memory:
+                temp.mkdir(parents=True, exist_ok=True)
             path = temp / f"clip_{datetime.now():%Y-%m-%d_%H-%M-%S}.mp4"
             self.recorder = recorder.Recorder(
                 rect, path, fps=int(self.cfg.get("clip_fps", recorder.DEFAULT_FPS)),
                 microphone=bool(self.cfg.get("clip_microphone", False)),
                 max_seconds=int(self.cfg.get("clip_max_minutes", 10)) * 60, parent=self,
+                memory=in_memory, pointer=bool(self.cfg.get("clip_pointer", True)),
             )
             self.recorder.tick.connect(self._on_record_tick)
             self.recorder.finished.connect(self._on_record_finished)
@@ -2604,6 +2607,8 @@ class ShadowSnipApp(QObject):
             self._finish_busy()
             self._warn(f"The clip could not start: {exc}")
             return
+        if getattr(self.recorder, "pointer_note", ""):
+            self.preview.set_status(self.recorder.pointer_note)
         area = self.recorder.rect
         self.record_frame = recordbar.RecordingFrame(area)
         self.record_bar = recordbar.RecordingBar(self.recorder.microphone)
@@ -2665,10 +2670,15 @@ class ShadowSnipApp(QObject):
         rec, self.recorder = self.recorder, None
         self._end_recording_ui()
         try:
-            saved = self._save_clip(Path(path), rec.first_frame, rec.elapsed())
+            saved = self._save_clip(Path(path), rec.first_frame, rec.elapsed(),
+                                    data=getattr(rec, "data", None))
         except Exception as exc:  # noqa: BLE001 - reported; the clip stays in .recording
             self._finish_busy()
-            self._warn(f"The clip was recorded but could not be filed ({exc}). It is in {path}.")
+            if getattr(rec, "data", None) is not None:
+                # Recorded into memory for an encrypted lab: there is no file to point at.
+                self._warn(f"The clip was recorded but could not be filed ({exc}), so it was lost.")
+            else:
+                self._warn(f"The clip was recorded but could not be filed ({exc}). It is in {path}.")
             return
         import clips
 
@@ -2700,13 +2710,16 @@ class ShadowSnipApp(QObject):
         else:
             self._refresh_snip_list()
 
-    def _save_clip(self, video: Path, first_frame, seconds: float) -> Path:
-        """File the clip like a snip: its poster in the lab or history, the MP4 beside it."""
+    def _save_clip(self, video: Path, first_frame, seconds: float, data: bytes | None = None) -> Path:
+        """File the clip like a snip: its poster in the lab or history, the MP4 beside it.
+
+        `data`: the clip recorded into memory (0.37.0); `video` is then only its name.
+        """
         import clips
 
         poster = clips.make_poster(first_frame, seconds)
         if lab.is_active(self.cfg):
-            image = lab.save(poster, "png", self.cfg, companion=video)
+            image = lab.save(poster, "png", self.cfg, companion=video, companion_data=data)
         else:
             image = storage.save_history(poster, "png", self.cfg, companion=video)
         if image is None:

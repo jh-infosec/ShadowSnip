@@ -13,6 +13,7 @@ config.py            defaults, load/save, sanitising
 capture.py           screen freezing and multi-monitor crop compositing
 wayland.py           Wayland: the screenshot portal, grim, XWayland for Qt (0.28.0)
 screencast.py        Wayland video clips: Qt's PipeWire screen capture, cropped (0.31.0)
+pwcast.py            Wayland clips with the pointer: its own ScreenCast session, read by GStreamer
 snapedge.py          snapping the selection to edges found in the frozen picture (0.29.0)
 overlay.py           the dimmed selection windows: made once and reused,
                      repainting only what a drag moves
@@ -462,6 +463,43 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Middle-click paste, clips into memory, the Wayland pointer (0.37.0)
+
+**Middle-click paste** lives in the copy on select hook (autocopy.py),
+because the decision has to be made inside the hook: a middle-click that
+pastes is swallowed (the hook returns 1 for WM_MBUTTONDOWN and its
+WM_MBUTTONUP), and any other is passed on untouched. `_middle_pastes` takes a
+few quick Win32 readings (the foreground window, the root window under the
+point, the GUI thread's caret from `GetGUIThreadInfo` turned into screen
+coordinates, the process and class) and `paste_here()`, which is pure and
+tested, decides. Ctrl+V is sent from the event loop, not the hook, through
+the same one-call SendInput as Ctrl+C (`_send_keys`).
+
+**Clips into memory.** `Recorder(memory=True)` gives QMediaRecorder a
+QBuffer through `setOutputDevice` (Qt 6.8 and later) instead of a file URL;
+FFmpeg's MP4 muxer seeks back in it to write the index, and on
+StoppedState the buffer's bytes become `Recorder.data`. The app sets it for
+any encrypted lab, and `lab.save(companion_data=)` writes those bytes
+through `storage.write_atomic`, which encrypts on the way in. `path` is then
+only the clip's name.
+
+**The pointer on Wayland** (pwcast.py). Qt's PipeWire capture fixes
+`cursor_mode` to hidden, so `PointerCast` holds a ScreenCast session itself,
+on its own jeepney connection with fd passing on (a portal session belongs
+to the connection that made it): CreateSession, SelectSources (one monitor,
+`cursor_mode` 2), Start, each answered by a Request's Response signal
+caught through a match rule set before the call, then OpenPipeWireRemote for
+the descriptor. That runs on a worker thread while Qt's loop is pumped,
+since Start waits for the desktop's dialog. `gst-launch-1.0 pipewiresrc
+fd= path= ! videoconvert ! videoscale ! BGRx caps of the stream's size !
+fdsink fd=1` is started with `pass_fds`; a thread reads whole frames off its
+stdout and keeps the newest, and `grab()` crops it with screencast.crop. The
+recorder tries it first when `pointer` is on and `pwcast.problem()` is
+empty; any failure except a cancelled share falls back to screencast's Qt
+path with `pointer_note` saying why. Tests run the whole conversation
+against tests/fake_screencast.py (a jeepney service that passes a pipe's
+descriptor) and tests/fake_gst.py.
 
 ## Renaming and moving sections (0.34.0)
 

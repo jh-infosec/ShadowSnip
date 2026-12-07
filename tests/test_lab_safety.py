@@ -471,22 +471,23 @@ def test_a_recording_holds_the_lock_off(shadow):
         shadow.recorder = None
 
 
-def test_a_clip_of_an_encrypted_lab_records_into_the_private_folder(shadow, monkeypatch):
+def test_a_clip_of_an_encrypted_lab_records_into_memory(shadow, monkeypatch):
+    """0.37.0: into memory, not a file, so nothing of it is ever on disk unencrypted."""
     import recorder
 
     seen = []
 
     class Fake:
         def __init__(self, rect, path, **kwargs):
-            seen.append(Path(path))
+            seen.append((Path(path), kwargs.get("memory")))
             raise recorder.RecorderError("stop here")
 
     monkeypatch.setattr(recorder, "Recorder", Fake)
     monkeypatch.setattr(shadow, "_warn", lambda *a, **k: None)
     shadow._start_recording(QRect(0, 0, 100, 100))
     folder = lab.active_folder(shadow.cfg)
-    assert seen and folder not in seen[0].parents
-    assert seen[0].parent.parent == vault.vault_for(folder).handoff_dir()
+    (path, memory), = seen
+    assert memory is True and folder not in path.parents and not path.parent.exists()
 
 
 def test_hello_from_the_menu_and_at_unlock(shadow, fake_hello, monkeypatch):
