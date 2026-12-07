@@ -51,6 +51,7 @@ cvss.py              CVSS 3.1 and 4.0 vectors: parsing, scores, rating
 vault.py             encrypted labs: keys, encrypting files, every decrypting reader, hidden names, private temp
 lablock.py           locking an encrypted lab by itself: idle time, the computer locking or sleeping
 hello.py             Windows Hello: a TPM-signed challenge that unlocks a copy of a lab's key
+keyring_linux.py     the same calls on Linux, kept in the desktop's Secret Service keyring
 labkeys.py           the encrypted-lab windows: start, unlock, recovery key, new password
 reportpdf.py         the PDF report, laid out with QTextDocument and painted onto QPdfWriter
 pdflinks.py          links within a PDF Qt wrote, added as an incremental update (0.25.0)
@@ -845,6 +846,33 @@ per lab, and HKDF-SHA256 of the signature is the AES-GCM key wrapping the data
 key. Enrolling signs twice and refuses a signer whose signatures differ. WinRT
 calls run on a worker thread under `asyncio.run`, with the Qt loop pumped
 while Hello's prompt is up. `hello.signer` is the seam the tests replace.
+
+0.35.0: `hello._keyring()` returns `keyring_linux` on Linux (unless the tests
+have replaced `signer`), and `available`, `is_enrolled`, `enroll`,
+`data_key` and `forget` hand over to it, so vault.py, labkeys.py and the
+tray menu stay as they were apart from naming the method (`hello.method()`).
+`keyring_linux` stores the data key in base64 as one Secret Service item
+per lab, attributes `application=ShadowSnip`, `lab=<id>`, through
+`secretstorage` (unlocking the default collection first, which shows the
+keyring's prompt) or, without it, `secret-tool store/lookup/search/clear`.
+`is_enrolled` is answered once per lab and kept (`_known`), since the menu
+asks on every refresh; searching needs no unlock. `available()` also needs
+`org.freedesktop.secrets` registered or activatable on the session bus.
+
+`vault.unlock_with_hello` now passes the key through `key_opens`, which
+decrypts the first encrypted file in the lab (lab.json first) with it; a lab
+with no encrypted file yet has nothing to compare and is accepted. Without
+it, a wrong 32-byte key would have opened the lab and new files would have
+been written under it.
+
+Hello's prompt is CredentialUIBroker's window. `windows_sign` runs inside
+`_with_prompt_forward`: a daemon thread calls `AllowSetForegroundWindow
+(ASFW_ANY)`, then for up to six seconds looks for a window of class
+`Credential Dialog Xaml Host` and, if it is not the foreground window, calls
+`BringWindowToTop` and `SetForegroundWindow` on it. ShadowSnip is the
+foreground process at that moment (the user just acted in its window), which
+is what lets it hand the foreground on. `bring_prompt_forward` takes the
+user32 functions as an argument for the tests, and never raises.
 
 The private temp folder (`vault.private_temp`) is `shadowsnip-<pid>-*` in
 `/dev/shm` on Linux, the system temp elsewhere, chmod 700;

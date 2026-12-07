@@ -71,9 +71,13 @@ Install and share below for what was found).
 
 - Recording straight into memory on Windows too (Qt records to a file path;
   on Linux that path is in RAM, on Windows a private temp folder).
-- Unlocking with the OS keyring on Linux, as Windows Hello does on Windows.
-- Hello's prompt can open behind ShadowSnip's window on some setups; the
-  window-handle variant of the sign request would fix that.
+- Asking for the keyring item to be unlocked on each use (a Secret Service
+  prompt every time), for people who want the keyring to protect a lab more
+  than their login does. Today the keyring's own lock is the only gate.
+- Windows Hello's prompt is brought forward by finding its window (0.35.0).
+  If Windows renames the prompt's window class, that falls back to asking
+  for the foreground only; a parenting API for KeyCredentialManager would
+  replace both.
 
 ### Copy on select
 
@@ -127,6 +131,11 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.35.0 - encrypted lab polish
+
+Encrypted labs unlock from the desktop keyring on Linux, Windows Hello's
+prompt is kept in front, and a key from either is checked before use.
 
 ### v0.34.1 - the release for 0.31.0 to 0.34.0
 

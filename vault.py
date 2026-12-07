@@ -566,7 +566,34 @@ def unlock_with_hello(folder) -> Vault:
     folder = Path(folder)
     record = _read_key(folder)
     key = hello.data_key(str(record["id"]))
+    if not key_opens(folder, record, key):
+        raise hello.HelloError(f"The key {hello.method()} gave back does not open this lab. "
+                               "Use the password, then turn it on again.")
     return _opened(folder, record, key)
+
+
+def key_opens(folder, record: dict, key: bytes) -> bool:
+    """Whether `key` opens an encrypted file in the lab (0.35.0).
+
+    A key from outside the key file (Windows Hello, the keyring) is checked
+    before anything is written with it: a wrong one would otherwise encrypt
+    new snips so that the real key cannot open them. lab.json is tried first;
+    a lab with no encrypted file yet has nothing to check against.
+    """
+    folder = Path(folder)
+    if len(key) != 32:
+        return False
+    candidates = [folder / "lab.json"] + sorted(p for p in folder.iterdir() if p.is_file())
+    found = Vault(folder, str(record["id"]), key)
+    for path in candidates:
+        if path.name == KEY_NAME or not is_encrypted_file(path):
+            continue
+        try:
+            found.decrypt(path.read_bytes(), path.name)
+            return True
+        except (Damaged, OSError):
+            return False
+    return True
 
 
 def hello_enrolled(folder) -> bool:
@@ -586,7 +613,7 @@ def set_hello(folder, on: bool) -> None:
     if found is None:
         raise Locked("Unlock the lab first.")
     if on:
-        hello.enroll(found.lab_id, found._key)
+        hello.enroll(found.lab_id, found._key, Path(folder).name)
     else:
         hello.forget(found.lab_id)
 

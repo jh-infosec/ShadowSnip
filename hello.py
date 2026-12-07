@@ -23,6 +23,13 @@ stops working and the password (or recovery key) opens the lab as before.
 Changing the lab's password does not affect it, since the data key does not
 change. Decrypting the lab, or turning Hello off for it, deletes the file.
 
+## On Linux (0.35.0)
+
+The same calls reach the desktop's keyring instead (keyring_linux.py), so the
+vault, the unlock window and the tray menu need no Linux branch of their own.
+`method()` names whichever is in use, for the menu and messages. The tests'
+stand-in signer keeps the Windows Hello path on every system.
+
 ## Testing
 
 Everything but the signing is ordinary Python, so the tests swap `signer`
@@ -119,6 +126,75 @@ def _bytes(buffer) -> bytes:
         return bytes(crypto.copy_to_byte_array(buffer))
 
 
+# -- keeping Hello's prompt in front (0.35.0) --------------------------------------------------------
+# Hello's prompt is drawn by another process (CredentialUIBroker.exe), and
+# Windows only lets a process take the foreground when the one in front lets
+# it. KeyCredentialManager, unlike UserConsentVerifier, has no call that takes
+# a window handle to parent its prompt, so on some setups the prompt opened
+# behind ShadowSnip's unlock window and looked like a hang. ShadowSnip now
+# hands the foreground over before asking (AllowSetForegroundWindow), and for
+# a few seconds afterwards brings the prompt's window forward itself if it is
+# there and not in front.
+ASFW_ANY = 0xFFFFFFFF
+PROMPT_CLASSES = ("Credential Dialog Xaml Host",)
+FORWARD_SECONDS = 6.0
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    return user32
+
+
+def bring_prompt_forward(user32=None, seconds: float = FORWARD_SECONDS, stop=None, interval: float = 0.15) -> bool:
+    """Let Hello's prompt take the foreground, and pull it there if it opens behind.
+
+    Returns whether the prompt's window was found (and brought forward).
+    `stop` (a threading.Event) ends the watch early. Never raises: this only
+    helps the prompt be seen.
+    """
+    import time
+
+    try:
+        user32 = user32 or _user32()
+        user32.AllowSetForegroundWindow(ASFW_ANY)
+    except Exception:  # noqa: BLE001 - not on Windows, or no user32: nothing to help with
+        return False
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and not (stop is not None and stop.is_set()):
+        for name in PROMPT_CLASSES:
+            try:
+                window = user32.FindWindowW(name, None)
+                if window:
+                    if user32.GetForegroundWindow() != window:
+                        user32.BringWindowToTop(window)
+                        user32.SetForegroundWindow(window)
+                    return True
+            except Exception:  # noqa: BLE001
+                return False
+        time.sleep(interval)
+    return False
+
+
+def _with_prompt_forward(call):
+    """Run `call()` while a watcher keeps Hello's prompt in front."""
+    stop = threading.Event()
+    watcher = threading.Thread(target=bring_prompt_forward, kwargs={"stop": stop}, daemon=True)
+    watcher.start()
+    try:
+        return call()
+    finally:
+        stop.set()
+
+
 def windows_sign(challenge: bytes) -> bytes:
     """Sign with this user's Windows Hello key, making it the first time. Shows Hello's prompt."""
     manager, option, status, crypto = _winrt()
@@ -142,7 +218,7 @@ def windows_sign(challenge: bytes) -> bytes:
             raise HelloError(f"Windows Hello did not sign ({signed.status}).")
         return _bytes(signed.result)
 
-    return _run(sign)
+    return _with_prompt_forward(lambda: _run(sign))
 
 
 def windows_available() -> bool:
@@ -167,13 +243,32 @@ signer = windows_sign
 _available = None
 
 
+def _on_linux() -> bool:
+    return sys.platform.startswith("linux")
+
+
+def _keyring():
+    """keyring_linux on Linux, unless the tests have put in a stand-in signer."""
+    if signer is windows_sign and _on_linux():
+        import keyring_linux
+
+        return keyring_linux
+    return None
+
+
+def method() -> str:
+    """What unlocks a lab without its password here: "Windows Hello" or "the keyring"."""
+    return "the keyring" if _keyring() is not None else "Windows Hello"
+
+
 def available() -> bool:
-    """Whether Windows Hello can be offered here (asked once)."""
+    """Whether Windows Hello (or, on Linux, a keyring) can be offered here (asked once)."""
     global _available
     if signer is not windows_sign:
         return True
     if _available is None:
-        _available = windows_available()
+        ring = _keyring()
+        _available = ring.available() if ring is not None else windows_available()
     return _available
 
 
@@ -188,12 +283,20 @@ def _wrap_key(signature: bytes, salt: bytes) -> bytes:
 
 
 def is_enrolled(lab_id: str) -> bool:
+    ring = _keyring()
+    if ring is not None:
+        return ring.is_enrolled(lab_id)
     return bool(lab_id) and _record_path(lab_id).is_file()
 
 
-def enroll(lab_id: str, data_key: bytes) -> None:
+def enroll(lab_id: str, data_key: bytes, name: str = "") -> None:
     """Keep a copy of the lab's data key that Windows Hello opens. Shows Hello's prompt."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    ring = _keyring()
+    if ring is not None:
+        ring.enroll(lab_id, data_key, name)
+        return
 
     challenge, salt, nonce = os.urandom(32), os.urandom(16), os.urandom(12)
     key = _wrap_key(signer(challenge), salt)
@@ -218,6 +321,10 @@ def data_key(lab_id: str) -> bytes:
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+    ring = _keyring()
+    if ring is not None:
+        return ring.data_key(lab_id)
+
     try:
         record = json.loads(_record_path(lab_id).read_text(encoding="utf-8"))
         challenge = base64.b64decode(record["challenge"])
@@ -235,6 +342,10 @@ def data_key(lab_id: str) -> bytes:
 
 
 def forget(lab_id: str) -> None:
+    ring = _keyring()
+    if ring is not None:
+        ring.forget(lab_id)
+        return
     try:
         _record_path(lab_id).unlink()
     except OSError:

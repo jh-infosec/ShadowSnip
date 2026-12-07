@@ -177,8 +177,13 @@ class UnlockDialog(QDialog):
         self._hello_tried = False
         self.recovered = False
         self.used_hello = False
-        self.btn_hello = QPushButton("Use Windows Hello")
-        self.btn_hello.setToolTip("Face, fingerprint or PIN, as set up in Windows")
+        import hello
+
+        self._method = hello.method()
+        self.btn_hello = QPushButton(f"Use {self._method}")
+        self.btn_hello.setToolTip("Face, fingerprint or PIN, as set up in Windows"
+                                  if self._method == "Windows Hello"
+                                  else "The key kept in your desktop's keyring")
         self.btn_hello.clicked.connect(self._attempt_hello)
         self.btn_hello.setVisible(try_hello is not None)
         self.password = _password_box("The lab's password")
@@ -221,7 +226,8 @@ class UnlockDialog(QDialog):
         try:
             self._try_hello()
         except hello.HelloCancelled:
-            self.error.setText("Windows Hello was cancelled. Use the password, or try Hello again.")
+            method = self._method[0].upper() + self._method[1:]
+            self.error.setText(f"{method} was cancelled. Use the password, or try again.")
             self.error.show()
             self.password.setFocus()
             return

@@ -1,6 +1,38 @@
 # Changelog
 
-## Latest: 0.34.1
+## Latest: 0.35.0
+
+Encrypted lab polish.
+
+**Added**: **unlock with the keyring on Linux**, the counterpart of Windows
+Hello. **Unlock with the keyring on this computer** in the tray menu (while
+an encrypted lab is unlocked) keeps the lab's key in your desktop's keyring:
+GNOME Keyring, KWallet, KeePassXC, anything with the freedesktop Secret
+Service. The unlock window then opens the lab from the keyring without the
+password, which still works underneath. It asks before turning on, because
+the keyring opens with your login: anyone at your logged-in session, and any
+program running as you, could open the lab. It uses the `secretstorage`
+package (now in requirements.txt for Linux), or the `secret-tool` command if
+that is what is installed. The item is "ShadowSnip lab <name>"; turning it
+off or decrypting the lab deletes it.
+
+**Fixed**: **Windows Hello's prompt opening behind the unlock window** on some
+setups, which looked like a hang. Hello's prompt is another process, and
+Windows only lets it take the foreground when the window in front allows it,
+so ShadowSnip now allows it before asking, and brings the prompt forward
+itself if it still opens behind. (Hello's key API has no call that takes a
+window to parent the prompt, so this is the way available.)
+
+**Changed**: a key from Windows Hello or the keyring is now checked against
+an encrypted file in the lab before the lab opens with it. A wrong key (an
+edited keyring item, a lab re-created under the same folder) is refused with
+a message, rather than opening a lab that then writes files its password
+cannot read.
+
+New: `keyring_linux.py`; `hello.method()`, `hello.bring_prompt_forward()`;
+`vault.key_opens()`; `hello.enroll(name=)`.
+
+## 0.34.1
 
 The first release since 0.30.0: 0.31.0 to 0.34.0 were tagged but their
 builds stopped at the tests, so their changes (video clips on Wayland, notes

@@ -1157,6 +1157,32 @@ reset the copy stops working and the password still does. It needs Windows
 Hello set up in Windows and the `winrt-Windows.Security.Credentials` package
 (in requirements.txt; the release build includes it).
 
+Since 0.35.0 ShadowSnip also makes sure Hello's prompt is in front: on some
+setups it used to open behind the unlock window, and look like a hang.
+
+#### The keyring on Linux (0.35.0)
+
+**Unlock with the keyring on this computer** (tray menu, while the lab is
+unlocked) is the Linux counterpart. The lab's key is kept in your desktop's
+keyring (GNOME Keyring, KWallet, KeePassXC with its Secret Service on,
+anything that speaks the freedesktop Secret Service), as an item called
+"ShadowSnip lab <name>", and the unlock window opens the lab from there with
+no password. The password still works underneath, changing it leaves the
+keyring copy working, and turning the item off or decrypting the lab deletes
+it.
+
+Know what it trades. The keyring opens when you log in, so anyone at your
+logged-in session, and any program running as you, can open the lab. There
+is no face or fingerprint check as with Hello. It protects the lab from
+someone who copies the folder or the disk, not from someone at your desk.
+ShadowSnip asks before turning it on.
+
+It uses the `secretstorage` Python package (in requirements.txt; the
+release builds include it), or the `secret-tool` command (`sudo apt install
+libsecret-tools`) if that is what is there. Without a running keyring the
+menu item does not appear. A key that does not open the lab's files is
+refused, so an edited or stale keyring item cannot open the lab wrongly.
+
 What stays the same: unless names are hidden, every file keeps its name, so
 the folder still shows `004_2026-11-18_10-23-00.png` and how many snips there
 are, just not what is in them. Everything inside ShadowSnip works as before: the list, the viewer,

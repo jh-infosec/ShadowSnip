@@ -1,0 +1,225 @@
+"""Unlocking an encrypted lab from the desktop's keyring on Linux (0.35.0).
+
+The Linux counterpart of Windows Hello (hello.py). Opt-in, per lab and per
+computer: **Unlock with the keyring on this computer** in the tray menu while
+the lab is unlocked. ShadowSnip then keeps the lab's data key in the
+desktop's keyring (GNOME Keyring, KWallet, KeePassXC: anything that speaks the
+freedesktop Secret Service), and the unlock window takes it from there
+instead of asking for the password. The password is still underneath.
+
+## What it does and does not protect
+
+The keyring is locked until you log in, and is opened by your login (or
+asks for its own password, if you set one). So the lab stays closed to anyone
+who copies the folder or the disk, and to anyone who cannot log in as you.
+It does not ask again while you are logged in: unlike Windows Hello there is
+no face, fingerprint or PIN in the way, so anyone at your unlocked session can
+open the lab, and so can any program running as you that reads the keyring.
+That is the same trade every "remember this password" makes. Turn it on for
+labs where that is acceptable; the tray menu says which labs have it.
+
+## How it is kept
+
+One keyring item per lab, labelled "ShadowSnip lab <name>", with the
+attributes `application=ShadowSnip` and `lab=<lab id>`. Its secret is the
+lab's data key in base64. Changing the lab's password leaves it working,
+since the data key does not change; decrypting the lab or turning this off
+deletes the item. A key that does not open the lab's files (the item was
+edited, or belongs to a lab that was re-created) is refused before anything
+is written with it: vault.unlock_with_hello checks it against an encrypted
+file in the lab first.
+
+## Talking to the keyring
+
+Through the `secretstorage` package (pure Python, over D-Bus) when it is
+installed, and otherwise the `secret-tool` command (libsecret-tools). Both
+reach the same Secret Service. If neither is here, or no keyring is running
+on the session bus, the menu item is not shown.
+"""
+
+from __future__ import annotations
+
+import base64
+import shutil
+import subprocess
+
+from hello import HelloCancelled, HelloError
+
+SERVICE = "org.freedesktop.secrets"
+APPLICATION = "ShadowSnip"
+TIMEOUT = 120
+
+
+def _attributes(lab_id: str) -> dict:
+    return {"application": APPLICATION, "lab": str(lab_id)}
+
+
+# -- which way in ------------------------------------------------------------------------------------
+def _secretstorage():
+    try:
+        import secretstorage
+    except ImportError:
+        return None
+    return secretstorage
+
+
+def _secret_tool() -> str | None:
+    return shutil.which("secret-tool")
+
+
+def _service_running() -> bool:
+    """A Secret Service on the session bus, running or startable."""
+    try:
+        from PySide6.QtDBus import QDBusConnection, QDBusInterface
+    except ImportError:
+        return False
+    bus = QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        return False
+    if bus.interface().isServiceRegistered(SERVICE).value():
+        return True
+    names = QDBusInterface("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", bus)
+    reply = names.call("ListActivatableNames")
+    arguments = reply.arguments() if reply is not None else []
+    return bool(arguments) and SERVICE in list(arguments[0] or [])
+
+
+def available() -> bool:
+    """Whether a keyring can be offered here."""
+    return (_secretstorage() is not None or _secret_tool() is not None) and _service_running()
+
+
+# -- secretstorage --------------------------------------------------------------------------------------
+def _collection(secretstorage):
+    try:
+        connection = secretstorage.dbus_init()
+        collection = secretstorage.get_default_collection(connection)
+        if collection.is_locked():
+            collection.unlock()          # the keyring's own prompt
+            if collection.is_locked():
+                raise HelloCancelled("The keyring was not unlocked.")
+        return collection
+    except HelloError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - secretstorage's errors vary by version
+        raise HelloError(f"The keyring could not be reached ({exc}).") from exc
+
+
+# -- secret-tool ------------------------------------------------------------------------------------------
+def _tool(*args: str, secret: bytes | None = None) -> bytes:
+    tool = _secret_tool()
+    if tool is None:
+        raise HelloError("There is no keyring to use: install python3-secretstorage or libsecret-tools.")
+    try:
+        done = subprocess.run([tool, *args], input=secret, capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired as exc:
+        raise HelloCancelled("The keyring did not answer.") from exc
+    except OSError as exc:
+        raise HelloError(f"secret-tool could not run ({exc}).") from exc
+    if done.returncode != 0:
+        message = done.stderr.decode(errors="replace").strip()
+        if "dismissed" in message.lower() or "cancel" in message.lower():
+            raise HelloCancelled("The keyring was not unlocked.")
+        raise HelloError(f"secret-tool failed: {message or 'no reason given'}")
+    return done.stdout
+
+
+def _flat(attributes: dict) -> list[str]:
+    return [part for pair in attributes.items() for part in pair]
+
+
+# -- the same calls as hello.py ---------------------------------------------------------------------------
+def enroll(lab_id: str, data_key: bytes, name: str = "") -> None:
+    """Keep the lab's data key in the keyring, replacing any copy already there."""
+    secret = base64.b64encode(bytes(data_key))
+    label = f"ShadowSnip lab {name or lab_id}"
+    attributes = _attributes(lab_id)
+    store = _secretstorage()
+    if store is not None:
+        collection = _collection(store)
+        try:
+            collection.create_item(label, attributes, secret, replace=True)
+        except Exception as exc:  # noqa: BLE001
+            raise HelloError(f"The keyring did not keep the key ({exc}).") from exc
+    else:
+        _tool("store", f"--label={label}", *_flat(attributes), secret=secret)
+    if lookup(lab_id) != bytes(data_key):
+        raise HelloError("The keyring did not give the key back as it was kept.")
+    _known[lab_id] = True
+
+
+def lookup(lab_id: str) -> bytes | None:
+    """The data key kept for the lab, or None when there is none."""
+    attributes = _attributes(lab_id)
+    store = _secretstorage()
+    if store is not None:
+        collection = _collection(store)
+        try:
+            items = list(collection.search_items(attributes))
+            raw = items[0].get_secret() if items else None
+        except Exception as exc:  # noqa: BLE001
+            raise HelloError(f"The keyring could not be read ({exc}).") from exc
+    else:
+        try:
+            raw = _tool("lookup", *_flat(attributes)).strip() or None
+        except HelloCancelled:
+            raise
+        except HelloError:
+            raw = None           # secret-tool exits 1 when there is no such item
+    if not raw:
+        return None
+    try:
+        return base64.b64decode(raw, validate=True)
+    except ValueError as exc:
+        raise HelloError("The keyring's copy of the lab key is damaged.") from exc
+
+
+_known: dict[str, bool] = {}
+
+
+def is_enrolled(lab_id: str) -> bool:
+    """Whether the keyring holds this lab's key. Never prompts, and asked once per lab.
+
+    The tray menu asks on every refresh, so the answer is kept until enroll()
+    or forget() changes it. Searching does not need the keyring unlocked.
+    """
+    if not lab_id:
+        return False
+    if lab_id not in _known:
+        _known[lab_id] = _search(lab_id)
+    return _known[lab_id]
+
+
+def _search(lab_id: str) -> bool:
+    store = _secretstorage()
+    try:
+        if store is not None:
+            collection = store.get_default_collection(store.dbus_init())
+            return bool(list(collection.search_items(_attributes(lab_id))))
+        if _secret_tool() is None:
+            return False
+        return f"lab = {lab_id}" in _tool("search", *_flat(_attributes(lab_id))).decode(errors="replace")
+    except Exception:  # noqa: BLE001 - a menu tick must never fail
+        return False
+
+
+def data_key(lab_id: str) -> bytes:
+    """The lab's data key from the keyring. Raises HelloError (HelloCancelled)."""
+    key = lookup(lab_id)
+    if key is None:
+        raise HelloError("The keyring has no key for this lab on this computer.")
+    return key
+
+
+def forget(lab_id: str) -> None:
+    _known.pop(lab_id, None)
+    attributes = _attributes(lab_id)
+    store = _secretstorage()
+    try:
+        if store is not None:
+            for item in _collection(store).search_items(attributes):
+                item.delete()
+        elif _secret_tool() is not None:
+            _tool("clear", *_flat(attributes))
+    except Exception:  # noqa: BLE001 - nothing left to forget, or no keyring: either way, done
+        pass
