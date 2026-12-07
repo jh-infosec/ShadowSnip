@@ -1,6 +1,19 @@
 # Changelog
 
-## Latest: 0.34.0
+## Latest: 0.34.1
+
+The first release since 0.30.0: 0.31.0 to 0.34.0 were tagged but their
+builds stopped at the tests, so their changes (video clips on Wayland, notes
+and sections, copied text for the report, renaming and moving sections) ship
+here. Nothing in the app changed.
+
+**Fixed**: three video-clip-on-Wayland tests used Qt's real screen capture
+as a stand-in for the desktop's stream, and CI machines (and Windows, which
+has no Wayland) cannot capture a screen. They now skip there and still run
+where Qt can capture. A test of the full-size viewer depended on two files
+being saved in different instants; its file times are now set.
+
+## 0.34.0
 
 Sections, deeper.
 

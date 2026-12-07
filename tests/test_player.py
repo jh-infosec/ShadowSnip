@@ -181,8 +181,13 @@ def test_the_viewer_plays_a_clip_and_shows_a_snip(cfg, tmp_path):
 
     video = tmp_path / "rec.mp4"
     video.write_bytes(b"\x00")
-    storage.save_history(_png(), "png", cfg)
+    first = storage.save_history(_png(), "png", cfg)
     clip_poster = storage.save_history(clips.make_poster(_frame(), 5), "png", cfg, companion=video)
+    # History is ordered by modification time: make the order certain, not a race.
+    import os
+
+    os.utime(first, (1_700_000_000, 1_700_000_000))
+    os.utime(clip_poster, (1_700_000_060, 1_700_000_060))
     panel = labsnips.LabSnipsPanel()
     panel.set_lab_mode(False)
     rows = storage.history_rows(cfg)
