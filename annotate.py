@@ -257,6 +257,29 @@ class Mark:
 
 
 @dataclass
+class Shift:
+    """A pen line, highlight or redaction moved after it was drawn (0.38.0).
+
+    Like Change for marks: an operation of its own, so undo puts it back,
+    and every Shift of a target adds up. `dx`, `dy` are image pixels.
+    """
+    id: int
+    target: int
+    dx: float
+    dy: float
+
+
+def shifted(op, dx: float, dy: float):
+    """A copy of a Stroke or Redact moved by (dx, dy) image pixels."""
+    if isinstance(op, Stroke):
+        offset = QPointF(dx, dy)
+        return Stroke(op.id, op.kind, op.color, op.width, [p + offset for p in op.points])
+    if isinstance(op, Redact):
+        return Redact(op.id, QRect(op.rect).translated(round(dx), round(dy)), op.mode, op.batch)
+    return op
+
+
+@dataclass
 class Change:
     """A mark moved, resized or retyped after it was made (0.11.0).
 
@@ -332,6 +355,17 @@ class AnnotationDoc:
                 current = _changed(current, op.fields)
         return current
 
+    def placed(self, op):
+        """A pen line, highlight or redaction where it is now: as drawn, plus every Shift (0.38.0)."""
+        if not isinstance(op, (Stroke, Redact)):
+            return op
+        dx = dy = 0.0
+        for later in self.ops:
+            if isinstance(later, Shift) and later.target == op.id:
+                dx += later.dx
+                dy += later.dy
+        return shifted(op, dx, dy) if (dx or dy) else op
+
     def marks(self, hidden=()) -> list:
         """The visible marks, as they are now, oldest first."""
         skip = self.erased() | set(hidden)
@@ -377,8 +411,20 @@ class AnnotationDoc:
         """The visible redaction under `point` (image pixels), topmost first, or None."""
         hidden = self.erased()
         for op in reversed(self.ops):
-            if isinstance(op, Redact) and op.id not in hidden and QRectF(op.rect).contains(point):
-                return op
+            if isinstance(op, Redact) and op.id not in hidden:
+                placed = self.placed(op)
+                if QRectF(placed.rect).contains(point):
+                    return placed
+        return None
+
+    def stroke_at(self, point: QPointF, radius: float):
+        """The visible pen line or highlight under `point`, topmost first, or None (0.38.0)."""
+        hidden = self.erased()
+        for op in reversed(self.ops):
+            if isinstance(op, Stroke) and op.id not in hidden:
+                placed = self.placed(op)
+                if _near_polyline(point, placed.points, radius + placed.width / 2):
+                    return placed
         return None
 
     def crop_rect(self) -> QRect:
@@ -397,10 +443,12 @@ class AnnotationDoc:
             if op.id in hidden:
                 continue
             if isinstance(op, Stroke):
+                op = self.placed(op)
                 reach = radius + op.width / 2
                 if _near_polyline(point, op.points, reach):
                     found.append(op.id)
             elif isinstance(op, Redact):
+                op = self.placed(op)
                 if QRectF(op.rect).adjusted(-radius, -radius, radius, radius).contains(point):
                     found.append(op.id)
             elif isinstance(op, Mark):
@@ -416,8 +464,9 @@ class AnnotationDoc:
         painter = None
         spotlit = False
         for op in self.ops:
-            if op.id in skip or isinstance(op, (Crop, Erase, Restyle, Change)):
+            if op.id in skip or isinstance(op, (Crop, Erase, Restyle, Change, Shift)):
                 continue
+            op = self.placed(op)
             if isinstance(op, Mark):
                 mark = self.effective(op)
                 if mark.kind in ("spotlight", "magnify", "blur"):
@@ -970,7 +1019,8 @@ class AnnotCanvas(QWidget):
         elif self._pointer_on_image() and self.tool in DRAWN_CURSOR_TOOLS:
             shape = Qt.CursorShape.BlankCursor
         elif self._pointer_on_image() and self.tool == "select":
-            over = self._grab is not None or self._handle_at(self._pointer) or self._mark_under(self._pointer)
+            over = (self._grab is not None or self._handle_at(self._pointer) or self._mark_under(self._pointer)
+                    or self._drawn_under(self._pointer))
             shape = Qt.CursorShape.SizeAllCursor if over else Qt.CursorShape.ArrowCursor
         elif self._pointer_on_image():
             shape = Qt.CursorShape.CrossCursor
@@ -1144,8 +1194,10 @@ class AnnotCanvas(QWidget):
             self._rendered = None
         else:
             hidden = set(self._erasing)
-            if self._grab is not None:
-                hidden.add(self._grab["id"])  # drawn live while it moves
+            if self._grab is not None and not isinstance(self._grab.get("op"), Redact):
+                # Drawn live while it moves. Not a redaction (0.38.0): what it
+                # hides stays hidden on screen until the move is agreed to.
+                hidden.add(self._grab["id"])
             self._rendered = self.doc.render(hidden=hidden)
         self.redo_changed.emit(bool(self.doc is not None and self.doc.can_redo))
         self._pixmap = None
@@ -1788,10 +1840,33 @@ class AnnotCanvas(QWidget):
                 return name
         return None
 
+    def _drawn_under(self, pos: QPointF):
+        """A pen line, highlight or redaction under the pointer, as placed now (0.38.0)."""
+        if self.doc is None:
+            return None
+        point = self.to_image(pos)
+        stroke = self.doc.stroke_at(point, ERASER_RADIUS / (self.scale() or 1.0))
+        return stroke if stroke is not None else self.doc.redaction_at(point)
+
+    def selected_drawn(self):
+        """The selected pen line, highlight or redaction, as placed now, or None."""
+        if self.doc is None or self._selected is None or self._selected in self.doc.erased():
+            return None
+        op = self.doc.find(self._selected)
+        return self.doc.placed(op) if isinstance(op, (Stroke, Redact)) else None
+
     def _start_grab(self, pos: QPointF, point: QPointF) -> None:
         handle = self._handle_at(pos)
         mark = self.selected_mark() if handle else self._mark_under(pos)
         if mark is None:
+            drawn = self._drawn_under(pos)
+            if drawn is not None:
+                # 0.38.0: pen lines, highlights and redactions move too, whole.
+                self._selected = drawn.id
+                self._grab = {"id": drawn.id, "part": "shift", "start": point, "op": drawn,
+                              "now": None, "d": QPointF(0, 0)}
+                self._refresh()
+                return
             self._selected = None
             return
         self._selected = mark.id
@@ -1808,6 +1883,13 @@ class AnnotCanvas(QWidget):
 
     def _move_grab(self, point: QPointF, shift: bool) -> None:
         grab = self._grab
+        if grab["part"] == "shift":
+            d = point - grab["start"]
+            if shift:
+                # Shift: straight across or straight down.
+                d = QPointF(d.x(), 0) if abs(d.x()) >= abs(d.y()) else QPointF(0, d.y())
+            grab["d"] = d
+            return
         mark, part = grab["mark"], grab["part"]
         d = point - grab["start"]
         fields: dict = {}
@@ -1830,6 +1912,17 @@ class AnnotCanvas(QWidget):
 
     def _finish_grab(self) -> None:
         grab, self._grab = self._grab, None
+        if grab["part"] == "shift":
+            d = grab["d"]
+            moved = abs(d.x()) * self.scale() >= 1 or abs(d.y()) * self.scale() >= 1
+            if moved and isinstance(grab["op"], Redact) and not self.confirm_uncover(grab["op"]):
+                # A redaction moved off what it hid would show it: only on a yes.
+                moved = False
+            if moved:
+                self._commit(Shift(self.doc.new_id(), grab["id"], round(d.x(), 2), round(d.y(), 2)))
+            else:
+                self._refresh()
+            return
         fields = grab.get("fields")
         if fields and any(grab["mark"].__dict__.get(k) != v for k, v in fields.items()):
             self._commit(Change(self.doc.new_id(), grab["id"], fields))
@@ -1844,6 +1937,8 @@ class AnnotCanvas(QWidget):
         s = self.scale()
         transform.translate(target.x() - crop.x() * s, target.y() - crop.y() * s)
         transform.scale(s, s)
+        if self._paint_drawn_overlay(painter, transform):
+            return
         live = self._mark_live or (self._grab["now"] if self._grab is not None else None)
         if live is not None:
             painter.save()
@@ -1868,6 +1963,55 @@ class AnnotCanvas(QWidget):
             painter.setBrush(QColor("#ffffff"))
             painter.drawRect(QRectF(spot.x() - half, spot.y() - half, HANDLE_SIZE, HANDLE_SIZE))
         painter.restore()
+
+    def _paint_drawn_overlay(self, painter: QPainter, transform: QTransform) -> bool:
+        """A pen line, highlight or redaction being moved or selected (0.38.0). True if drawn."""
+        if self.tool != "select":
+            return False
+        grab = self._grab if self._grab is not None and self._grab["part"] == "shift" else None
+        op = grab["op"] if grab is not None else self.selected_drawn()
+        if op is None:
+            return False
+        d = grab["d"] if grab is not None else QPointF(0, 0)
+        now = shifted(op, d.x(), d.y())
+        painter.save()
+        painter.setTransform(transform, True)
+        if grab is not None:
+            if isinstance(op, Redact):
+                # Where it was, and what moving it would uncover, in red.
+                painter.setPen(QPen(QColor("#ff3b3b"), 2 / (self.scale() or 1.0), Qt.PenStyle.DashLine))
+                painter.setBrush(QColor(255, 59, 59, 40))
+                painter.drawRect(QRectF(op.rect))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(0, 0, 0, 220))
+                painter.drawRect(QRectF(now.rect))
+            else:
+                _paint_stroke(painter, now)
+        bounds = QRectF(now.rect) if isinstance(now, Redact) else now.path().boundingRect().adjusted(
+            -now.width / 2, -now.width / 2, now.width / 2, now.width / 2)
+        painter.restore()
+        frame = QRectF(self.to_widget(bounds.topLeft()), self.to_widget(bounds.bottomRight())).adjusted(-4, -4, 4, 4)
+        painter.save()
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(0, 0, 0, 150), 2.5))
+        painter.drawRect(frame)
+        painter.setPen(QPen(accent(), 1, Qt.PenStyle.DashLine))
+        painter.drawRect(frame)
+        painter.restore()
+        return True
+
+    def confirm_uncover(self, redaction: "Redact") -> bool:
+        """Asked before a redaction is moved: moving it shows what it was hiding (0.38.0)."""
+        from PySide6.QtWidgets import QMessageBox
+
+        answer = QMessageBox.question(
+            self, "Move redaction",
+            "Moving this redaction uncovers what it was hiding there. Move it anyway?\n\n"
+            "(Undo puts it back.)",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     # -- the Text tool and Quick redact (0.10.0) ----------------------------------------
     def _text_key(self):
@@ -2855,7 +2999,8 @@ TOOL_INFO = {
 }
 HINTS = {
     None: "Left-click a tool to pick it up, right-click for its options. Changes save as you go.",
-    "select": "Select: click a mark to move it, drag a handle to resize, double-click to retype, Delete to remove. "
+    "select": "Select: click a mark, pen line, highlight or redaction to move it, drag a handle to resize, "
+              "double-click to retype, Delete to remove. Moving a redaction asks first. "
               "Right-click it, or a mark tool, for colour and size.",
     "shape": "Shapes: drag to draw. Shift for straight lines and squares. Right-click the tool for the shape.",
     "label": "Label: click where the words go, type, Enter. Esc drops it.",

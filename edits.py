@@ -47,7 +47,7 @@ from PySide6.QtGui import QImage
 
 import storage
 import vault
-from annotate import MARK_KINDS, AnnotationDoc, Change, Crop, Erase, Mark, Redact, Restyle, Stroke
+from annotate import MARK_KINDS, AnnotationDoc, Change, Crop, Erase, Mark, Redact, Restyle, Shift, Stroke
 
 DIR_NAME = ".edits"
 # Settings' Keep marks editable. Off: nothing is written or read here.
@@ -108,6 +108,9 @@ def op_to_dict(op) -> dict:
             out["c"] = _pt(op.c)
             out["factor"] = op.factor
         return out
+    if isinstance(op, Shift):
+        return {"t": "shift", "id": op.id, "target": op.target,
+                "dx": round(float(op.dx), 2), "dy": round(float(op.dy), 2)}
     if isinstance(op, Change):
         fields = {}
         for key, value in op.fields.items():
@@ -162,6 +165,11 @@ def op_from_dict(data: dict):
                     width=float(data.get("width", 4.0)), size=float(data.get("size", 18.0)),
                     text=str(data.get("text", "")), number=int(data.get("number", 0)),
                     c=c, factor=float(data.get("factor", 2.0)))
+    if kind == "shift":
+        dx, dy = float(data["dx"]), float(data["dy"])
+        if not (abs(dx) < 1e6 and abs(dy) < 1e6):
+            raise ValueError("shift out of range")
+        return Shift(ident, int(data["target"]), dx, dy)
     if kind == "change":
         raw = data["fields"]
         if not isinstance(raw, dict):

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.37.0"
+APP_VERSION = "0.38.0"
 
 
 def config_dir() -> Path:
@@ -63,6 +63,25 @@ DEFAULTS = {
     # 0.37.0, Wayland: the pointer drawn into clips, when GStreamer's PipeWire
     # plugin is installed (pwcast.py). Without it, clips are recorded as before.
     "clip_pointer": True,
+    # 0.38.0: upload a snip and copy a link to it (upload.py). "off", "sftp" or "s3".
+    "upload_target": "off",
+    # "always", or "large": only snips of at least upload_large_kb.
+    "upload_when": "large",
+    "upload_large_kb": 4096,
+    "upload_dir": "shadowsnip",
+    "upload_url_base": "",
+    "sftp_host": "",
+    "sftp_port": 22,
+    "sftp_user": "",
+    "sftp_key": "",
+    "sftp_dir": "",
+    "s3_endpoint": "",
+    "s3_bucket": "",
+    "s3_region": "",
+    "s3_key_id": "",
+    "s3_prefix": "",
+    # 0.38.0: up to three hotkeys that each save into a folder of their own.
+    "folder_hotkeys": [],
     "clip_max_minutes": 10,
     # Where a clip plays (0.14.1): "app" in ShadowSnip, "external" in the video player.
     "clip_player": "app",
@@ -398,4 +417,31 @@ def _sanitise(cfg: dict) -> dict:
         cfg[key] = bool(cfg.get(key))
     for key in ("report_author", "report_template"):
         cfg[key] = str(cfg.get(key) or "")[:500]
+    # Upload (0.38.0).
+    if cfg.get("upload_target") not in ("off", "sftp", "s3"):
+        cfg["upload_target"] = "off"
+    if cfg.get("upload_when") not in ("always", "large"):
+        cfg["upload_when"] = "large"
+    cfg["upload_large_kb"] = _clamp(cfg.get("upload_large_kb"), 1, 10_000_000, 4096)
+    cfg["sftp_port"] = _clamp(cfg.get("sftp_port"), 1, 65535, 22)
+    for key in ("upload_dir", "upload_url_base", "sftp_host", "sftp_user", "sftp_key", "sftp_dir",
+                "s3_endpoint", "s3_bucket", "s3_region", "s3_key_id", "s3_prefix"):
+        cfg[key] = str(cfg.get(key) or "").strip()[:500]
+    cfg["folder_hotkeys"] = folder_hotkeys(cfg.get("folder_hotkeys"))
     return cfg
+
+
+FOLDER_HOTKEY_SLOTS = 3
+
+
+def folder_hotkeys(value) -> list[dict]:
+    """Up to three {"hotkey", "folder"} pairs, each with both set (0.38.0)."""
+    out = []
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        hotkey = str(item.get("hotkey") or "").strip()[:60]
+        folder = str(item.get("folder") or "").strip()[:500]
+        if hotkey and folder:
+            out.append({"hotkey": hotkey, "folder": folder})
+    return out[:FOLDER_HOTKEY_SLOTS]

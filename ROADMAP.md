@@ -35,21 +35,19 @@ Install and share below for what was found).
 - The pointer in Wayland clips (0.37.0) needs GStreamer's PipeWire plugin;
   reading PipeWire directly would drop that dependency, but there is no
   maintained Python binding for it.
-- Copy on select on Wayland: the selection is there, but the program it
-  came from cannot be named for the password-manager guard.
+- Copy on select on GNOME's and KDE's Wayland: neither names the program a
+  selection came from (Sway and Hyprland do, 0.38.0). A GNOME Shell
+  extension or a KWin script could.
 
 ### Capture modes
 
-- Window snips on wlroots desktops (Sway, Hyprland), whose portal has no
-  picker: `slurp` could choose a window there, with grim taking it.
 - Covered windows on Linux, which would need a compositor that keeps each
   window's picture (X11 has none of its own).
 
 ### Marking up
 
-- Moving a pen line, highlight or redaction. Deliberately left out of 0.11:
-  a redaction that can be dragged off what it hides is a way to leak a
-  password by accident, and freehand lines are rarely worth moving.
+- Resizing a redaction after it is drawn. 0.38.0 moves one (after asking),
+  but growing it to cover more would be the safer edit to offer.
 - OCR in more languages on Linux depends on the Tesseract language packs
   installed; a hint in the Text tool when the result looks like the wrong
   language would help.
@@ -57,7 +55,6 @@ Install and share below for what was found).
 ### Video clips
 
 - System sound (Windows' loopback capture), which Qt does not offer.
-- Several sets of marks on one clip, each with its own stretch.
 
 ### Notes and sections
 
@@ -113,12 +110,9 @@ Install and share below for what was found).
 
 ### Integration, later
 
-- Optional upload target (SFTP or S3-compatible) that copies a link instead
-  of the image, for snips too large to paste.
-- Per-lab remote folder, so an engaged lab uploads into its own directory and
-  the lab index can carry links rather than local paths.
-- Save straight into a chosen folder per hotkey, so different combinations
-  route to different projects.
+- Uploading clips as well as snips (0.38.0 uploads pictures), and an
+  export that uses the uploaded links instead of embedding the pictures.
+- WebDAV as a third upload target.
 
 ### Open questions
 
@@ -133,6 +127,13 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.38.0 - mark-up and clips, Sway and Hyprland, upload and folder hotkeys
+
+Pen lines, highlights and redactions move; clips carry several sets of
+marks; window snips and copy on select on Sway and Hyprland; snips upload
+to SFTP or S3 with the link copied; up to three hotkeys save into folders of
+their own.
 
 ### v0.37.0 - middle-click paste, clips into memory, the Wayland pointer
 

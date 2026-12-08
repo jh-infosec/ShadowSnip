@@ -1,6 +1,50 @@
 # Changelog
 
-## Latest: 0.37.0
+## Latest: 0.38.0
+
+Mark-up and clips, Sway and Hyprland, upload and folder hotkeys.
+
+**Added**: **move a pen line, highlight or redaction** after drawing it, with
+**Select**. Shift keeps the move straight. A redaction moves only after a
+yes, since moving it uncovers what it hid; while it is dragged it stays put
+on screen, with its new place in black and its old one outlined in red. Each
+move is one operation (`Shift`), so undo puts it back and it is kept with
+the snip's editable marks.
+
+**Added**: **several sets of marks on one clip**, each with its own stretch.
+Mark up picks a set from a list, or starts a new one; sets may overlap. A
+clip with one set keeps 0.22.0's record, so older clips need nothing.
+**Remove marks** is now **Remove this set**.
+
+**Added**: **Sway and Hyprland.** Window snips list the windows on the
+visible workspaces from the compositor (`swaymsg`, `hyprctl`), choose one
+with `slurp` and take it with `grim`. Copy on select now works there: the
+compositor names the focused window's program, so the password-manager
+guard works. GNOME's and KDE's Wayland still refuse it, saying why.
+
+**Added**: **upload a snip and copy a link to it**, to your own SFTP server
+(the `sftp` command, SSH key only) or S3-compatible storage (signed with AWS
+Signature Version 4, no extra package). Every snip, or only the large ones.
+The S3 secret key is kept with DPAPI on Windows or in the keyring on Linux,
+never in config.json. In a lab, snips upload into the lab's own folder and
+the link is kept in lab.json and shown under the snip in lab.md. An
+encrypted lab never uploads. Settings > Folders and upload, with **Test the
+upload**.
+
+**Added**: **folder hotkeys**: up to three hotkeys, each saving its snips
+straight into a folder of its own instead of the lab or the history. On
+Linux they are `--snip-to-1` to `--snip-to-3`.
+
+**Fixed**: the Linux hotkey trigger did not pass `--record` on to a running
+ShadowSnip, so the clip hotkey set through Xfce, GNOME or KDE opened the
+window instead of recording.
+
+New: `wlroots.py`, `upload.py`, `secretstore.py`; `annotate.Shift`,
+`AnnotationDoc.placed`, `stroke_at`; `clipmarks.sets_of`, `sets_record`,
+`describe`; `lab.remote_dir`, `set_remote_dir`, `set_link`;
+`config.folder_hotkeys`; `app.request_snip_to`.
+
+## 0.37.0
 
 Middle-click paste, clips into memory, and the pointer in Wayland clips.
 

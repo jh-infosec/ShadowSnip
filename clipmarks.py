@@ -118,9 +118,47 @@ def doc_from(marks: dict, base: QImage | None = None) -> AnnotationDoc:
     return doc
 
 
+def sets_of(marks: dict | None) -> list[dict]:
+    """A clip's kept marks as a list of sets (0.38.0), each one marks_record(...).
+
+    0.22.0 kept one set, the record itself; 0.38.0 keeps {"version": 2,
+    "sets": [record, ...]}, each set with its own stretch of the clip.
+    """
+    if not isinstance(marks, dict):
+        return []
+    if isinstance(marks.get("sets"), list):
+        return [item for item in marks["sets"] if isinstance(item, dict) and item.get("ops")]
+    return [marks] if marks.get("ops") else []
+
+
+def sets_record(sets: list[dict]) -> dict | None:
+    """Several sets as the clip's marks; None when none is left. One set is kept as 0.22.0 kept it."""
+    sets = [item for item in sets if isinstance(item, dict) and item.get("ops")]
+    if not sets:
+        return None
+    if len(sets) == 1:
+        return sets[0]
+    return {"version": 2, "sets": sets}
+
+
 def transform_from(marks: dict):
-    """cliptrim's per-frame transform for a clip's kept marks."""
-    return overlay(doc_from(marks), marks.get("from_ms", 0), marks.get("until_ms"))
+    """cliptrim's per-frame transform for a clip's kept marks: every set, in order."""
+    layers = [overlay(doc_from(item), item.get("from_ms", 0), item.get("until_ms")) for item in sets_of(marks)]
+
+    def transform(image: QImage, at_ms: int) -> QImage:
+        for layer in layers:
+            image = layer(image, at_ms)
+        return image
+
+    return transform
+
+
+def describe(record: dict, offset_ms: int = 0) -> str:
+    """A set's stretch, in the clip as it plays now: "0.0 s to 4.5 s", "2.0 s to the end"."""
+    start = max(0, int(record.get("from_ms", 0)) - offset_ms) / 1000
+    until = record.get("until_ms")
+    end = "the end" if until is None else f"{max(0, int(until) - offset_ms) / 1000:.1f} s"
+    return f"{start:.1f} s to {end}"
 
 
 class ClipMarkupDialog(QDialog):
@@ -165,12 +203,11 @@ class ClipMarkupDialog(QDialog):
         self.canvas.undo_changed.connect(self._sync)
         self.canvas.edited.connect(self._sync)
         self.canvas.load(frame)
-        if existing:
-            # Kept marks come back as marks: each can be moved, changed or erased.
-            kept = doc_from(existing)
-            self.canvas.doc.ops = kept.ops
-            self.canvas.doc._next = kept._next
-            self.canvas._refresh()
+        self._frame = frame
+        # 0.38.0: a clip can carry several sets of marks, each with its own
+        # stretch. One is open here at a time; the others wait in `sets`.
+        self.sets: list[dict | None] = list(sets_of(existing)) or [None]
+        self.current = 0
         self.tools.set_available(True)
         self.tools.select(None)
 
@@ -188,12 +225,12 @@ class ClipMarkupDialog(QDialog):
         self.btn_from_here = QPushButton("From here")
         self.btn_from_here.setToolTip("Start the marks at the moment the clip was paused on")
         self.btn_from_here.clicked.connect(lambda: self.from_box.setValue(self.at_ms / 1000))
-        if existing:
-            start = max(0, int(existing.get("from_ms", 0)) - self.offset_ms)
-            self.from_box.setValue(start / 1000)
-            until = existing.get("until_ms")
-            if until is not None:
-                self.until_box.setValue(max(0, int(until) - self.offset_ms) / 1000)
+        from PySide6.QtWidgets import QComboBox
+
+        self.set_box = QComboBox()
+        self.set_box.setToolTip("Each set of marks shows for its own stretch of the clip")
+        self.set_box.activated.connect(self._pick_set)
+        self._open_set(0)
         hint = QLabel("Drawn into every frame in that stretch. They stay editable: Mark up again to change "
                       "them. As recorded takes all edits off.")
         hint.setObjectName("MarkHint")
@@ -201,8 +238,8 @@ class ClipMarkupDialog(QDialog):
 
         self.btn_cancel = QPushButton("Cancel")
         self.btn_cancel.clicked.connect(self.reject)
-        self.btn_remove = QPushButton("Remove marks")
-        self.btn_remove.setToolTip("Take these marks off the clip, keeping any trim")
+        self.btn_remove = QPushButton("Remove this set")
+        self.btn_remove.setToolTip("Take this set of marks off the clip, keeping any trim and the other sets")
         self.btn_remove.clicked.connect(self._remove)
         self.btn_remove.setVisible(bool(existing))
         self.btn_save = QPushButton("Save marks")
@@ -211,7 +248,8 @@ class ClipMarkupDialog(QDialog):
         self.btn_save.clicked.connect(self.accept)
 
         when = QHBoxLayout()
-        when.addWidget(QLabel("Show the marks from"))
+        when.addWidget(self.set_box)
+        when.addWidget(QLabel("shows from"))
         when.addWidget(self.from_box)
         when.addWidget(self.btn_from_here)
         when.addWidget(QLabel("until"))
@@ -242,12 +280,71 @@ class ClipMarkupDialog(QDialog):
         if hasattr(self, "btn_save"):   # loading the frame signals before the buttons exist
             self.btn_save.setEnabled(self.has_marks())
 
+    # -- sets (0.38.0) ------------------------------------------------------------------------------
+    def _labels(self) -> list[str]:
+        labels = []
+        for index, item in enumerate(self.sets):
+            when = describe(item, self.offset_ms) if item else "new"
+            labels.append(f"Set {index + 1} ({when})")
+        return labels + ["New set of marks"]
+
+    def _fill_box(self) -> None:
+        self.set_box.blockSignals(True)
+        self.set_box.clear()
+        self.set_box.addItems(self._labels())
+        self.set_box.setCurrentIndex(self.current)
+        self.set_box.blockSignals(False)
+
+    def _keep_current(self) -> None:
+        """What is drawn now, back into its place in `sets` (None when it has nothing)."""
+        self.sets[self.current] = (marks_record(self.canvas.doc, self.from_ms(), self.until_ms())
+                                   if has_marks(self.canvas.doc) else None)
+
+    def _open_set(self, index: int) -> None:
+        self.current = index
+        item = self.sets[index]
+        self.canvas.load(self._frame)
+        if item:
+            # Kept marks come back as marks: each can be moved, changed or erased.
+            kept = doc_from(item)
+            self.canvas.doc.ops = kept.ops
+            self.canvas.doc._next = kept._next
+            self.canvas._refresh()
+        start = max(0, int(item.get("from_ms", 0)) - self.offset_ms) if item else 0
+        self.from_box.setValue(start / 1000)
+        until = item.get("until_ms") if item else None
+        self.until_box.setValue(0.0 if until is None else max(0, int(until) - self.offset_ms) / 1000)
+        self._fill_box()
+        self._sync()
+
+    def _pick_set(self, index: int) -> None:
+        """Another set chosen, or a new one: this one is kept as it is, unsaved, until Save."""
+        if index == self.current:
+            return
+        self._keep_current()
+        if index >= len(self.sets):
+            self.sets.append(None)
+            index = len(self.sets) - 1
+        self._open_set(index)
+
+    def set_count(self) -> int:
+        return sum(1 for index, item in enumerate(self.sets)
+                   if (has_marks(self.canvas.doc) if index == self.current else bool(item)))
+
     def _remove(self) -> None:
-        self.removed = True
+        """Remove this set: the clip is written again with the others, or with none."""
+        del self.sets[self.current]
+        self.current = 0
+        if not any(self.sets):
+            self.removed = True
+            self.sets = []
+        else:
+            self._open_set(0)
+        self._skip_current = True
         self.accept()
 
     def has_marks(self) -> bool:
-        return has_marks(self.canvas.doc)
+        return self.set_count() > 0
 
     def from_ms(self) -> int:
         """When the marks start, in the clip as recorded."""
@@ -261,13 +358,16 @@ class ClipMarkupDialog(QDialog):
         return self.offset_ms + int(round(value * 1000))
 
     def record(self) -> dict | None:
-        """The marks to keep with the clip; None when Remove marks was pressed."""
+        """Every set of marks to keep with the clip; None when none is left."""
         if self.removed:
             return None
-        return marks_record(self.canvas.doc, self.from_ms(), self.until_ms())
+        if not getattr(self, "_skip_current", False):
+            self._keep_current()
+        return sets_record([item for item in self.sets if item])
 
     def transform(self):
-        return overlay(self.canvas.doc, self.from_ms(), self.until_ms())
+        record = self.record()
+        return transform_from(record) if record else (lambda image, at_ms: image)
 
     def keyPressEvent(self, event):
         # Esc puts a tool down first, as in the main window; with none in hand it cancels.

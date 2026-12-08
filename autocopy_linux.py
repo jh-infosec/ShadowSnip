@@ -38,9 +38,10 @@ During a drag the selection changes on every mouse move, so the program is
 read at most every PROBE_MS rather than on each one. The first change of a
 burst is always read.
 
-Wayland: the primary selection exists under most compositors, but a
-background application is often not told when it changes. When the platform
-has no selection at all, engaging says so rather than pretending to work.
+Wayland: the primary selection exists under most compositors, but the
+program a selection came from cannot be named from XWayland, so copy on
+select is refused there. Sway and Hyprland (0.38.0) name the focused
+window's process themselves (wlroots.py), so it works on those two.
 """
 
 from __future__ import annotations
@@ -139,19 +140,24 @@ class AutoCopy(QObject):
             return
         import wayland
 
-        if wayland.is_wayland():
+        import wlroots
+
+        on_wayland = wayland.is_wayland()
+        if on_wayland and not wlroots.can_name_programs():
             # ShadowSnip runs on XWayland there (0.28.0), where xprop sees only
             # other XWayland windows: the program a selection was made in could
             # not be named, so the password-manager guard could not work.
-            raise AutoCopyError("copy on select needs an X11 (Xorg) session: on Wayland "
-                                "the program a selection was made in cannot be identified")
+            # 0.38.0: Sway and Hyprland can name it (wlroots.py).
+            raise AutoCopyError("copy on select needs an X11 (Xorg) session, or Sway or Hyprland: "
+                                "on other Wayland desktops the program a selection was made in "
+                                "cannot be identified")
         clipboard = QGuiApplication.clipboard()
         if clipboard is None or not clipboard.supportsSelection():
             raise AutoCopyError(
                 "this desktop has no primary selection to follow (on Wayland, "
                 "copy on select is not available yet)"
             )
-        if shutil.which("xprop") is None:
+        if not on_wayland and shutil.which("xprop") is None:
             # Without it nothing can tell a password manager from a terminal,
             # and copying blind is the one thing the block list exists to stop.
             raise AutoCopyError(
@@ -266,9 +272,15 @@ def _process_of_window(window: str) -> str | None:
 def active_process() -> str | None:
     """The process name of the focused window, or None when it cannot be told.
 
-    Uses `xprop`, which Kali and most X11 desktops ship. None means the block
-    list cannot be applied, and the caller then does not copy.
+    Uses `xprop`, which Kali and most X11 desktops ship; on Sway and Hyprland
+    (0.38.0), the compositor's own answer. None means the block list cannot be
+    applied, and the caller then does not copy.
     """
+    import wayland
+    import wlroots
+
+    if wayland.is_wayland():
+        return wlroots.focused_process() if wlroots.compositor() else None
     match = _WINDOW_ID.search(_xprop("-root", "_NET_ACTIVE_WINDOW"))
     if not match or int(match.group(0), 16) == 0:
         return None

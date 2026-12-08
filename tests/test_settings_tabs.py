@@ -30,9 +30,9 @@ def _tab_holding(dialog, widget) -> str:
     return ""
 
 
-def test_five_tabs_in_order_opening_on_appearance(dialog):
+def test_six_tabs_in_order_opening_on_appearance(dialog):
     names = [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())]
-    assert names == ["Appearance", "Snipping", "Image", "Copy on select", "Labs"]
+    assert names == ["Appearance", "Snipping", "Image", "Copy on select", "Labs", "Folders and upload"]
     assert dialog.tabs.currentIndex() == 0
 
 

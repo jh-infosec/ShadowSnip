@@ -226,7 +226,10 @@ def test_copy_on_select_says_it_needs_x11(monkeypatch):
     import autocopy_linux
     from autocopy import AutoCopyError
 
+    import wlroots
+
     monkeypatch.setattr(wayland, "is_wayland", lambda env=None: True)
+    monkeypatch.setattr(wlroots, "can_name_programs", lambda env=None: False)   # not Sway or Hyprland
     copy = autocopy_linux.AutoCopy({})
     with pytest.raises(AutoCopyError, match="X11"):
         copy.engage()

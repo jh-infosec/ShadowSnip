@@ -16,11 +16,12 @@ from __future__ import annotations
 import os
 import sys
 import time
+import threading
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QRect, QTimer, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QAction, QColor, QGuiApplication, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -64,6 +65,13 @@ def _quick_unlock_label() -> str:
     method = hello.method()
     return (f"Unlock with {method} on this PC" if method == "Windows Hello"
             else f"Unlock with {method} on this computer")
+
+
+def save_routed(folder, data: bytes, ext: str) -> Path:
+    """A folder hotkey's snip (0.38.0): saved into `folder`, named like history snips."""
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f")[:-3]
+    target = Path(folder).expanduser()
+    return storage.write_atomic(target / f"snip_{stamp}.{ext}", data, plain=True)
 
 
 class ShadowSnipApp(QObject):
@@ -285,6 +293,10 @@ class ShadowSnipApp(QObject):
         self.action_staged = QAction("Copied text...", self)
         self.action_staged.triggered.connect(self.open_staged)
         menu.addAction(self.action_staged)
+        # 0.38.0: where this lab's snips upload, when an upload target is set.
+        self.action_remote_dir = QAction("Upload folder for this lab...", self)
+        self.action_remote_dir.triggered.connect(self.set_lab_remote_dir)
+        menu.addAction(self.action_remote_dir)
 
         self.action_encrypt = QAction("Encrypt this lab...", self)
         self.action_encrypt.triggered.connect(self.toggle_lab_encryption)
@@ -380,6 +392,8 @@ class ShadowSnipApp(QObject):
         self.action_export.setEnabled(notes_live)
         self.action_exam.setEnabled(notes_live)
         self.action_staged.setEnabled(notes_live)
+        self.action_remote_dir.setVisible(self.cfg.get("upload_target", "off") != "off")
+        self.action_remote_dir.setEnabled(notes_live)
         self.action_staged.setText(self._staged_label() if notes_live else "Copied text...")
         self.action_output.setText(
             f"File command output...\t{hotkey_mod.describe(self.cfg['output_hotkey'])}"
@@ -2236,6 +2250,9 @@ class ShadowSnipApp(QObject):
     )
 
     def _on_hotkey(self, name: str) -> None:
+        if name.startswith("snip_to_"):
+            self.request_snip_to(name[len("snip_to_"):])
+            return
         if name == "note":
             self.quick_note()
         elif name == "output":
@@ -2257,6 +2274,7 @@ class ShadowSnipApp(QObject):
                 self.hotkeys.register(self.qapp, self.cfg[key], name)
             except hotkey_mod.HotkeyError as exc:
                 failures.append((exc, fallback))
+        failures.extend(self._register_folder_hotkeys())
         if failures and platforms.IS_LINUX and not self.hotkeys.supported:
             # A desktop whose shortcuts cannot be set from here: one message
             # with every shortcut to add, not one warning per hotkey.
@@ -2279,6 +2297,30 @@ class ShadowSnipApp(QObject):
         self._sync_print_screen(announce=True)
         if not startup:
             self._refresh_menu_text()
+
+    def _register_folder_hotkeys(self) -> list:
+        """The hotkeys that save into a folder of their own (0.38.0). Returns the failures."""
+        failures = []
+        slots = self.cfg.get("folder_hotkeys") or []
+        taken = {str(self.cfg.get(key, "")).lower() for _name, key, _fallback in self.HOTKEYS}
+        for index in range(1, config.FOLDER_HOTKEY_SLOTS + 1):
+            name = f"snip_to_{index}"
+            if self.hotkeys.registered(name):
+                self.hotkeys.unregister(name)
+            if index > len(slots):
+                continue
+            spec, folder = slots[index - 1]["hotkey"], slots[index - 1]["folder"]
+            if spec.lower() in taken:
+                failures.append((hotkey_mod.HotkeyError(f"{hotkey_mod.describe(spec)} is already one of "
+                                                        "ShadowSnip's other hotkeys"),
+                                 f"Pick another combination for {folder}"))
+                continue
+            taken.add(spec.lower())
+            try:
+                self.hotkeys.register(self.qapp, spec, name)
+            except hotkey_mod.HotkeyError as exc:
+                failures.append((exc, f"Pick another combination for {folder}"))
+        return failures
 
     def _sync_print_screen(self, announce: bool = False) -> None:
         """Print Screen as a second snip key (0.12.0), when Settings asks for it.
@@ -2326,6 +2368,20 @@ class ShadowSnipApp(QObject):
         return self._prtsc_timer
 
     # -- snipping ----------------------------------------------------------
+    def request_snip_to(self, slot) -> None:
+        """A folder hotkey (0.38.0): snip, and save into that hotkey's folder."""
+        slots = self.cfg.get("folder_hotkeys") or []
+        try:
+            folder = slots[int(slot) - 1]["folder"]
+        except (ValueError, IndexError, KeyError, TypeError):
+            return
+        if self.busy:
+            return
+        self._route_folder = folder
+        self.request_snip()
+        if not self.busy:
+            self._route_folder = ""     # the snip did not start
+
     def request_snip(self) -> None:
         if getattr(self, "recorder", None) is not None:
             # A snip now would put its overlay into the clip.
@@ -2545,7 +2601,79 @@ class ShadowSnipApp(QObject):
             self.busy = False
             self.autocopy.resume()
 
+    # -- upload (0.38.0) -----------------------------------------------------------------------
+    def _start_upload(self, data: bytes, ext: str, saved: Path | None, in_lab: bool, notes: list) -> None:
+        """Upload the snip in the background when Settings asks; the link replaces the picture."""
+        import upload
+        import vault
+
+        encrypted = in_lab and vault.is_encrypted_lab(lab.active_folder(self.cfg))
+        go, why = upload.wanted(self.cfg, len(data), encrypted)
+        if why:
+            notes.append(why)
+        if not go:
+            return
+        name = saved.name if saved is not None else storage.suggested_name(ext)
+        lab_dir = lab.remote_dir(self.cfg) if in_lab else ""
+        lab_file = saved.name if in_lab and saved is not None else ""
+        cfg = dict(self.cfg)
+        signals = self._upload_signals()
+
+        def work():
+            try:
+                link = upload.send(cfg, name, data, lab_dir)
+            except upload.UploadError as exc:
+                signals.failed.emit(str(exc))
+            except Exception as exc:  # noqa: BLE001 - reported, never raised on a thread
+                signals.failed.emit(f"{type(exc).__name__}: {exc}")
+            else:
+                signals.done.emit(link, lab_file)
+
+        notes.append("uploading...")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _upload_signals(self):
+        if getattr(self, "_uploads", None) is None:
+            from PySide6.QtCore import QObject, Signal
+
+            class UploadSignals(QObject):
+                done = Signal(str, str)
+                failed = Signal(str)
+
+            self._uploads = UploadSignals(self)
+            self._uploads.done.connect(self._on_uploaded)
+            self._uploads.failed.connect(self._on_upload_failed)
+        return self._uploads
+
+    def _on_uploaded(self, link: str, lab_file: str) -> None:
+        """The link goes on the clipboard in place of the picture."""
+        QGuiApplication.clipboard().setText(link)
+        if lab_file:
+            try:
+                lab.set_link(self.cfg, lab_file, link)
+            except lab.LabError:
+                pass
+        self.preview.set_status(f"Uploaded: link copied ({link})")
+        self.toast.show_message(f"Link copied: {link}")
+
+    def _on_upload_failed(self, reason: str) -> None:
+        self.preview.set_status(f"Upload failed: {reason}. The picture is still on the clipboard.")
+        self.toast.show_message(f"Upload failed: {reason}")
+
+    def set_lab_remote_dir(self) -> None:
+        """Tray: the folder this lab's snips upload into (0.38.0)."""
+        if not lab.is_active(self.cfg):
+            return
+        name, ok = QInputDialog.getText(
+            self._dialog_parent(), "Upload folder for this lab",
+            "This lab's snips upload into this folder on the upload target:",
+            text=lab.remote_dir(self.cfg))
+        if ok:
+            lab.set_remote_dir(self.cfg, name)
+            self.preview.set_status(f"This lab uploads into {lab.remote_dir(self.cfg)}.")
+
     def _on_cancelled(self) -> None:
+        self._route_folder = ""
         self._purpose = "snip"
         self.controller = None
         self._grabs = []
@@ -2867,14 +2995,19 @@ class ShadowSnipApp(QObject):
         # The second destination gets its own attempt. A lab can sit on a
         # different drive from the save folder, and a full or read-only save
         # folder is no reason to also lose the copy filed into the lab.
-        in_lab = lab.is_active(self.cfg)
+        route, self._route_folder = getattr(self, "_route_folder", ""), ""
+        in_lab = lab.is_active(self.cfg) and not route
         self.autolock.touch()
+        routed_path: Path | None = None
         try:
-            if in_lab and self._lab_locked() and not self.unlock_lab():
+            if route:
+                # 0.38.0: a folder hotkey's snip goes into its folder, not the lab or history.
+                routed_path = save_routed(route, result.disk.data, result.disk.ext)
+            elif in_lab and self._lab_locked() and not self.unlock_lab():
                 # Locked and not unlocked: the snip is on the clipboard, but
                 # an encrypted lab's snip is never written anywhere plain.
                 raise lab.LabError("the lab is locked, so the snip was copied but not saved")
-            if in_lab:
+            elif in_lab:
                 # The lab folder is the history for as long as it is engaged,
                 # so the same snip does not land in three places at once.
                 lab_path = lab.save(result.disk.data, result.disk.ext, self.cfg)
@@ -2883,10 +3016,12 @@ class ShadowSnipApp(QObject):
                     result.disk.data, result.disk.ext, self.cfg
                 )
         except (OSError, lab.LabError) as exc:
-            notes.append(
-                f"could not write to the {'lab' if in_lab else 'history folder'} "
-                f"({exc})"
-            )
+            where = route if route else ('lab' if in_lab else 'history folder')
+            notes.append(f"could not write to the {where} ({exc})")
+        if routed_path is not None:
+            notes.append(f"saved in {routed_path.parent}")
+        self._start_upload(result.disk.data, result.disk.ext, lab_path or history_path or routed_path,
+                           in_lab, notes)
 
         self._last_lab_file = lab_path.name if lab_path is not None else ""
         self._last_history_file = history_path.name if history_path is not None else ""
@@ -3008,6 +3143,7 @@ class ShadowSnipApp(QObject):
         if hotkeys_changed and not self._replace_hotkeys(new_cfg):
             return
         prtsc_changed = bool(new_cfg.get("prtsc_snip")) != bool(self.cfg.get("prtsc_snip"))
+        routes_changed = new_cfg.get("folder_hotkeys") != self.cfg.get("folder_hotkeys")
         # A stand-in dialog in the tests has no such question: leave the entry alone.
         if hasattr(dialog, "wants_login_start"):
             self._apply_login_start(dialog.wants_login_start())
@@ -3019,6 +3155,18 @@ class ShadowSnipApp(QObject):
             self._warn(f"Settings could not be written: {exc}")
         self._apply_skin(self.cfg.get("skin"))
         self._sync_print_screen(announce=prtsc_changed or hotkeys_changed)
+        if routes_changed or hotkeys_changed:
+            for exc, fallback in self._register_folder_hotkeys():
+                self.tray.showMessage("ShadowSnip", f"Hotkey not active: {exc}. {fallback}.",
+                                      QSystemTrayIcon.MessageIcon.Warning, 6000)
+        secret = dialog.new_secret() if hasattr(dialog, "new_secret") else ""
+        if secret:
+            import secretstore
+
+            try:
+                secretstore.put("s3_secret", secret)
+            except secretstore.SecretError as exc:
+                self._warn(f"The S3 secret key could not be kept: {exc}")
         edits.enabled = bool(self.cfg.get("keep_edits", True))
         self.autocopy.configure(self.cfg)
         self.preview.snips_panel.clip_play_mode = self.cfg.get("clip_player", "app")

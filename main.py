@@ -351,7 +351,11 @@ def main() -> int:
         sys.argv[1:], _launch_shortcut(), _seconds_since_logon()
     )
     delay = countdown.parse_delay(sys.argv[1:]) if want_snip else 0
-    request = (b"output" if want_output else b"record" if want_record
+    # 0.38.0: --snip-to-N, a folder hotkey's snip.
+    snip_to = next((arg[len("--snip-to-"):] for arg in sys.argv[1:]
+                    if arg.startswith("--snip-to-") and arg[len("--snip-to-"):].isdigit()), "")
+    request = (f"snipto:{snip_to}".encode() if snip_to and not (want_snip or want_note or want_output or want_record)
+               else b"output" if want_output else b"record" if want_record
                else request_for(want_snip, want_note, quiet, delay))
     _set_dpi_awareness()
     _opt_out_of_restart_apps()
@@ -430,7 +434,10 @@ def main() -> int:
             # should bring the window up. Before 0.4.4 it was ignored, so
             # clicking the taskbar pin while ShadowSnip was already in the
             # tray did nothing at all.
-            if payload.startswith(b"snip"):
+            if payload.startswith(b"snipto:"):
+                slot = payload[7:].decode("ascii", "replace").strip()
+                QTimer.singleShot(0, lambda s=slot: shadow.request_snip_to(s))
+            elif payload.startswith(b"snip"):
                 seconds = 0
                 if payload.startswith(b"snip:"):
                     try:
@@ -477,6 +484,8 @@ def main() -> int:
         QTimer.singleShot(200, shadow.file_output)
     elif want_record:
         QTimer.singleShot(200, shadow.request_record)
+    elif snip_to:
+        QTimer.singleShot(200, lambda: shadow.request_snip_to(snip_to))
     elif not quiet:
         # Launched by hand: show the window. Before 0.4.8 a fresh start went
         # straight to the tray, which looked like nothing had happened.
