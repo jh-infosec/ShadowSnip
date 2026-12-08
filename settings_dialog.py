@@ -144,9 +144,37 @@ class SettingsDialog(QDialog):
             "In an encrypted lab a clip is recorded into memory, so nothing of it is on disk "
             "unencrypted. It stops by itself at this size so a long one cannot use up the "
             "computer's memory.")
-        self.clip_mic_check = QCheckBox("Record the microphone")
-        self.clip_mic_check.setChecked(bool(cfg.get("clip_microphone", False)))
-        self.clip_mic_check.setToolTip("Off unless ticked. The bar shows \"mic on\" while it records.")
+        # 0.41.0: Tesseract's languages for Copy text and Quick redact.
+        import ocr
+
+        self.ocr_languages_edit = QLineEdit(cfg.get("ocr_languages", ""))
+        self.ocr_languages_edit.setPlaceholderText("English (Tesseract's default)")
+        have = ocr.installed_languages()
+        self.ocr_languages_edit.setToolTip(
+            "Tesseract language codes joined with +, such as eng+deu, for reading text from snips. "
+            "Windows' own text reading uses your display languages and ignores this."
+            + (f" Installed here: {', '.join(have)}." if have else ""))
+        # 0.41.0: the microphone, what the computer plays, or both (soundmix.py).
+        import soundmix
+
+        self.clip_sound_combo = QComboBox()
+        for value, text in (("none", "No sound"), ("mic", "The microphone"),
+                            ("system", "What the computer plays"),
+                            ("both", "The microphone and what the computer plays")):
+            self.clip_sound_combo.addItem(text, value)
+        why = soundmix.problem()
+        if why:
+            model = self.clip_sound_combo.model()
+            for value in ("system", "both"):
+                item = model.item(self.clip_sound_combo.findData(value))
+                item.setEnabled(False)
+                item.setToolTip(f"Not available here: {why}.")
+        chosen = soundmix.normalise(cfg.get("clip_sound"), microphone=bool(cfg.get("clip_microphone")))
+        self.clip_sound_combo.setCurrentIndex(max(0, self.clip_sound_combo.findData(chosen)))
+        self.clip_sound_combo.setToolTip(
+            "Off unless chosen. The bar shows what is recording. What the computer plays is read "
+            "with the soundcard package: loopback on Windows, the output's monitor on Linux."
+            + (f" Not available here: {why}." if why else ""))
         # 0.37.0: Windows and X11 clips never had the pointer; this is Wayland's.
         self.clip_pointer_check = QCheckBox("Show the pointer in clips on Wayland")
         self.clip_pointer_check.setToolTip(
@@ -493,6 +521,14 @@ class SettingsDialog(QDialog):
             "It keeps running; the next snip asks for the password.")
         self.lab_session_check = QCheckBox("Lock encrypted labs when the computer locks or sleeps")
         self.lab_session_check.setChecked(bool(cfg.get("lab_lock_with_session", True)))
+        # 0.41.0, Linux: every keyring unlock asks for a password of its own.
+        self.keyring_ask_check = QCheckBox("Ask for the keyring password at every unlock")
+        self.keyring_ask_check.setChecked(bool(cfg.get("keyring_ask_each_time", False)))
+        self.keyring_ask_check.setToolTip(
+            "Keeps lab keys in a keyring of ShadowSnip's own, locked again after every use, so "
+            "unlocking with the keyring asks for that keyring's password each time instead of "
+            "opening with your login. Applies when you turn keyring unlock on for a lab.")
+        self.keyring_ask_check.setVisible(sys.platform.startswith("linux"))
         # 0.40.0: a lab left running with nothing filed into it stops itself.
         self.lab_autostop_spin = QSpinBox()
         self.lab_autostop_spin.setRange(0, 168)
@@ -566,7 +602,8 @@ class SettingsDialog(QDialog):
         snipping.addRow("Video clips", self.clip_fps_combo)
         snipping.addRow("Longest clip", self.clip_minutes_spin)
         snipping.addRow("Largest clip in an encrypted lab", self.clip_memory_spin)
-        snipping.addRow("", self.clip_mic_check)
+        snipping.addRow("Text languages", self.ocr_languages_edit)
+        snipping.addRow("Sound in clips", self.clip_sound_combo)
         snipping.addRow("", self.clip_pointer_check)
         snipping.addRow("Play clips", self.clip_player_combo)
         snipping.addRow("Save folder", folder_row)
@@ -620,6 +657,7 @@ class SettingsDialog(QDialog):
         labs.addRow("Lock encrypted labs after", self.lab_autolock_spin)
         labs.addRow(self.lab_session_check)
         labs.addRow("Stop a lab after", self.lab_autostop_spin)
+        labs.addRow(self.keyring_ask_check)
         labs.addRow(self.note_follow_check)
 
         self._build_routes_and_upload(cfg)
@@ -1051,7 +1089,11 @@ class SettingsDialog(QDialog):
         cfg["clip_fps"] = int(self.clip_fps_combo.currentData())
         cfg["clip_max_minutes"] = self.clip_minutes_spin.value()
         cfg["clip_memory_limit_mb"] = self.clip_memory_spin.value()
-        cfg["clip_microphone"] = self.clip_mic_check.isChecked()
+        cfg["clip_sound"] = self.clip_sound_combo.currentData() or "none"
+        import ocr
+
+        cfg["ocr_languages"] = ocr.normalise_languages(self.ocr_languages_edit.text())
+        cfg["clip_microphone"] = cfg["clip_sound"] in ("mic", "both")
         cfg["clip_pointer"] = self.clip_pointer_check.isChecked()
         cfg["clip_player"] = self.clip_player_combo.currentData()
         cfg["snip_magnifier"] = self.magnifier_check.isChecked()
@@ -1103,6 +1145,7 @@ class SettingsDialog(QDialog):
         cfg["lab_autolock_minutes"] = self.lab_autolock_spin.value()
         cfg["lab_lock_with_session"] = self.lab_session_check.isChecked()
         cfg["lab_autostop_hours"] = self.lab_autostop_spin.value()
+        cfg["keyring_ask_each_time"] = self.keyring_ask_check.isChecked()
         cfg["note_follows_snip"] = self.note_follow_check.isChecked()
         cfg["skin"] = self.skin_combo.currentData() or "original"
         return cfg

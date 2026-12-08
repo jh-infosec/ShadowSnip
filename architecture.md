@@ -38,7 +38,11 @@ hotkey.py            Windows: RegisterHotKey and a native event filter
 hotkey_linux.py      Linux: desktop-owned shortcuts (written into Xfce, GNOME and KDE)
 autocopy.py          Windows copy on select: mouse hook, guards, read-back
 autocopy_linux.py    Linux copy on select: the X11 primary selection
-uiaselect.py         Windows: reading the focused selection through UI Automation (ctypes COM)
+uiaselect.py         Windows: reading the focused selection through UI Automation (ctypes COM),
+                     and where the focused text box is, for middle-click paste
+soundmix.py          system sound (and the microphone) for clips: soundcard sources, mixed,
+                     pushed through QAudioBufferInput (0.41.0)
+diagnostics.py       the Diagnostics window: checks only a real desktop can answer, as a report
 toast.py             the one-second clip confirmation near the cursor
 preview.py           post-snip window
 annotate.py          marking up the snip: pen, highlighter, eraser, crop,
@@ -468,6 +472,66 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## UI Automation calls, fixed (0.41.1)
+
+`uiaselect._call` declares every argument (`_argtype`: a plain ctypes value
+as its own type, byref and COM pointers as c_void_p). Windows' WINFUNCTYPE
+checks the count, which 0.40.0's this-only prototype failed on every call;
+Linux's CFUNCTYPE does not, so `test_the_prototype_declares_every_argument`
+checks the declared list directly, and `FakeCom` calls the backend's
+methods through a real table of C function pointers. `read` and `text_box`
+treat any exception as "could not read".
+
+## Diagnostics, system sound, smaller polish (0.41.0)
+
+**Diagnostics.** `diagnostics.py` is logic plus one QDialog. `environment()`
+gathers facts through each module's own check (`hello.available`,
+`ocr.engine`, `soundmix.problem`, QMediaFormat's encoders). `read_selection_now`
+runs `uiaselect.read` on the foreground window, the same call copy on select
+makes, and `selection_line` reports its status and the length only.
+`ClipboardWatch` notes QClipboard.dataChanged with `clipboard.owner_process`
+and `autocopy.sync_trusted`, never the data, and counts pairs closer than
+120 ms. `listen()` runs a `soundmix.SystemSource` for three seconds and
+`level_of` puts it in dBFS. `try_unlock` signs a throwaway challenge.
+
+**System sound.** `soundmix.Source` runs a soundcard recorder on a thread
+(COM initialised there on Windows) and queues float32 (frames, 2) blocks at
+48 kHz. `SoundFeed` drains the queues every 50 ms on the UI thread, works out
+how many frames the clip's clock (`Recorder.elapsed`, pauses left out)
+should have by now, `mix()`es that much (summed, clipped), and sends it as a
+QAudioBuffer stamped by frames sent so far. A lane short by more than
+`LAG_SECONDS` is padded with silence; a lane that later catches up is
+trimmed so it cannot stay behind. A refused buffer waits and is sent first
+next time (`readyToSendAudioBuffer` also pushes). While paused, everything
+queued is dropped. The QAudioBufferInput is made without a format: PySide
+6.11 refuses every buffer of an input made with one, as it does frames of a
+QVideoFrameInput. The feed starts with the first video frame, so both
+clocks start together. "mic" alone stays on QAudioInput; "both" without
+soundcard falls back to it. `config._sanitise` derives `clip_sound` from
+`clip_microphone` for older configs and keeps the two in agreement.
+
+**Middle-click text boxes.** `AutoCopy._box_timer` (400 ms, while engaged)
+calls `_refresh_text_box`: when middle paste is on, the method is not
+keystroke-only and the foreground window has no system caret, it asks
+`uiaselect.text_box` for the focused element's rectangle (Edit not
+read-only, or Document explicitly not read-only; enabled; not a password;
+the foreground's process). `_middle_pastes`, inside the hook, only reads
+that cache (`_box_caret`, fresh for 1.5 s and the same window) and hands it
+to `paste_here` as a caret whose window rectangle is the box.
+
+**OCR languages.** `ocr.language_source` (pointed at the settings, like
+`target_source`) gives Tesseract `-l`. `parse_tsv(stats=)` counts words with
+letters or digits and those under 60 confidence; `language_hint` speaks up
+at 6 words or more with 40% unsure, kept thread-locally for `last_hint()`,
+which the Text tool's reading thread passes back with its result.
+
+**Keyring every time.** `keyring_linux.ask_source` (the settings).
+`enroll` with it on makes or finds the "ShadowSnip" collection
+(`create_collection` prompts for its password), keeps the item there,
+deletes any login-keyring copy, and locks it. `lookup` tries the collections
+in the chosen order; ShadowSnip's own is unlocked (prompt) only to read the
+secret and locked again straight after. `_search` and `forget` cover both.
 
 ## Lab and notes polish, links in Word and PDF, safer copy on select (0.40.0)
 

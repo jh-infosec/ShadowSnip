@@ -35,13 +35,18 @@ a = Analysis(
         # Video clips (0.14.0): imported inside functions, and Qt's FFmpeg
         # plugin comes with this module.
         "PySide6.QtMultimedia",
+        # System sound in clips (0.41.0): imported lazily. soundcard brings its
+        # own PyInstaller hook for the C headers it reads at run time.
+        "soundcard",
+        "numpy",
     ],
     hookspath=[],
     runtime_hooks=[],
     excludes=[
         # Trim the bundle: pull in nothing from the scientific stack that
-        # Pillow can drag along but ShadowSnip never touches.
-        "numpy", "scipy", "matplotlib", "tkinter", "PySide6.QtQuick",
+        # Pillow can drag along but ShadowSnip never touches. (numpy is used
+        # since 0.41.0, for mixing clip sound.)
+        "scipy", "matplotlib", "tkinter", "PySide6.QtQuick",
         "PySide6.QtQml", "PySide6.Qt3DCore", "PySide6.QtWebEngineCore",
     ],
     cipher=block_cipher,

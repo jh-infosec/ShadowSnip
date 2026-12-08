@@ -247,3 +247,98 @@ def test_the_real_ui_automation_answers(monkeypatch):
         pytest.skip("UI Automation could not start here")
     reading = uiaselect.read(found, 0)
     assert reading.status in ("text", "empty", "password", "unsupported", "error")
+
+
+# -- 0.41.1: the COM calls themselves, through a fake vtable ----------------------------------------------
+import ctypes  # noqa: E402
+
+
+class FakeCom:
+    """A COM-shaped object: a pointer to a table of C function pointers, here CFUNCTYPE callbacks."""
+
+    def __init__(self, slots: dict):
+        self.calls = []
+        size = max(slots) + 1
+        self._keep = []
+        table = (ctypes.c_void_p * size)()
+        for slot, (argtypes, fn) in slots.items():
+            proto = ctypes.CFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *argtypes)
+
+            def wrapper(this, *args, _fn=fn, _slot=slot):
+                self.calls.append(_slot)
+                return _fn(*args)
+
+            callback = proto(wrapper)
+            self._keep.append(callback)
+            table[slot] = ctypes.cast(callback, ctypes.c_void_p).value
+        self._table = table
+        self._object = ctypes.c_void_p(ctypes.addressof(table))
+        self.pointer = ctypes.c_void_p(ctypes.addressof(self._object))
+
+
+def _write(address, ctype, value):
+    ctypes.cast(address, ctypes.POINTER(ctype))[0] = value
+    return 0
+
+
+def test_every_argument_reaches_the_com_method(monkeypatch):
+    """0.40.0 declared only `this`, which Windows refused for every call with arguments."""
+    if hasattr(ctypes, "WINFUNCTYPE"):
+        monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)   # same calling convention on x64
+    P = ctypes.c_void_p
+    seen = {}
+    element = FakeCom({
+        uiaselect.EL_GET_PROCESS_ID: ([P], lambda out: _write(out, ctypes.c_int, 4242)),
+        uiaselect.EL_GET_IS_PASSWORD: ([P], lambda out: _write(out, ctypes.c_int, 1)),
+        uiaselect.EL_GET_CONTROL_TYPE: ([P], lambda out: _write(out, ctypes.c_int, uiaselect.EDIT_CONTROL)),
+        uiaselect.EL_GET_IS_ENABLED: ([P], lambda out: _write(out, ctypes.c_int, 1)),
+        uiaselect.EL_GET_BOUNDING_RECTANGLE: ([P], lambda out: _write(out, uiaselect._RECT,
+                                                                       uiaselect._RECT(1, 2, 30, 40))),
+        uiaselect.EL_GET_CURRENT_PATTERN: ([ctypes.c_int, P],
+                                           lambda pid, out: (seen.setdefault("pattern", pid), 0)[1]),
+        uiaselect.RELEASE: ([], lambda: 0),
+    })
+    backend = uiaselect._ComBackend.__new__(uiaselect._ComBackend)
+    assert backend.process_id(element.pointer) == 4242
+    assert backend.is_password(element.pointer) is True
+    assert backend.control_type(element.pointer) == uiaselect.EDIT_CONTROL
+    assert backend.is_enabled(element.pointer) is True
+    assert backend.bounds(element.pointer) == (1, 2, 30, 40)
+    assert backend.selection(element.pointer) is None          # no pattern pointer came back
+    assert seen["pattern"] == uiaselect.UIA_TEXT_PATTERN_ID      # the int argument arrived
+    uiaselect._release(element.pointer)
+    assert uiaselect.RELEASE in element.calls
+
+
+def test_a_failed_hresult_is_an_oserror(monkeypatch):
+    if hasattr(ctypes, "WINFUNCTYPE"):
+        monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    thing = FakeCom({3: ([ctypes.c_ulong], lambda value: -2147467259)})   # E_FAIL
+    with pytest.raises(OSError, match="80004005"):
+        uiaselect._call(thing.pointer, 3, ctypes.c_ulong(500))
+
+
+def test_any_failure_inside_ui_automation_falls_back():
+    class Broken(Backend):
+        def selection(self, element):
+            raise TypeError("this function takes 1 argument (3 given)")
+
+        def control_type(self, element):
+            raise ctypes.ArgumentError("bad")
+
+    assert uiaselect.read(Broken(), 42).status == "error"
+    assert uiaselect.text_box(Broken(), 42) is None
+
+
+def test_the_prototype_declares_every_argument(monkeypatch):
+    """Linux's ctypes lets extra arguments through; Windows' WINFUNCTYPE does not. Check the count here."""
+    if hasattr(ctypes, "WINFUNCTYPE"):
+        monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    real = uiaselect._prototype
+    declared = []
+    monkeypatch.setattr(uiaselect, "_prototype",
+                        lambda restype, argtypes: (declared.append(list(argtypes)), real(restype, argtypes))[1])
+    thing = FakeCom({5: ([ctypes.c_int, ctypes.c_void_p], lambda a, b: 0)})
+    out = ctypes.c_void_p()
+    uiaselect._call(thing.pointer, 5, ctypes.c_int(7), ctypes.byref(out))
+    assert declared[-1] == [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]

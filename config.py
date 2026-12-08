@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.40.0"
+APP_VERSION = "0.41.1"
 
 
 def config_dir() -> Path:
@@ -60,6 +60,15 @@ DEFAULTS = {
     "record_hotkey": "ctrl+alt+r",
     "clip_fps": 15,
     "clip_microphone": False,
+    # 0.41.0: "none", "mic", "system" (what the computer plays) or "both".
+    # None means "work it out from clip_microphone", for configs from before.
+    "clip_sound": None,
+    # 0.41.0: Tesseract's languages for reading text ("eng+deu"); empty is
+    # Tesseract's default, English. Windows' own OCR uses the display languages.
+    "ocr_languages": "",
+    # 0.41.0, Linux: keep a lab's key in ShadowSnip's own keyring, locked
+    # after every use, so each unlock asks for that keyring's password.
+    "keyring_ask_each_time": False,
     # 0.37.0, Wayland: the pointer drawn into clips, when GStreamer's PipeWire
     # plugin is installed (pwcast.py). Without it, clips are recorded as before.
     "clip_pointer": True,
@@ -387,8 +396,16 @@ def _sanitise(cfg: dict) -> dict:
         "upload_clips",
         "staging_clipboard",
         "recent_text",
+        "keyring_ask_each_time",
     ):
         cfg[flag] = bool(cfg.get(flag))
+    import soundmix
+
+    import ocr
+
+    cfg["ocr_languages"] = ocr.normalise_languages(cfg.get("ocr_languages"))
+    cfg["clip_sound"] = soundmix.normalise(cfg.get("clip_sound"), microphone=cfg["clip_microphone"])
+    cfg["clip_microphone"] = cfg["clip_sound"] in ("mic", "both")
     cfg["auto_copy_extra_blocked"] = normalise_names(cfg.get("auto_copy_extra_blocked"))
     cfg["auto_copy_only_in"] = normalise_names(cfg.get("auto_copy_only_in"))
     # `or ""` rather than a bare str(): a JSON null would otherwise sanitise to

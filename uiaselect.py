@@ -53,6 +53,9 @@ TIMEOUT_MS = 500
 MAX_CHARS = 200_000
 
 UIA_TEXT_PATTERN_ID = 10014
+UIA_VALUE_IS_READ_ONLY = 30046       # UIA_ValueIsReadOnlyPropertyId
+EDIT_CONTROL = 50004                 # UIA_EditControlTypeId
+DOCUMENT_CONTROL = 50030             # UIA_DocumentControlTypeId
 CLSID_CUIAUTOMATION = "{ff48dba4-60ef-4201-aa87-54103eef594e}"
 IID_IUIAUTOMATION = "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}"
 IID_IUIAUTOMATION2 = "{34723aff-0c9d-49d0-9896-7ab52df8cd8a}"
@@ -63,9 +66,13 @@ QUERY_INTERFACE, RELEASE = 0, 2
 UIA_GET_FOCUSED_ELEMENT = 8          # IUIAutomation::GetFocusedElement
 UIA2_PUT_CONNECTION_TIMEOUT = 61     # IUIAutomation2::put_ConnectionTimeout
 UIA2_PUT_TRANSACTION_TIMEOUT = 63    # IUIAutomation2::put_TransactionTimeout
+EL_GET_PROPERTY_VALUE = 10          # IUIAutomationElement::GetCurrentPropertyValue
 EL_GET_CURRENT_PATTERN = 16          # IUIAutomationElement::GetCurrentPattern
 EL_GET_PROCESS_ID = 20               # IUIAutomationElement::get_CurrentProcessId
+EL_GET_CONTROL_TYPE = 21             # IUIAutomationElement::get_CurrentControlType
+EL_GET_IS_ENABLED = 28               # IUIAutomationElement::get_CurrentIsEnabled
 EL_GET_IS_PASSWORD = 35              # IUIAutomationElement::get_CurrentIsPassword
+EL_GET_BOUNDING_RECTANGLE = 43       # IUIAutomationElement::get_CurrentBoundingRectangle
 TP_GET_SELECTION = 5                 # IUIAutomationTextPattern::GetSelection
 RA_GET_LENGTH = 3                    # IUIAutomationTextRangeArray::get_Length
 RA_GET_ELEMENT = 4                   # IUIAutomationTextRangeArray::GetElement
@@ -95,7 +102,7 @@ def read(backend, foreground_pid: int) -> Reading:
     """The focused element's selection, through `backend` (see _ComBackend)."""
     try:
         element = backend.focused()
-    except OSError:
+    except Exception:  # noqa: BLE001 - any failure means "could not read", never a crash
         return Reading("error")
     if element is None:
         return Reading("unsupported")
@@ -105,16 +112,61 @@ def read(backend, foreground_pid: int) -> Reading:
         if foreground_pid and backend.process_id(element) != foreground_pid:
             return Reading("unsupported")
         texts = backend.selection(element)
-    except OSError:
+    except Exception:  # noqa: BLE001 - any failure means "could not read", never a crash
         return Reading("error")
     finally:
-        backend.release(element)
+        _quietly_release(backend, element)
     if texts is None:
         return Reading("unsupported")
     text = "\n".join(t for t in texts if t)
     if not text.strip():
         return Reading("empty")
     return Reading("text", text[:MAX_CHARS])
+
+
+def _quietly_release(backend, element) -> None:
+    try:
+        backend.release(element)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def text_box(backend, foreground_pid: int):
+    """The focused, typeable text box's screen rectangle (left, top, right, bottom), or None (0.41.0).
+
+    For middle-click paste in programs that draw their own text cursor, so
+    Windows has no caret to report. Typeable means an enabled Edit control
+    that is not read-only, or a Document that says outright it is not
+    read-only (a web page is a Document too, and is read-only). Never a
+    password box, and never another program's element.
+    """
+    try:
+        element = backend.focused()
+    except Exception:  # noqa: BLE001 - any failure means "could not read", never a crash
+        return None
+    if element is None:
+        return None
+    try:
+        if backend.is_password(element) or not backend.is_enabled(element):
+            return None
+        if foreground_pid and backend.process_id(element) != foreground_pid:
+            return None
+        kind = backend.control_type(element)
+        read_only = backend.read_only(element)
+        if kind == EDIT_CONTROL and read_only is not True:
+            pass
+        elif kind == DOCUMENT_CONTROL and read_only is False:
+            pass
+        else:
+            return None
+        left, top, right, bottom = backend.bounds(element)
+    except Exception:  # noqa: BLE001 - any failure means "could not read", never a crash
+        return None
+    finally:
+        _quietly_release(backend, element)
+    if right <= left or bottom <= top:
+        return None
+    return (left, top, right, bottom)
 
 
 # -- the COM plumbing (Windows) ----------------------------------------------------------------
@@ -129,12 +181,28 @@ def _guid(text: str) -> _GUID:
     return found
 
 
+def _argtype(value):
+    """The ctypes type to declare for one argument: its own for a plain value, a pointer otherwise."""
+    if isinstance(value, ctypes._SimpleCData) and not isinstance(value, ctypes.c_void_p):
+        return type(value)
+    return ctypes.c_void_p      # byref(...) and COM pointers
+
+
+def _prototype(restype, argtypes):
+    """WINFUNCTYPE on Windows; CFUNCTYPE elsewhere, so the tests can call through a fake vtable."""
+    maker = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+    return maker(restype, *argtypes)
+
+
 def _call(pointer, slot: int, *args):
-    """Call method `slot` of a COM object, raising OSError on a failed HRESULT."""
+    """Call method `slot` of a COM object, raising OSError on a failed HRESULT.
+
+    0.41.1: every argument is declared. A WINFUNCTYPE checks the count on
+    Windows, so declaring only `this` refused every call with arguments
+    (0.40.0's "takes 1 argument (3 given)").
+    """
     vtable = ctypes.cast(pointer, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-    # Every argument here is a ctypes instance or byref(), which ctypes passes
-    # as it is, so only `this` needs declaring.
-    prototype = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)
+    prototype = _prototype(ctypes.c_long, [ctypes.c_void_p, *(_argtype(a) for a in args)])
     result = prototype(vtable[slot])(pointer, *args)
     if result < 0:
         raise OSError(f"UI Automation call failed (0x{result & 0xFFFFFFFF:08x})")
@@ -144,7 +212,7 @@ def _call(pointer, slot: int, *args):
 def _release(pointer) -> None:
     if pointer:
         vtable = ctypes.cast(pointer, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
-        ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtable[RELEASE])(pointer)
+        _prototype(ctypes.c_ulong, [ctypes.c_void_p])(vtable[RELEASE])(pointer)
 
 
 class _ComBackend:
@@ -221,8 +289,47 @@ class _ComBackend:
             _release(pattern)
             _release(unknown)
 
+    def is_enabled(self, element) -> bool:
+        flag = ctypes.c_int()
+        _call(element, EL_GET_IS_ENABLED, ctypes.byref(flag))
+        return bool(flag.value)
+
+    def control_type(self, element) -> int:
+        kind = ctypes.c_int()
+        _call(element, EL_GET_CONTROL_TYPE, ctypes.byref(kind))
+        return int(kind.value)
+
+    def read_only(self, element):
+        """True or False from the Value pattern's IsReadOnly, or None when it has none."""
+        value = _VARIANT()
+        _call(element, EL_GET_PROPERTY_VALUE, ctypes.c_int(UIA_VALUE_IS_READ_ONLY), ctypes.byref(value))
+        try:
+            if value.vt == 11:          # VT_BOOL: VARIANT_TRUE is -1
+                return value.boolean != 0
+            return None
+        finally:
+            ctypes.windll.oleaut32.VariantClear(ctypes.byref(value))
+
+    def bounds(self, element):
+        rect = _RECT()
+        _call(element, EL_GET_BOUNDING_RECTANGLE, ctypes.byref(rect))
+        return (rect.left, rect.top, rect.right, rect.bottom)
+
     def release(self, element) -> None:
         _release(element)
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+class _VARIANT(ctypes.Structure):
+    """Enough of a VARIANT for a VT_BOOL: the type, padding, then the value."""
+
+    _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
+                ("r3", ctypes.c_ushort), ("boolean", ctypes.c_short),
+                ("rest", ctypes.c_byte * (16 - ctypes.sizeof(ctypes.c_short)))]
 
 
 _backend = None
@@ -236,6 +343,6 @@ def backend():
     if _backend is None:
         try:
             _backend = _ComBackend()
-        except OSError:
+        except Exception:  # noqa: BLE001 - UI Automation unusable here: copy on select uses Ctrl+C
             _backend = False
     return _backend or None

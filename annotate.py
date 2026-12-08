@@ -2124,7 +2124,8 @@ class AnnotCanvas(QWidget):
                 words, error = ocr.recognise(png), ""
             except Exception as exc:  # noqa: BLE001 - shown to the user, never raised
                 words, error = None, str(exc)
-            box["result"] = (key, words, error)  # a plain dict: no Qt from this thread
+            # 0.41.0: a read that looks like the wrong language says so.
+            box["result"] = (key, words, error, ocr.last_hint())  # a plain dict: no Qt from this thread
 
         threading.Thread(target=work, name="shadowsnip-ocr", daemon=True).start()
         self._ocr_timer.start()
@@ -2139,9 +2140,11 @@ class AnnotCanvas(QWidget):
         if not self._ocr_boxes:
             self._ocr_timer.stop()
 
-    def _on_text_read(self, key, words, error) -> None:
+    def _on_text_read(self, key, words, error, hint: str = "") -> None:
         if key != self._reading_key:
             return  # the snip changed while it was being read; that read is stale
+        if hint and words is not None:
+            self.notice.emit(hint)
         self._reading_key = None
         if words is None:
             self._text_error = error or "No text could be read."

@@ -353,6 +353,18 @@ as, Show in folder and Remove work on the video. Exported reports show the
 poster with a caption naming the clip, since a report file cannot carry a
 video; the clip stays in the lab folder.
 
+**Sound in clips** (Settings, Snipping; 0.41.0) is **No sound** by default.
+**The microphone** records it as before. **What the computer plays** records
+the system sound: a video, a voice prompt, an alert an exploit sets off. **The
+microphone and what the computer plays** mixes the two. System sound is read
+with the `soundcard` package (in requirements.txt and the release builds):
+WASAPI loopback on Windows, the default output's monitor through PulseAudio
+or PipeWire on Linux. Where it cannot be read, those two choices are greyed
+out with the reason, and a clip that asked for them records without it (or
+with just the microphone) and says so. The bar shows what is recording. Pause
+leaves the sound out too, and it stays in step with the picture even through
+stretches of silence.
+
 **Mark up** (beside Trim, 0.19.0) draws on the clip: arrows, lines, boxes,
 labels, numbered steps, callouts, the pen and highlighter, spotlight, magnify,
 blur boxes and Redact, with the same tools and colours as a snip. Pause on the
@@ -473,6 +485,14 @@ Reading the text needs an OCR engine:
   is installed and the Windows engine is not available.
 
 Nothing leaves your machine: both engines run locally.
+
+**Text languages** (Settings, Snipping; 0.41.0) tells Tesseract which
+languages to read, as codes joined with `+` (`eng+deu`). Empty is
+Tesseract's default, English; each language needs its pack
+(`sudo apt install tesseract-ocr-deu`). When much of a read comes back
+unsure, the Text tool says so and suggests the pack, since text in a
+language Tesseract was not given reads as noise. Windows' own engine uses
+your display languages and ignores this.
 
 ### Quick redact
 
@@ -652,6 +672,13 @@ same guards as copy on select apply: never into a password manager, a
 program that cannot be identified, or **Never copy from**, and not into
 consoles, VMs or remote sessions while those are skipped. Copy on select has
 to be on, since it is the same mouse hook.
+
+Since 0.41.0 it also works in programs that draw their own text cursor,
+where Windows has none to report (some Qt, Java and game-engine apps): UI
+Automation is asked, a few times a second while middle-click paste is on,
+where the focused text box is. Only an enabled, writable edit box counts,
+never a password box, a read-only one or a web page. **Read selections with**
+set to Ctrl+C only leaves this out.
 
 ### Keeping copied text for the report (0.33.0)
 
@@ -1294,6 +1321,14 @@ libsecret-tools`) if that is what is there. Without a running keyring the
 menu item does not appear. A key that does not open the lab's files is
 refused, so an edited or stale keyring item cannot open the lab wrongly.
 
+**Ask for the keyring password at every unlock** (Settings > Labs, 0.41.0)
+closes the gap for labs that need it: the key goes into a keyring of
+ShadowSnip's own, labelled "ShadowSnip", instead of your login keyring. The
+first time, the keyring asks you to choose its password. ShadowSnip locks it
+again after every use, so each unlock asks for that password. It applies when
+you turn keyring unlock on for a lab (turn it off and on again to move a lab
+already set up), and needs `secretstorage`.
+
 What stays the same: unless names are hidden, every file keeps its name, so
 the folder still shows `004_2026-11-18_10-23-00.png` and how many snips there
 are, just not what is in them. Everything inside ShadowSnip works as before: the list, the viewer,
@@ -1477,6 +1512,32 @@ On Windows, three options, least to most portable: from source with
 `ShadowSnip.exe`. The exe is the one to hand to anyone else. On Linux,
 `install.sh` sets up either a clone of the repository or the release binary.
 See `BUILD.md` for building both and for starting ShadowSnip at login.
+
+## Diagnostics (0.41.0)
+
+**Diagnostics...** in the tray menu runs checks that only your own desktop
+can answer, and builds them into a plain-text report to copy or save and
+send with a bug report:
+
+- **This computer**: versions, the session, screens and scaling, a remote
+  session, which unlock method, text reading and system sound are available,
+  and the video codecs on offer.
+- **Read a selection** (Windows): five seconds to click into a program and
+  select some text, then whether UI Automation could read it, and how fast.
+  Run it in each program you use; it shows which ones copy on select can
+  read without a keystroke.
+- **Watch the clipboard**: for a minute, which program changes the
+  clipboard and when, and how many changes came within 120 ms of the one
+  before: the race copy on select can lose to a VM's or Remote Desktop's
+  clipboard sync.
+- **Try unlocking**: asks Windows Hello (or the keyring) for a test
+  signature, as unlocking an encrypted lab does.
+- **Listen to the sound**: three seconds of what the computer plays, and how
+  loud it was.
+
+The report never holds selected text, clipboard contents or anything from a
+lab: a selection is reported by its length, a clipboard change by the
+program and the kinds of data.
 
 ## Known limits
 
