@@ -13,6 +13,16 @@ three never disagree about order: the findings summary first, then the report
 top to bottom, each finding block under its section's heading followed by the
 snips, notes and command output filed there.
 
+## Linked snips (0.39.0, 0.40.0)
+
+A snip that was uploaded can be shown from its link instead of embedded whole
+(`export(..., links=True)`). The web page shows it straight from the link
+(0.39.0). Word and PDF (0.40.0) cannot show a picture from a link, so they
+embed a small thumbnail (`THUMB_PX` wide at most) with a "Full size" link to
+the upload under it, and the thumbnail itself is clickable too. The file
+stays small; the full pictures stay on your server. Snips that were not
+uploaded are embedded whole as always.
+
 The Word export needs python-docx (in requirements.txt). It is imported only
 when used, so ShadowSnip runs without it and says what to install if it is
 missing.
@@ -28,6 +38,8 @@ from pathlib import Path
 import lab
 
 EXPORT_FORMATS = ("html", "docx", "pdf")
+# 0.40.0: a linked snip's thumbnail in Word and PDF, in pixels at most.
+THUMB_PX = 480
 # What goes in: the whole lab, or (0.15.0) only the findings and their evidence.
 EXPORT_SCOPES = ("full", "findings")
 FORMAT_NAMES = {"html": "Web page", "docx": "Word document", "pdf": "PDF"}
@@ -241,14 +253,16 @@ def export(folder: Path, fmt: str, target: Path | None = None, scope: str = "ful
            meta: dict | None = None, template=None, links: bool = False) -> Path:
     """Write the report for the lab in `folder`. Returns the file written.
 
-    `links` (0.39.0, the web page only): a snip that was uploaded is shown from
-    its link rather than embedded, so the page stays small and the pictures
-    stay on your server. Snips that were not uploaded are embedded as before.
+    `links`: a snip that was uploaded is shown from its link rather than
+    embedded whole, so the file stays small and the pictures stay on your
+    server: on the web page from the link itself (0.39.0), in Word and PDF as
+    a thumbnail that links to it (0.40.0). Snips that were not uploaded are
+    embedded as before.
     """
     if fmt not in EXPORT_FORMATS:
         raise ExportError(f"unknown export format '{fmt}'")
     data = model(folder, scope, meta)
-    data["links"] = bool(links) and fmt == "html"
+    data["links"] = bool(links)
     if scope == "findings" and not data["findings"]:
         raise ExportError(
             "This lab has no findings yet. Right-click a section in the Outline "
@@ -595,8 +609,12 @@ def docx_available() -> bool:
         return False
 
 
-def _picture_stream(path: str):
-    """The image as something Word can hold (PNG or JPEG), and its pixel size."""
+def _picture_stream(path: str, most: int = 0):
+    """The image as something Word can hold (PNG or JPEG), and its pixel size.
+
+    `most` (0.40.0): scaled down to at most this many pixels wide, for a
+    linked snip's thumbnail.
+    """
     from PIL import Image
 
     import vault
@@ -604,12 +622,64 @@ def _picture_stream(path: str):
     data = vault.read(path)
     with Image.open(io.BytesIO(data)) as img:
         size = img.size
+        if most and img.width > most:
+            height = max(1, round(img.height * most / img.width))
+            small = img.convert("RGBA" if "A" in img.getbands() else "RGB").resize(
+                (most, height), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            small.save(buf, "PNG")
+            buf.seek(0)
+            return buf, small.size
         if img.format in ("PNG", "JPEG"):
             return io.BytesIO(data), size
         buf = io.BytesIO()
         img.convert("RGBA" if "A" in img.getbands() else "RGB").save(buf, "PNG")
         buf.seek(0)
         return buf, size
+
+
+def linked(data: dict, block: dict) -> str:
+    """The upload link a snip is shown from in this export, or "" (0.40.0)."""
+    return block.get("url", "") if data.get("links") else ""
+
+
+def _docx_hyperlink(paragraph, url: str, text: str):
+    """A clickable link run in a python-docx paragraph (python-docx has no API for one)."""
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    rel = paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), rel)
+    run = OxmlElement("w:r")
+    props = OxmlElement("w:rPr")
+    colour = OxmlElement("w:color")
+    colour.set(qn("w:val"), "2F6FD0")
+    underline = OxmlElement("w:u")
+    underline.set(qn("w:val"), "single")
+    size = OxmlElement("w:sz")
+    size.set(qn("w:val"), "18")
+    props.extend([colour, underline, size])
+    run.append(props)
+    label = OxmlElement("w:t")
+    label.text = text
+    label.set(qn("xml:space"), "preserve")
+    run.append(label)
+    link.append(run)
+    paragraph._p.append(link)
+    return rel
+
+
+def _docx_picture_link(run, rel: str) -> None:
+    """Make the picture in `run` open the link with relationship `rel` when clicked."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    for doc_pr in run._r.iter(qn("wp:docPr")):
+        click = OxmlElement("a:hlinkClick")
+        click.set(qn("r:id"), rel)
+        doc_pr.append(click)
 
 
 # -- Word templates (0.17.0) -----------------------------------------------------------------
@@ -897,13 +967,20 @@ def to_docx(data: dict, template=None) -> bytes:
             try:
                 if not block["path"]:
                     raise FileNotFoundError(block["label"])
-                stream, (w, h) = _picture_stream(block["path"])
+                url = linked(data, block)
+                stream, (w, h) = _picture_stream(block["path"], most=THUMB_PX if url else 0)
             except Exception:  # noqa: BLE001 - a missing image is reported in place
                 doc.add_paragraph().add_run(f"Snip {block['label']}: {MISSING}").italic = True
                 continue
             # 96 dpi to inches, never wider than the page.
             width = min(Inches(w / 96), usable)
             doc.add_picture(stream, width=width)
+            if url:
+                # 0.40.0: a thumbnail, clickable, with the full-size link under it.
+                picture_run = doc.paragraphs[-1].runs[-1]
+                full = doc.add_paragraph()
+                rel = _docx_hyperlink(full, url, "Full size: " + url)
+                _docx_picture_link(picture_run, rel)
             caption = doc.add_paragraph()
             caption.add_run(block["label"]).bold = True
             rest = " - ".join(x for x in (block["time"], block["caption"], _clip_line(block)) if x)

@@ -216,6 +216,10 @@ class PreviewWindow(QWidget):
         self._copy_again = None
         self._caption_cb = None
         self._section_text = ""
+        # 0.40.0: the section a note was started in. Set when the note box
+        # goes from empty to holding text, so a note begun in "Recon" and sent
+        # after moving on to "Exploit" still lands in "Recon".
+        self._note_started_in = None
         self._edit_pending = False
         self.setObjectName("Root")
         self.setWindowTitle("ShadowSnip")
@@ -543,6 +547,7 @@ class PreviewWindow(QWidget):
             "Notes for the writeup. Ctrl+Enter files them."
         )
         self.note_edit.setFixedHeight(72)
+        self.note_edit.textChanged.connect(self._note_text_changed)
 
         self.btn_note = QPushButton("Add note")
         self.btn_note.clicked.connect(self._emit_note)
@@ -853,6 +858,18 @@ class PreviewWindow(QWidget):
 
     def clear_note(self) -> None:
         self.note_edit.clear()
+        self._note_started_in = None
+
+    def _note_text_changed(self) -> None:
+        """Remember the section when a note starts; forget it when emptied."""
+        if not self.note_edit.toPlainText().strip():
+            self._note_started_in = None
+        elif self._note_started_in is None:
+            self._note_started_in = self._section_text
+
+    def note_started_in(self):
+        """The section the note in the box was begun in, or None."""
+        return self._note_started_in
 
     def _emit_note(self) -> None:
         if not self.lab_panel.isVisible():

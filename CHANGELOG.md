@@ -1,6 +1,55 @@
 # Changelog
 
-## Latest: 0.39.0
+## Latest: 0.40.0
+
+Lab and notes polish, links in Word and PDF, safer copy on select.
+
+**Changed**: **the note box under the picture keeps its section**, as the
+quick-note box has since 0.39.0: a note goes in the section you were in
+when you started typing it, even if the section changes before you send it.
+
+**Added**: **Stop a lab after** a number of hours with nothing snipped or
+noted into it (Settings > Labs; off by default). Counted from the lab's own
+activity on the wall clock, so time asleep counts and a lab left running
+across a restart is still caught. A clip being recorded holds it off.
+
+**Added**: **Largest clip in an encrypted lab** (Settings, Snipping; 512 MB
+by default). An encrypted lab's clip is recorded into memory, so it now
+stops itself there rather than using up the computer's memory. The roadmap
+asked for encrypting it in chunks as it records instead; PySide hands a
+Python QIODevice's `writeData` binary data as a C string cut at the first
+zero byte, so a Python device cannot receive the clip, and that stays open.
+
+**Added**: **Word and PDF exports that link to uploaded snips**. With
+**Show uploaded snips from their links**, an uploaded snip is embedded as a
+thumbnail (480 px wide at most) with a **Full size** link under it, and the
+thumbnail itself is a link. The file stays small. Snips that were not
+uploaded are embedded whole as before.
+
+**Added**: **copy on select reads selections through UI Automation** on
+Windows, so in most programs nothing is typed at all. **Read selections
+with** in Settings: UI Automation then Ctrl+C (default), UI Automation only,
+or Ctrl+C only. A password box is never read and gets no Ctrl+C either; every
+call is bounded to half a second. Plain ctypes, no new dependency.
+
+**Changed**: **Remote Desktop's clipboard sync is trusted only inside a
+remote session**. `rdpclip.exe` owning the clipboard counted as your copy
+anywhere; now only when ShadowSnip runs in a Remote Desktop session
+(`SM_REMOTESESSION`). VM tools and the host-side clients are trusted as
+before.
+
+**Fixed**: with **Keep text copied with Ctrl+C too** on and the window
+open, keeping a copy raised an error instead of saying so on the status
+line (0.39.0).
+
+New: `uiaselect.py`; `lablock.IdleStop`, `lablock.newest_activity`;
+`report.THUMB_PX`, `report.linked`; `autocopy.sync_trusted`,
+`autocopy.remote_session`; `recorder.Recorder(memory_limit_mb=)`,
+`held_bytes`, `over_memory_limit`, `stopped_for_size`;
+`preview.note_started_in`; settings `lab_autostop_hours`,
+`clip_memory_limit_mb`, `auto_copy_method`.
+
+## 0.39.0
 
 Uploads wider, redactions and notes, clipboard polish.
 

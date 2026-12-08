@@ -46,6 +46,8 @@ def _read_back(monkeypatch, owner_process, cfg=None):
     monkeypatch.setattr(autocopy, "_process_name",
                         lambda window: {101: "notepad.exe", 202: owner_process}[window])
     monkeypatch.setattr(autocopy, "_clipboard_text", lambda: "10.10.10.3")
+    # 0.40.0: rdpclip is trusted only inside a remote session, which this is.
+    monkeypatch.setattr(autocopy, "remote_session", lambda: True)
     copied = []
     copy.copied.connect(lambda text, kind: copied.append(text))
     copy._read_back(before=1, kind="selection", target_window=101)

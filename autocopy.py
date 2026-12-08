@@ -61,6 +61,16 @@ clipboard to the other side, often inside the read-back. The owner check then
 saw a stranger and threw the clip away. With `auto_copy_trust_sync` on (the
 default), a known sync helper counts as the owner. Everything else still has
 to hold: the sequence number moved, focus did not, and the text is new.
+0.40.0 narrows that: rdpclip.exe, the session-side helper, is trusted only
+when ShadowSnip itself runs inside a remote session (`SM_REMOTESESSION`).
+
+UI Automation (0.40.0). Before any keystroke, `auto_copy_method` "auto" (the
+default) or "uia" asks UI Automation for the focused element's selection
+(uiaselect.py). Where it can read one, the text goes onto the clipboard
+directly and no Ctrl+C is typed at all. A password box ends the copy there.
+Where UI Automation reads nothing, "auto" falls back to Ctrl+C as before and
+"uia" leaves it. Every guard above (blocked programs, consoles, Explorer,
+modifiers) applies before either.
 
 The hook callback itself does nothing but record state. Windows silently
 unhooks a low-level hook whose callback overruns `LowLevelHooksTimeout`, so
@@ -77,6 +87,7 @@ from ctypes import wintypes
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+import uiaselect
 from config import without_exe
 
 if sys.platform == "win32":
@@ -257,6 +268,31 @@ SYNC_HELPERS = {
     "virtualboxvm.exe",
 }
 
+# 0.40.0: the session-side Remote Desktop helper is trusted only inside a
+# remote session. Outside one it has no clipboard to carry, so a clipboard it
+# owns there is not a copy from the program in front.
+SESSION_ONLY_HELPERS = {"rdpclip.exe"}
+SM_REMOTESESSION = 0x1000
+
+
+def remote_session() -> bool:
+    """Whether ShadowSnip is running inside a Remote Desktop session (Windows)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        return bool(_user32.GetSystemMetrics(SM_REMOTESESSION))
+    except OSError:
+        return False
+
+
+def sync_trusted(process, remote: bool) -> bool:
+    """Whether a clipboard owned by `process` counts as the copy's own (0.27.0, narrowed 0.40.0)."""
+    name = str(process or "").lower()
+    if name not in SYNC_HELPERS:
+        return False
+    return remote or name not in SESSION_ONLY_HELPERS
+
+
 # How long a copy that found Shift down waits for it to be let go (0.27.0).
 SHIFT_WAIT_MS = 2000
 SHIFT_POLL_MS = 25
@@ -402,6 +438,8 @@ class AutoCopy(QObject):
         self._clicks = 0
         self._run = _ClickRun()
         self._last_text: str | None = None
+        # 0.40.0: how the last selection was read, "uia" or "keystroke".
+        self.last_method = ""
         # One pending click copy at a time. A second click schedules a word
         # copy; a third click in the same run must replace it with a line
         # copy, not add a second Ctrl+C beside it.
@@ -625,12 +663,40 @@ class AutoCopy(QObject):
             if process in GUEST_PROCESSES:
                 return
 
+        # 0.40.0: read the selection through UI Automation where it can be,
+        # so no keystroke is typed at all (uiaselect.py).
+        method = uiaselect.normalise_method(self._cfg.get("auto_copy_method"))
+        if method != "keystroke":
+            reading = self._read_uia(window)
+            if reading.status == "text":
+                self._deliver_uia(reading.text, kind)
+                return
+            if reading.status == "password" or method == "uia":
+                return
+
         before = _clipboard_sequence()
         _send_ctrl_c()
         # Give the target application a moment to answer the keystroke.
         QTimer.singleShot(
             READ_BACK_MS, lambda: self._read_back(before, kind, window)
         )
+
+    def _read_uia(self, window) -> "uiaselect.Reading":
+        found = uiaselect.backend()
+        if found is None:
+            return uiaselect.Reading("unsupported")
+        return uiaselect.read(found, _window_pid(window))
+
+    def _deliver_uia(self, text: str, kind: str) -> None:
+        """A selection read through UI Automation: onto the clipboard, then reported."""
+        if self._cfg.get("auto_copy_dedupe", True) and text == self._last_text:
+            return
+        from PySide6.QtGui import QGuiApplication
+
+        self.last_method = "uia"
+        QGuiApplication.clipboard().setText(text)
+        self._last_text = text
+        self.copied.emit(text, kind)
 
     def _wait_for_shift(self, kind: str) -> None:
         if not self._cfg.get("auto_copy_shift_click", True):
@@ -700,6 +766,7 @@ class AutoCopy(QObject):
             # announcing it every time turns a useful confirmation into noise.
             return
         self._last_text = text
+        self.last_method = "keystroke"
         self.copied.emit(text, kind)
 
     def _sync_owns_clipboard(self) -> bool:
@@ -710,7 +777,7 @@ class AutoCopy(QObject):
             owner = _user32.GetClipboardOwner()
         except OSError:
             return False
-        return bool(owner) and _process_name(owner) in SYNC_HELPERS
+        return bool(owner) and sync_trusted(_process_name(owner), remote_session())
 
 
 # -- Win32 helpers ---------------------------------------------------------

@@ -166,3 +166,13 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         )
     if len(reports) > 10:
         terminalreporter.write_line(f"::error title=More failures::{len(reports) - 10} more failed; see the log.")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_ui_automation(monkeypatch):
+    """0.40.0: copy on select asks UI Automation first. On a Windows runner that
+    would read whatever really has focus, so tests get no backend unless they
+    bring a stand-in (tests/test_copy_safer.py)."""
+    import uiaselect
+
+    monkeypatch.setattr(uiaselect, "backend", lambda: None)
