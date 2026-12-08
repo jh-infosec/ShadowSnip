@@ -308,9 +308,10 @@ class ExportDialog(QDialog):
 
     def __init__(self, fmt: str, scope: str, findings: int, docx_ok: bool = True, parent=None,
                  encrypted: bool = False, meta: dict | None = None, template: str = "",
-                 lab_name: str = "", summary: str = "", draft: str = ""):
+                 lab_name: str = "", summary: str = "", draft: str = "", uploaded: int = 0):
         super().__init__(parent)
         self.setWindowTitle("Export report")
+        self._uploaded = int(uploaded)
         self.setMinimumWidth(520)
         meta = dict(meta or {})
         self._lab_name = lab_name
@@ -361,6 +362,12 @@ class ExportDialog(QDialog):
             hint.setObjectName("FieldLabel")
             layout.addWidget(hint)
 
+        # 0.39.0: a web page can show uploaded snips from their links.
+        self.links = QCheckBox(f"Show uploaded snips from their links ({self._uploaded} uploaded)")
+        self.links.setToolTip("Web page only. The page stays small and the pictures stay on your server; "
+                              "snips that were not uploaded are embedded as usual.")
+        self.links.setVisible(self._uploaded > 0)
+        layout.addWidget(self.links)
         self._build_front_matter(layout, meta, template)
         self._build_summary(layout, summary, draft)
         for button in self.format_buttons.values():
@@ -386,6 +393,10 @@ class ExportDialog(QDialog):
     def values(self) -> tuple[str, str]:
         fmt = next(key for key, button in self.format_buttons.items() if button.isChecked())
         return fmt, "findings" if self.scope_findings.isChecked() else "full"
+
+    def use_links(self) -> bool:
+        fmt = self.values()[0]
+        return self._uploaded > 0 and fmt == "html" and self.links.isChecked()
 
     # -- the front matter and the Word template (0.17.0) -----------------------------------
     def _build_front_matter(self, layout, meta: dict, template: str) -> None:
@@ -509,6 +520,8 @@ class ExportDialog(QDialog):
         self._sync_front_matter()
 
     def _sync_front_matter(self, *_args) -> None:
+        if hasattr(self, "links"):
+            self.links.setEnabled(self.format_buttons["html"].isChecked())
         if not hasattr(self, "template_row"):
             return
         import report

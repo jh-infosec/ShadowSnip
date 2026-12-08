@@ -1,6 +1,58 @@
 # Changelog
 
-## Latest: 0.38.0
+## Latest: 0.39.0
+
+Uploads wider, redactions and notes, clipboard polish.
+
+**Added**: **clips upload too**, under the same rule as snips (every one, or
+only the large ones), with the link copied and kept with the clip in a lab.
+**Upload video clips too** in Settings turns it off.
+
+**Added**: **a web page export that uses the uploaded links**. With snips
+uploaded, Export report offers **Show uploaded snips from their links**: the
+page shows those from your server (each picture links to its file) instead
+of embedding them, so it stays small. Snips that were not uploaded are
+embedded as before; Word and PDF always embed.
+
+**Added**: **WebDAV** as a third upload target: Nextcloud, ownCloud, a NAS,
+Apache or nginx with DAV. Folders are made as needed; HTTP Basic sign-in over
+https only, with the password kept like the S3 secret key (DPAPI on
+Windows, the keyring on Linux).
+
+**Added**: **grow a redaction** after drawing it. Select one and drag a
+corner outwards. A corner dragged inwards does nothing, and a saved record is
+united with the redaction, so it can only ever cover more. Undo takes it
+back.
+
+**Changed**: **a note written about a snip goes in that snip's section**, so
+it sits under its evidence in lab.md instead of in whatever section you have
+moved on to, with a reference back. Settings > Labs turns it off. And the
+quick-note box files a note in the section it opened in, even if the
+section changes while you type.
+
+**Added**: **Ctrl+C text in a lab's Copied list**, when asked (Settings,
+Copy on select), in a lab that keeps copied text. Text a password manager
+marks as secret (`ExcludeClipboardContentFromMonitorProcessing`,
+`CanIncludeInClipboardHistory` 0 and the like on Windows,
+`x-kde-passwordManagerHint` on Linux) is never kept, and on Windows nor is
+text from a program on the block list or one that cannot be named.
+
+**Added**: **copied text in the recent strip**: a **Copied text** button
+beside the thumbnails lists the last eight texts copy on select copied;
+pick one to copy it again. Kept in memory only and forgotten when ShadowSnip
+closes. Settings > Appearance turns it off.
+
+**Added**: **Only copy in**, an allow-list for copy on select: filled in,
+it works only in those programs. Empty, it works everywhere, as before. The
+block list and the password-manager guard still win.
+
+New: `annotate.Grow`, `annotate.grown`; `upload.webdav_put`;
+`report.export(links=)`; `clipboard.marked_secret`, `owner_process`;
+`autocopy.allowed`; `lab.add_note(section=)`; settings `upload_clips`,
+`webdav_url`, `webdav_user`, `note_follows_snip`, `staging_clipboard`,
+`recent_text`, `auto_copy_only_in`.
+
+## 0.38.0
 
 Mark-up and clips, Sway and Hyprland, upload and folder hotkeys.
 

@@ -13,6 +13,9 @@ larger than a size you choose.
   agent, never a password: `BatchMode=yes` makes it fail rather than ask.
   The snip goes into a remote folder, and the link is your web address for
   that folder plus the file's name, so the server must already serve it.
+* **WebDAV** (0.39.0): Nextcloud, ownCloud, a NAS, Apache or nginx with
+  DAV. HTTP Basic sign-in over https only; the password is kept like the S3
+  secret key. The link is your web address, or the WebDAV address itself.
 * **S3-compatible** storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO,
   Wasabi), with a signed PUT (AWS Signature Version 4) in plain Python. The
   access key id is a setting; the secret key is kept by secretstore.py
@@ -36,6 +39,7 @@ says why.
 
 from __future__ import annotations
 
+import base64
 import datetime as _dt
 import hashlib
 import hmac
@@ -48,8 +52,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-TARGETS = ("off", "sftp", "s3")
+TARGETS = ("off", "sftp", "s3", "webdav")
 SECRET_NAME = "s3_secret"
+WEBDAV_SECRET = "webdav_password"
 TIMEOUT = 60
 CONTENT_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
                  "gif": "image/gif", "mp4": "video/mp4"}
@@ -63,7 +68,7 @@ class UploadError(RuntimeError):
 def wanted(cfg: dict, size: int, encrypted_lab: bool) -> tuple[bool, str]:
     """(upload this snip?, why not when it is not and the user should hear it)."""
     target = cfg.get("upload_target", "off")
-    if target not in ("sftp", "s3"):
+    if target not in ("sftp", "s3", "webdav"):
         return False, ""
     if cfg.get("upload_when", "large") == "large" and size < int(cfg.get("upload_large_kb", 4096)) * 1024:
         return False, ""
@@ -97,6 +102,8 @@ def link_for(cfg: dict, path: str) -> str:
     if cfg.get("upload_target") == "s3":
         endpoint = str(cfg.get("s3_endpoint", "")).rstrip("/")
         return f"{endpoint}/{cfg.get('s3_bucket', '')}/{quoted}"
+    if cfg.get("upload_target") == "webdav":
+        return f"{str(cfg.get('webdav_url', '')).rstrip('/')}/{quoted}"
     raise UploadError("there is no web address to make a link from: set one in Settings")
 
 
@@ -211,6 +218,52 @@ def s3_put(cfg: dict, remote: str, data: bytes, content_type: str, secret: str,
         raise UploadError(f"the S3 server answered {status}")
 
 
+# -- WebDAV (0.39.0) ----------------------------------------------------------------------------------
+def _https_only(url: str, what: str) -> urllib.parse.ParseResult:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1")):
+        raise UploadError(f"the {what} must be an https:// address")
+    return parsed
+
+
+def webdav_put(cfg: dict, remote: str, data: bytes, content_type: str, password: str,
+               opener=urllib.request.urlopen) -> None:
+    """MKCOL each folder (one that is already there answers 405, which is fine), then PUT the file.
+
+    Nextcloud, ownCloud, Apache mod_dav, nginx with dav, and most NAS boxes.
+    Signs in with HTTP Basic over https only, so the password is never sent in
+    the clear; the password itself is kept by secretstore, not in config.json.
+    """
+    base = str(cfg.get("webdav_url", "")).strip().rstrip("/")
+    _https_only(base, "WebDAV address")
+    user = str(cfg.get("webdav_user", "")).strip()
+    if not base or not user or not password:
+        raise UploadError("the WebDAV address, user or password is not set")
+    token = base64.b64encode(f"{user}:{password}".encode("utf-8")).decode("ascii")
+    parts = remote.split("/")
+
+    def call(method: str, path: str, body: bytes | None = None, ok=(200, 201, 204)):
+        request = urllib.request.Request(f"{base}/{urllib.parse.quote(path, safe='/')}", data=body, method=method)
+        request.add_header("Authorization", f"Basic {token}")
+        if body is not None:
+            request.add_header("Content-Type", content_type)
+        try:
+            with opener(request, timeout=TIMEOUT) as answer:
+                status = int(getattr(answer, "status", 200))
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        except (urllib.error.URLError, OSError) as exc:
+            raise UploadError(f"the WebDAV server could not be reached ({exc})") from exc
+        if status in (401, 403):
+            raise UploadError(f"the WebDAV server refused the sign-in ({status})")
+        if status not in ok:
+            raise UploadError(f"the WebDAV server answered {status} to {method}")
+
+    for depth in range(1, len(parts)):
+        call("MKCOL", "/".join(parts[:depth]), ok=(200, 201, 204, 301, 405))
+    call("PUT", remote, data)
+
+
 # -- one upload -----------------------------------------------------------------------------------------
 def send(cfg: dict, filename: str, data: bytes, lab_dir: str = "", secret: str | None = None) -> str:
     """Upload one snip and return its link. Raises UploadError. Blocking: run it off the UI thread."""
@@ -229,6 +282,16 @@ def send(cfg: dict, filename: str, data: bytes, lab_dir: str = "", secret: str |
                 raise UploadError(f"the S3 secret key could not be read ({exc})") from exc
         ext = Path(filename).suffix.lstrip(".").lower()
         s3_put(cfg, remote, data, CONTENT_TYPES.get(ext, "application/octet-stream"), secret)
+    elif target == "webdav":
+        if secret is None:
+            import secretstore
+
+            try:
+                secret = secretstore.get(WEBDAV_SECRET)
+            except secretstore.SecretError as exc:
+                raise UploadError(f"the WebDAV password could not be read ({exc})") from exc
+        ext = Path(filename).suffix.lstrip(".").lower()
+        webdav_put(cfg, remote, data, CONTENT_TYPES.get(ext, "application/octet-stream"), secret)
     else:
         raise UploadError("no upload target is set")
     return link

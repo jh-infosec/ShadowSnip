@@ -269,6 +269,19 @@ class Shift:
     dy: float
 
 
+@dataclass
+class Grow:
+    """A redaction made larger after it was drawn (0.39.0).
+
+    `rect` is the area it should cover; the redaction becomes its current
+    area united with it, so a Grow can only ever cover more, whatever a
+    saved record says.
+    """
+    id: int
+    target: int
+    rect: QRect
+
+
 def shifted(op, dx: float, dy: float):
     """A copy of a Stroke or Redact moved by (dx, dy) image pixels."""
     if isinstance(op, Stroke):
@@ -277,6 +290,26 @@ def shifted(op, dx: float, dy: float):
     if isinstance(op, Redact):
         return Redact(op.id, QRect(op.rect).translated(round(dx), round(dy)), op.mode, op.batch)
     return op
+
+
+def _corners(rect: QRectF) -> list[QPointF]:
+    """Top left, top right, bottom right, bottom left."""
+    return [rect.topLeft(), rect.topRight(), rect.bottomRight(), rect.bottomLeft()]
+
+
+def grown(rect: QRect, corner: int, point: QPointF) -> QRect:
+    """`rect` with one corner dragged to `point`, united with itself: it can only get bigger."""
+    r = QRectF(rect)
+    x, y = point.x(), point.y()
+    if corner == 0:
+        r.setTopLeft(QPointF(min(x, r.left()), min(y, r.top())))
+    elif corner == 1:
+        r.setTopRight(QPointF(max(x, r.right()), min(y, r.top())))
+    elif corner == 2:
+        r.setBottomRight(QPointF(max(x, r.right()), max(y, r.bottom())))
+    else:
+        r.setBottomLeft(QPointF(min(x, r.left()), max(y, r.bottom())))
+    return r.toAlignedRect().united(rect)
 
 
 @dataclass
@@ -356,15 +389,17 @@ class AnnotationDoc:
         return current
 
     def placed(self, op):
-        """A pen line, highlight or redaction where it is now: as drawn, plus every Shift (0.38.0)."""
+        """A pen line, highlight or redaction where it is now: as drawn, then every Shift
+        (0.38.0) and, for a redaction, every Grow (0.39.0), in the order they were made."""
         if not isinstance(op, (Stroke, Redact)):
             return op
-        dx = dy = 0.0
+        now = op
         for later in self.ops:
             if isinstance(later, Shift) and later.target == op.id:
-                dx += later.dx
-                dy += later.dy
-        return shifted(op, dx, dy) if (dx or dy) else op
+                now = shifted(now, later.dx, later.dy)
+            elif isinstance(later, Grow) and later.target == op.id and isinstance(now, Redact):
+                now = Redact(now.id, QRect(now.rect).united(QRect(later.rect)), now.mode, now.batch)
+        return now
 
     def marks(self, hidden=()) -> list:
         """The visible marks, as they are now, oldest first."""
@@ -464,7 +499,7 @@ class AnnotationDoc:
         painter = None
         spotlit = False
         for op in self.ops:
-            if op.id in skip or isinstance(op, (Crop, Erase, Restyle, Change, Shift)):
+            if op.id in skip or isinstance(op, (Crop, Erase, Restyle, Change, Shift, Grow)):
                 continue
             op = self.placed(op)
             if isinstance(op, Mark):
@@ -1855,7 +1890,24 @@ class AnnotCanvas(QWidget):
         op = self.doc.find(self._selected)
         return self.doc.placed(op) if isinstance(op, (Stroke, Redact)) else None
 
+    def _redaction_corner_at(self, pos: QPointF):
+        """Which corner of the selected redaction is under the pointer (0.39.0): 0-3, or None."""
+        op = self.selected_drawn()
+        if not isinstance(op, Redact):
+            return None
+        for index, corner in enumerate(_corners(QRectF(op.rect))):
+            if (self.to_widget(corner) - pos).manhattanLength() <= HANDLE_SIZE + 2:
+                return index
+        return None
+
     def _start_grab(self, pos: QPointF, point: QPointF) -> None:
+        corner = self._redaction_corner_at(pos)
+        if corner is not None:
+            # 0.39.0: a redaction's corners only ever make it bigger.
+            op = self.selected_drawn()
+            self._grab = {"id": op.id, "part": "grow", "corner": corner, "op": op,
+                          "rect": QRect(op.rect), "start": point}
+            return
         handle = self._handle_at(pos)
         mark = self.selected_mark() if handle else self._mark_under(pos)
         if mark is None:
@@ -1883,6 +1935,9 @@ class AnnotCanvas(QWidget):
 
     def _move_grab(self, point: QPointF, shift: bool) -> None:
         grab = self._grab
+        if grab["part"] == "grow":
+            grab["rect"] = grown(grab["op"].rect, grab["corner"], point)
+            return
         if grab["part"] == "shift":
             d = point - grab["start"]
             if shift:
@@ -1912,6 +1967,12 @@ class AnnotCanvas(QWidget):
 
     def _finish_grab(self) -> None:
         grab, self._grab = self._grab, None
+        if grab["part"] == "grow":
+            if grab["rect"] != grab["op"].rect:
+                self._commit(Grow(self.doc.new_id(), grab["id"], QRect(grab["rect"])))
+            else:
+                self._refresh()
+            return
         if grab["part"] == "shift":
             d = grab["d"]
             moved = abs(d.x()) * self.scale() >= 1 or abs(d.y()) * self.scale() >= 1
@@ -1968,14 +2029,21 @@ class AnnotCanvas(QWidget):
         """A pen line, highlight or redaction being moved or selected (0.38.0). True if drawn."""
         if self.tool != "select":
             return False
+        growing = self._grab if self._grab is not None and self._grab["part"] == "grow" else None
         grab = self._grab if self._grab is not None and self._grab["part"] == "shift" else None
         op = grab["op"] if grab is not None else self.selected_drawn()
         if op is None:
             return False
         d = grab["d"] if grab is not None else QPointF(0, 0)
         now = shifted(op, d.x(), d.y())
+        if growing is not None:
+            now = Redact(op.id, QRect(growing["rect"]), op.mode, op.batch)
         painter.save()
         painter.setTransform(transform, True)
+        if growing is not None:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 220))
+            painter.drawRect(QRectF(now.rect))
         if grab is not None:
             if isinstance(op, Redact):
                 # Where it was, and what moving it would uncover, in red.
@@ -1997,6 +2065,13 @@ class AnnotCanvas(QWidget):
         painter.drawRect(frame)
         painter.setPen(QPen(accent(), 1, Qt.PenStyle.DashLine))
         painter.drawRect(frame)
+        if isinstance(now, Redact) and grab is None:
+            # 0.39.0: corners to make it bigger (never smaller).
+            painter.setPen(QPen(QColor(0, 0, 0, 160), 1))
+            painter.setBrush(accent())
+            for corner in _corners(QRectF(now.rect)):
+                at = self.to_widget(corner)
+                painter.drawRect(QRectF(at.x() - HANDLE_SIZE / 2, at.y() - HANDLE_SIZE / 2, HANDLE_SIZE, HANDLE_SIZE))
         painter.restore()
         return True
 

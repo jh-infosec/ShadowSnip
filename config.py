@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.38.0"
+APP_VERSION = "0.39.0"
 
 
 def config_dir() -> Path:
@@ -80,6 +80,12 @@ DEFAULTS = {
     "s3_region": "",
     "s3_key_id": "",
     "s3_prefix": "",
+    # 0.39.0: WebDAV as a third target, and clips uploaded as well as snips.
+    "webdav_url": "",
+    "webdav_user": "",
+    "upload_clips": True,
+    # 0.39.0: a note attached to a snip is filed in that snip's section.
+    "note_follows_snip": True,
     # 0.38.0: up to three hotkeys that each save into a folder of their own.
     "folder_hotkeys": [],
     "clip_max_minutes": 10,
@@ -160,6 +166,12 @@ DEFAULTS = {
     # password managers in autocopy.BLOCKED_PROCESSES. Lowercase, with the
     # extension: "myvault.exe".
     "auto_copy_extra_blocked": [],
+    # 0.39.0: when not empty, copy on select works only in these programs.
+    "auto_copy_only_in": [],
+    # 0.39.0: Ctrl+C text joins a lab's Copied list too (when the lab keeps copied text).
+    "staging_clipboard": False,
+    # 0.39.0: the last few copied texts under the picture, in memory only.
+    "recent_text": True,
     # Show the preview window after a snip.
     "show_preview": True,
     # 0.28.0: the Wayland note at startup has been shown (it is shown once).
@@ -361,9 +373,14 @@ def _sanitise(cfg: dict) -> dict:
         "snip_snap",
         "clip_microphone",
         "clip_pointer",
+        "note_follows_snip",
+        "upload_clips",
+        "staging_clipboard",
+        "recent_text",
     ):
         cfg[flag] = bool(cfg.get(flag))
     cfg["auto_copy_extra_blocked"] = normalise_names(cfg.get("auto_copy_extra_blocked"))
+    cfg["auto_copy_only_in"] = normalise_names(cfg.get("auto_copy_only_in"))
     # `or ""` rather than a bare str(): a JSON null would otherwise sanitise to
     # the string "None" and sail through as a real value. A null save_dir in
     # particular reaches Path() as None and raises TypeError on the first snip,
@@ -418,14 +435,14 @@ def _sanitise(cfg: dict) -> dict:
     for key in ("report_author", "report_template"):
         cfg[key] = str(cfg.get(key) or "")[:500]
     # Upload (0.38.0).
-    if cfg.get("upload_target") not in ("off", "sftp", "s3"):
+    if cfg.get("upload_target") not in ("off", "sftp", "s3", "webdav"):
         cfg["upload_target"] = "off"
     if cfg.get("upload_when") not in ("always", "large"):
         cfg["upload_when"] = "large"
     cfg["upload_large_kb"] = _clamp(cfg.get("upload_large_kb"), 1, 10_000_000, 4096)
     cfg["sftp_port"] = _clamp(cfg.get("sftp_port"), 1, 65535, 22)
     for key in ("upload_dir", "upload_url_base", "sftp_host", "sftp_user", "sftp_key", "sftp_dir",
-                "s3_endpoint", "s3_bucket", "s3_region", "s3_key_id", "s3_prefix"):
+                "s3_endpoint", "s3_bucket", "s3_region", "s3_key_id", "s3_prefix", "webdav_url", "webdav_user"):
         cfg[key] = str(cfg.get(key) or "").strip()[:500]
     cfg["folder_hotkeys"] = folder_hotkeys(cfg.get("folder_hotkeys"))
     return cfg

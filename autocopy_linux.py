@@ -234,7 +234,14 @@ class AutoCopy(QObject):
         if isinstance(extra, str):
             extra = [extra]
         blocked |= {_bare(n) for n in extra}
-        return name in blocked
+        if name in blocked:
+            return True
+        # 0.39.0: "Only in these programs", when filled in.
+        only = self._cfg.get("auto_copy_only_in") or ()
+        if isinstance(only, str):
+            only = only.replace(",", " ").split()
+        names = {_bare(n) for n in only if str(n).strip()}
+        return bool(names) and name not in names
 
 
 # -- which program is in front ------------------------------------------------

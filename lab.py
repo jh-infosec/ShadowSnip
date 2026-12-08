@@ -632,8 +632,15 @@ def set_clip_seconds(cfg: dict, filename: str, seconds) -> bool:
     return False
 
 
-def add_note(cfg: dict, text: str, attach=None, fmt: str = "text", label: str = "") -> dict | None:
+def add_note(cfg: dict, text: str, attach=None, fmt: str = "text", label: str = "",
+             section=None) -> dict | None:
     """Record a note in the active lab's current section.
+
+    0.39.0: `section` files it where it was started rather than wherever the
+    lab has moved on to since (the quick-note box passes the section it
+    opened in). A note attached to a snip goes into that snip's section,
+    unless Settings turns that off (`note_follows_snip`), so it renders under
+    its evidence instead of in another section with a reference to it.
 
     `fmt="code"` makes it command output: rendered as a code block, with
     `label` (the command, say) above it. Code keeps its exact whitespace.
@@ -655,13 +662,20 @@ def add_note(cfg: dict, text: str, attach=None, fmt: str = "text", label: str = 
         return None
 
     state = _load_state(target) or _blank_state(target.name)
+    attached = [str(name) for name in (attach or ()) if str(name).strip()]
+    where = normalise_section(state.get("section", "") if section is None else section)
+    if attached and cfg.get("note_follows_snip", True):
+        for recorded in state.get("entries", []) or []:
+            if entry_kind(recorded) == "snip" and recorded.get("file") == attached[0]:
+                where = entry_section(recorded)
+                break
     entry = {
         "kind": "note",
         "id": _next_note_id(state),
         "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "text": text,
-        "section": normalise_section(state.get("section", "")),
-        "attach": [str(name) for name in (attach or ()) if str(name).strip()],
+        "section": where,
+        "attach": attached,
     }
     if code:
         entry["format"] = "code"

@@ -289,6 +289,22 @@ class AutoCopyError(RuntimeError):
     pass
 
 
+def allowed(process, cfg: dict) -> bool:
+    """The allow-list (0.39.0): with "Only in these programs" filled in, only those.
+
+    Empty means everywhere (but the block list), which is how it always was.
+    Names match with or without .exe, as the block list does. The block list
+    still wins: a program on both lists is blocked.
+    """
+    only = cfg.get("auto_copy_only_in") or ()
+    if isinstance(only, str):
+        only = only.replace(",", " ").split()
+    names = {without_exe(str(name).strip().lower()) for name in only if str(name).strip()}
+    if not names:
+        return True
+    return process is not None and without_exe(str(process).lower()) in names
+
+
 def paste_here(point, root_at_point, foreground, caret, process, window_class, cfg,
                blocked: set) -> bool:
     """Whether a middle-click at `point` should paste (0.37.0). Pure, for the tests.
@@ -308,6 +324,8 @@ def paste_here(point, root_at_point, foreground, caret, process, window_class, c
     if not foreground or root_at_point != foreground or caret is None:
         return False
     if process is None or process in blocked or without_exe(process) in blocked:
+        return False
+    if not allowed(process, cfg):
         return False
     if cfg.get("auto_copy_skip_consoles", True) and (
             window_class in BLOCKED_CLASSES or process in GUEST_PROCESSES):
@@ -636,6 +654,10 @@ class AutoCopy(QObject):
         kind, self._shift_kind = self._shift_kind, None
         self._capture(kind)
 
+    def is_blocked(self, process: str) -> bool:
+        """The block and allow lists, for the app's Ctrl+C keeping (0.39.0)."""
+        return self._is_blocked(process)
+
     def _is_blocked(self, process: str) -> bool:
         """Is this executable on the block list, spelled either way?
 
@@ -644,7 +666,9 @@ class AutoCopy(QObject):
         whole names -- `code` does not match `vscode.exe`.
         """
         blocked = self._blocked_processes()
-        return process in blocked or without_exe(process) in blocked
+        if process in blocked or without_exe(process) in blocked:
+            return True
+        return not allowed(process, self._cfg)
 
     def _blocked_processes(self) -> set[str]:
         extra = self._cfg.get("auto_copy_extra_blocked") or ()

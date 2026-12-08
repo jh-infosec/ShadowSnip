@@ -142,3 +142,45 @@ def copy_files(paths) -> str:
     mime.setUrls([QUrl.fromLocalFile(path) for path in paths])
     QApplication.clipboard().setMimeData(mime)
     return "text/uri-list"
+
+
+# -- whether copied text is a secret (0.39.0) -------------------------------------------------------
+# The marks password managers put on what they copy, so clipboard managers
+# and history leave it alone: Windows' documented formats, and KDE's hint
+# that KeePassXC, Bitwarden and others set on Linux.
+SECRET_FORMATS = (
+    "ExcludeClipboardContentFromMonitorProcessing",
+    "Clipboard Viewer Ignore",
+    "x-kde-passwordManagerHint",
+)
+# Present with a DWORD 0, these say "not for history" (Windows 10 and later).
+ZERO_MEANS_SECRET = ("CanIncludeInClipboardHistory", "CanUploadToCloudClipboard")
+
+
+def marked_secret(mime) -> bool:
+    """Whether what is on the clipboard is marked as a password, or not to be kept."""
+    try:
+        formats = list(mime.formats())
+    except Exception:  # noqa: BLE001 - anything odd counts as a secret
+        return True
+    for name in formats:
+        if any(mark in name for mark in SECRET_FORMATS):
+            return True
+        if any(mark in name for mark in ZERO_MEANS_SECRET):
+            data = bytes(mime.data(name))
+            if data[:4] == b"\x00\x00\x00\x00":
+                return True
+    return False
+
+
+def owner_process() -> str | None:
+    """The program that put the clipboard's contents there, on Windows; None elsewhere or unknown."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import autocopy
+
+        owner = autocopy._user32.GetClipboardOwner()
+        return autocopy._process_name(owner) if owner else None
+    except Exception:  # noqa: BLE001
+        return None

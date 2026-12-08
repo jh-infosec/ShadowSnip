@@ -424,6 +424,10 @@ a mark for **Colour** and **Size** (Larger, Smaller), or select it with
 **Select** and right-click a mark tool on the strip, whose options then apply
 to the selected mark. Each change is one undo.
 
+**A redaction can grow (0.39.0):** select it and drag a corner outwards to
+cover more. Dragging inwards does nothing, so a redaction never comes to hide
+less than it did; undo takes a grow back.
+
 **Pen lines, highlights and redactions move too (0.38.0):** with **Select**,
 drag one to where it belongs (Shift keeps the move straight across or
 down). Moving a redaction asks first, because it uncovers what it was hiding:
@@ -595,6 +599,25 @@ password somewhere it should never be. **Never copy from** in Settings adds
 your own executable names to it. A process whose name cannot be determined is
 also skipped, so a protected or elevated app never becomes an exception.
 
+### Only copy in, Ctrl+C and the strip (0.39.0)
+
+- **Only copy in** (Settings, Copy on select): fill it in and copy on select
+  works only in those programs, by name with or without `.exe`. Empty, it
+  works everywhere but **Never copy from**, as before. The block list and
+  the password-manager guard still win over it.
+- **Keep text copied with Ctrl+C too**: in a lab that keeps copied text,
+  anything copied as text joins the Copied text list, not only copy on
+  select's clips. Text a password manager marks as secret is never kept: on
+  Windows the documented `ExcludeClipboardContentFromMonitorProcessing` and
+  history formats, plus the program that copied it is checked against the
+  block and allow lists; on Linux the `x-kde-passwordManagerHint` that
+  KeePassXC and others set. A password manager that marks nothing would be
+  kept on Linux, so this is off by default.
+- **Copied text** beside the recent strip lists the last eight texts copy
+  on select copied, in or out of a lab: pick one to copy it again. They are
+  kept in memory only and forgotten when ShadowSnip closes (**Forget these**
+  clears them sooner). Settings > Appearance turns it off.
+
 ### Middle-click paste (0.37.0, Windows)
 
 **Middle-click pastes into the text box you are typing in**, under Copy on
@@ -702,6 +725,12 @@ The lab panel beside the image has three tabs:
 Rearranging in the outline is saved to `lab.json` and `lab.md` straight away.
 Once you have moved something by hand, the order of the sections is kept as it
 is, so emptying a section's first snip does not reshuffle the report.
+
+**Where a note goes (0.39.0).** A note written about a snip (attached to
+it) goes in that snip's section, under its evidence, even if you have moved
+on to another section since; Settings > Labs turns that off. The quick-note
+box files a note in the section it opened in, even if the section changes
+while you type.
 
 **Editing a note (0.32.0).** Double-click a note in the Outline, or
 right-click it and pick **Edit note...**: notes on their own, notes under a
@@ -1267,7 +1296,10 @@ lab is open. Encrypted labs need the `cryptography` package
 **Upload a snip and copy a link to it.** Settings > Folders and upload sets
 a target: **SFTP** (your own server, signed in with your SSH key through
 the `sftp` command OpenSSH provides; never a password) or **S3-compatible**
-storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO). Upload every snip, or
+storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO), or since 0.39.0
+**WebDAV** (Nextcloud, ownCloud, a NAS, Apache or nginx with DAV; https
+only, its password kept like the S3 key). Video clips upload too, under the
+same rule, unless **Upload video clips too** is unticked. Upload every snip, or
 only those larger than a size you choose; the link (your **Web address**
 plus the file's path) goes on the clipboard in place of the picture, and
 the status line shows it. If the upload fails, the picture stays on the
@@ -1283,6 +1315,12 @@ for this lab...** in the tray menu changes it), and each snip's link is
 kept with it in lab.json and shown under it in lab.md as `Link: <...>`.
 **An encrypted lab never uploads**: that would be a plain copy on another
 server. Its snips are copied as pictures and the status line says why.
+
+**Exporting with links (0.39.0).** Once snips are uploaded, Export report
+offers **Show uploaded snips from their links** for the web page: those
+snips are shown from your server, each linking to its file, rather than
+embedded, so the page stays small. Snips that were not uploaded are still
+embedded, and Word and PDF always embed.
 
 **Folder hotkeys.** Up to three hotkeys, each taking a snip and saving it
 straight into a folder of its own instead of the lab or the history, for
