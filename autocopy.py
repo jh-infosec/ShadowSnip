@@ -83,6 +83,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import time
 from ctypes import wintypes
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -281,7 +282,7 @@ def remote_session() -> bool:
         return False
     try:
         return bool(_user32.GetSystemMetrics(SM_REMOTESESSION))
-    except OSError:
+    except (OSError, AttributeError):   # AttributeError: a test's stand-in user32
         return False
 
 
@@ -292,6 +293,11 @@ def sync_trusted(process, remote: bool) -> bool:
         return False
     return remote or name not in SESSION_ONLY_HELPERS
 
+
+# 0.41.0: the UI Automation text box for middle-click paste.
+BOX_POLL_MS = 400
+BOX_FRESH_SECONDS = 1.5
+BOX_CLASS = "UIAutomation text box"
 
 # How long a copy that found Shift down waits for it to be let go (0.27.0).
 SHIFT_WAIT_MS = 2000
@@ -447,6 +453,13 @@ class AutoCopy(QObject):
         self._click_timer = QTimer(self)
         self._click_timer.setSingleShot(True)
         self._click_timer.timeout.connect(self._fire_click)
+        # 0.41.0: where the focused text box is, found through UI Automation
+        # for programs that draw their own text cursor. Looked up on a timer,
+        # never inside the mouse hook, which must answer at once.
+        self._box: tuple | None = None      # (foreground window, rect, when)
+        self._box_timer = QTimer(self)
+        self._box_timer.setInterval(BOX_POLL_MS)
+        self._box_timer.timeout.connect(self._refresh_text_box)
         # A copy held back until Shift is let go (0.27.0).
         self._shift_kind: str | None = None
         self._shift_waited = 0
@@ -493,6 +506,33 @@ class AutoCopy(QObject):
                 f"the mouse hook was refused (error {ctypes.GetLastError()})"
             )
         self._hook = hook
+        self._box_timer.start()
+
+    def _refresh_text_box(self) -> None:
+        """Note the focused text box when the window in front shows no caret (0.41.0)."""
+        self._box = None
+        if not self._cfg.get("auto_copy_middle_paste", False) or self._paused:
+            return
+        if uiaselect.normalise_method(self._cfg.get("auto_copy_method")) == "keystroke":
+            return
+        foreground = _user32.GetForegroundWindow()
+        if not foreground or _is_own_window(foreground) or _caret_of(foreground) is not None:
+            return
+        found = uiaselect.backend()
+        if found is None:
+            return
+        rect = uiaselect.text_box(found, _window_pid(foreground))
+        if rect is not None:
+            self._box = (foreground, rect, time.monotonic())
+
+    def _box_caret(self, foreground):
+        """The noted text box as a caret for paste_here, while it is fresh and still in front."""
+        if self._box is None:
+            return None
+        window, rect, when = self._box
+        if window != foreground or time.monotonic() - when > BOX_FRESH_SECONDS:
+            return None
+        return (window, BOX_CLASS, rect, rect)
 
     def release(self) -> None:
         if self._hook is not None and self.supported:
@@ -510,6 +550,8 @@ class AutoCopy(QObject):
         self._shift_timer.stop()
         self._shift_kind = None
         self._eat_middle_up = False
+        self._box_timer.stop()
+        self._box = None
 
     def pause(self) -> None:
         """Stop reacting without tearing the hook down, during a snip."""
@@ -626,7 +668,8 @@ class AutoCopy(QObject):
             return False
         at = _user32.WindowFromPoint(wintypes.POINT(x, y))
         root = _user32.GetAncestor(at, GA_ROOT) if at else None
-        return paste_here((x, y), root, foreground, _caret_of(foreground), _process_name(foreground),
+        caret = _caret_of(foreground) or self._box_caret(foreground)
+        return paste_here((x, y), root, foreground, caret, _process_name(foreground),
                           _class_name(foreground), self._cfg, self._blocked_processes())
 
     def _paste(self) -> None:

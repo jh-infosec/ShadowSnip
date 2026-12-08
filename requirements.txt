@@ -24,3 +24,8 @@ secretstorage>=3.3; sys_platform == "linux"
 # Wayland clips with the pointer (0.37.0): ShadowSnip's own ScreenCast portal
 # session over D-Bus (pwcast.py). Comes with secretstorage; named here as well.
 jeepney>=0.8; sys_platform == "linux"
+# System sound in clips (0.41.0): WASAPI loopback on Windows, the output's
+# monitor source through PulseAudio or PipeWire on Linux, mixed with numpy
+# (soundmix.py). Without them, clips can still record the microphone.
+soundcard>=0.4.3
+numpy>=1.24

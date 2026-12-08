@@ -99,6 +99,10 @@ class ShadowSnipApp(QObject):
         import ocr
 
         ocr.target_source = lambda: lab.targets(self.cfg)
+        ocr.language_source = lambda: self.cfg.get("ocr_languages", "")   # 0.41.0
+        import keyring_linux
+
+        keyring_linux.ask_source = lambda: self.cfg.get("keyring_ask_each_time", False)   # 0.41.0
         self.preview = PreviewWindow(icon=build_icon())
         self.preview.new_snip_requested.connect(self.request_snip)
         self.preview.delayed_snip_requested.connect(self.request_snip_delayed)
@@ -338,6 +342,10 @@ class ShadowSnipApp(QObject):
         action_settings = QAction("Settings...", self)
         action_settings.triggered.connect(self.open_settings)
         menu.addAction(action_settings)
+        # 0.41.0: checks only a real desktop can answer, as a report to send.
+        action_diagnostics = QAction("Diagnostics...", self)
+        action_diagnostics.triggered.connect(self.open_diagnostics)
+        menu.addAction(action_diagnostics)
 
         action_quit = QAction("Quit ShadowSnip", self)
         action_quit.triggered.connect(self.quit)
@@ -2798,7 +2806,7 @@ class ShadowSnipApp(QObject):
             path = temp / f"clip_{datetime.now():%Y-%m-%d_%H-%M-%S}.mp4"
             self.recorder = recorder.Recorder(
                 rect, path, fps=int(self.cfg.get("clip_fps", recorder.DEFAULT_FPS)),
-                microphone=bool(self.cfg.get("clip_microphone", False)),
+                sound=self.cfg.get("clip_sound"), microphone=bool(self.cfg.get("clip_microphone", False)),
                 max_seconds=int(self.cfg.get("clip_max_minutes", 10)) * 60, parent=self,
                 memory=in_memory, pointer=bool(self.cfg.get("clip_pointer", True)),
                 memory_limit_mb=int(self.cfg.get("clip_memory_limit_mb", 512)),
@@ -2813,11 +2821,16 @@ class ShadowSnipApp(QObject):
             self._finish_busy()
             self._warn(f"The clip could not start: {exc}")
             return
-        if getattr(self.recorder, "pointer_note", ""):
-            self.preview.set_status(self.recorder.pointer_note)
+        notes = [n for n in (getattr(self.recorder, "pointer_note", ""),
+                             getattr(self.recorder, "sound_note", "")) if n]
+        if notes:
+            self.preview.set_status(" ".join(notes))
         area = self.recorder.rect
         self.record_frame = recordbar.RecordingFrame(area)
-        self.record_bar = recordbar.RecordingBar(self.recorder.microphone)
+        self.record_bar = recordbar.RecordingBar(
+            self.recorder.microphone,
+            sound=self.recorder.sound if not getattr(self.recorder, "sound_note", "") else
+            ("mic" if self.recorder.sound == "both" else "none"))
         self.record_bar.pause_clicked.connect(self.toggle_record_pause)
         self.record_bar.stop_clicked.connect(self.stop_recording)
         if not self.recorder.is_started:
@@ -2891,6 +2904,8 @@ class ShadowSnipApp(QObject):
         clips.copy_file(saved)
         size = saved.stat().st_size / (1024 * 1024)
         message = f"Clip saved ({clips.format_length(rec.elapsed())}, {size:.1f} MB) and copied as a file."
+        if "stopped partway" in getattr(rec, "sound_note", ""):
+            message += " " + rec.sound_note     # 0.41.0: a sound device went away mid-clip
         if getattr(rec, "stopped_for_size", False):
             # 0.40.0: an encrypted lab's clip is held in memory until Stop.
             limit = int(self.cfg.get("clip_memory_limit_mb", 512))
@@ -3192,6 +3207,16 @@ class ShadowSnipApp(QObject):
         )
 
     # -- settings ----------------------------------------------------------
+    def open_diagnostics(self) -> None:
+        import diagnostics
+
+        window = getattr(self, "_diagnostics", None)
+        if window is None or not window.isVisible():
+            window = self._diagnostics = diagnostics.DiagnosticsWindow()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
     def open_settings(self) -> None:
         try:
             self._run_settings()

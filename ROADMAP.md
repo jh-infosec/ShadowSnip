@@ -46,13 +46,14 @@ Install and share below for what was found).
 
 ### Marking up
 
-- OCR in more languages on Linux depends on the Tesseract language packs
-  installed; a hint in the Text tool when the result looks like the wrong
-  language would help.
+- Telling Tesseract which language a snip is in automatically (its `osd`
+  script detection) rather than from the setting. 0.41.0 hints when a read
+  looks like the wrong language.
 
 ### Video clips
 
-- System sound (Windows' loopback capture), which Qt does not offer.
+- Levels for system sound and the microphone when mixed (0.41.0 sums them
+  as they come), and picking an output other than the default to record.
 
 ### Encrypted labs
 
@@ -63,9 +64,9 @@ Install and share below for what was found).
   QIODevice's `writeData` binary data as a string cut at the first zero
   byte. A small C++ device, or a later PySide that passes bytes, would
   unblock it.
-- Asking for the keyring item to be unlocked on each use (a Secret Service
-  prompt every time), for people who want the keyring to protect a lab more
-  than their login does. Today the keyring's own lock is the only gate.
+- Moving labs already in the login keyring into ShadowSnip's own when
+  "ask every time" is turned on (0.41.0 applies it when keyring unlock is
+  next turned on for a lab).
 - Windows Hello's prompt is brought forward by finding its window (0.35.0).
   If Windows renames the prompt's window class, that falls back to asking
   for the foreground only; a parenting API for KeyCredentialManager would
@@ -78,16 +79,13 @@ Install and share below for what was found).
   survives clipboard managers. A password manager that sets no hint would be
   kept; the setting says so.
 - How often clipboard sync and a selection really race, measured on a real
-  RDP session and VMs. 0.40.0 trusts rdpclip only inside a remote session;
+  RDP session and VMs (Diagnostics' clipboard watch, 0.41.0, counts it). 0.40.0 trusts rdpclip only inside a remote session;
   the VM tools could be narrowed the same way if a reliable "am I a guest"
   test turns up.
-- Middle-click paste (0.37.0) relies on the system text cursor. Programs that
-  draw their own without one (some Qt and game-engine apps) are left alone;
-  UI Automation (0.40.0's uiaselect.py) could find their text boxes too.
 - How well UI Automation reads selections (0.40.0) in the programs used
-  most during a test, measured on a real desktop: Chrome and Edge, VS Code,
-  Burp Suite (Java, likely none), Office. If Chromium proves reliable, "UI
-  Automation only" could become the default.
+  most during a test: Chrome and Edge, VS Code, Burp Suite (Java, likely
+  none), Office. Diagnostics (0.41.0) now measures it; if Chromium proves
+  reliable, "UI Automation only" could become the default.
 
 ### Open questions
 
@@ -99,6 +97,18 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.41.1 - UI Automation calls fixed on Windows
+
+- Every COM method argument declared; any UI Automation failure falls back.
+
+### v0.41.0 - diagnostics, system sound in clips, smaller polish
+
+- Diagnostics window: UI Automation per program, the clipboard sync race,
+  unlocking, sound, as a report to send.
+- What the computer plays in clips, alone or mixed with the microphone.
+- Middle-click paste in programs with their own text cursor; Tesseract
+  languages and a wrong-language hint; the keyring asking at every unlock.
 
 ### v0.40.0 - lab and notes polish, links in Word and PDF, safer copy on select
 

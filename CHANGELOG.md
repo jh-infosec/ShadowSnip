@@ -1,6 +1,72 @@
 # Changelog
 
-## Latest: 0.40.0
+## Latest: 0.41.1
+
+Fixes from the first Windows test run of UI Automation.
+
+**Fixed**: **reading a selection through UI Automation failed on every
+call** on Windows (0.40.0). Each COM method was declared with only its
+`this` argument, and Windows' calling wrapper refuses a call with more
+arguments than declared, so copy on select never got past starting UI
+Automation and fell back to Ctrl+C (in "UI Automation only" it copied
+nothing). Every argument is now declared. A test calls through a fake
+method table on Linux and checks the declared count, since Linux's ctypes
+lets the mistake through.
+
+**Fixed**: anything going wrong inside UI Automation now means "could not
+read here" and falls back as designed, never an error out of copy on
+select or middle-click paste.
+
+**Fixed**: a test stand-in without `GetSystemMetrics` failed the Remote
+Desktop check (0.40.0); `remote_session` now treats that as "not remote".
+
+## 0.41.0
+
+Diagnostics, system sound in clips, and smaller polish.
+
+**Added**: **Diagnostics...** in the tray menu: checks only a real desktop
+can answer, built into a plain-text report to copy or save. This computer
+(versions, session, screens, unlock method, text reading, sound, codecs);
+**Read a selection** (which programs UI Automation can read, and how fast);
+**Watch the clipboard** (which program changes it, and how often two
+changes come within 120 ms); **Try unlocking** (Windows Hello or the
+keyring); **Listen to the sound**. The report never holds selected text,
+clipboard contents or anything from a lab.
+
+**Added**: **what the computer plays in clips**. **Sound in clips** in
+Settings replaces the microphone tick box: no sound, the microphone, what
+the computer plays, or both mixed. System sound is read with the `soundcard`
+package (WASAPI loopback on Windows, the output's monitor through PulseAudio
+or PipeWire on Linux) and pushed into the clip through Qt's
+QAudioBufferInput, on the clip's own clock: silence is filled in, pauses
+leave it out, and it stays in step with the picture. Where it cannot be
+read, the choices are greyed out with the reason, and a clip that asked for
+it records without it and says so. Encrypted labs' in-memory clips get it
+too. A config from before keeps its microphone setting.
+
+**Changed**: **middle-click paste works where a program draws its own text
+cursor** (some Qt, Java and game-engine apps). UI Automation is asked on a
+timer, never inside the mouse hook, where the focused text box is: an
+enabled, writable edit box, never a password box, a read-only box or a web
+page.
+
+**Added**: **Text languages** for Tesseract (Settings, Snipping), as
+`eng+deu`, and a hint from the Text tool when much of a read came back
+unsure, which is what text in a language Tesseract was not given looks like.
+
+**Added**: **Ask for the keyring password at every unlock** (Settings >
+Labs, Linux): lab keys go into a keyring of ShadowSnip's own, locked again
+after each use, so every keyring unlock asks for its password instead of
+opening with your login.
+
+New: `diagnostics.py`, `soundmix.py`; `uiaselect.text_box`;
+`autocopy.AutoCopy._refresh_text_box`; `ocr.language_hint`,
+`normalise_languages`, `installed_languages`, `last_hint`;
+`keyring_linux.asks_each_time`; `recorder.Recorder(sound=, sound_sources=)`,
+`sound_note`; settings `clip_sound`, `ocr_languages`,
+`keyring_ask_each_time`. Requirements: `soundcard`, `numpy`.
+
+## 0.40.0
 
 Lab and notes polish, links in Word and PDF, safer copy on select.
 

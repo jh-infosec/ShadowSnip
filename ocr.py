@@ -35,6 +35,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -48,6 +49,52 @@ TESSERACT_TIMEOUT = 60
 # Kept low on purpose: long hashes and tokens are exactly the words OCR is
 # least sure of, and a missed secret costs more than a stray box.
 TESSERACT_MIN_CONFIDENCE = 0
+
+
+# 0.41.0: the Tesseract languages to read in ("eng+deu"; empty is Tesseract's
+# own default, English). The app points this at its settings.
+language_source = lambda: ""  # noqa: E731
+# A read whose words are this unsure (Tesseract's 0 to 100) counts as unsure,
+# and a read with at least this share of unsure words gets a hint that it
+# may be in a language Tesseract was not given.
+UNSURE_BELOW = 60
+HINT_SHARE = 0.4
+HINT_MIN_WORDS = 6
+_local = threading.local()
+
+
+def normalise_languages(value) -> str:
+    """"eng, deu" or "eng+deu" as Tesseract's "eng+deu"; anything odd left out."""
+    parts = re.split(r"[\s,+;]+", str(value or "").strip())
+    return "+".join(p for p in parts if re.fullmatch(r"[A-Za-z0-9_]{2,20}", p))
+
+
+def installed_languages() -> list[str]:
+    """The language packs Tesseract has, or [] when it is not installed."""
+    exe = _tesseract_path()
+    if exe is None:
+        return []
+    try:
+        done = subprocess.run([exe, "--list-langs"], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    lines = done.stdout.decode("utf-8", "replace").splitlines()
+    return [line.strip() for line in lines[1:] if line.strip() and line.strip() != "osd"]
+
+
+def language_hint(total: int, unsure: int, languages: str = "") -> str:
+    """A hint when a read looks like the wrong language, or ""."""
+    if total < HINT_MIN_WORDS or unsure / total < HINT_SHARE:
+        return ""
+    given = languages or "English"
+    return (f"{unsure} of {total} words were hard to read. If the text is not in {given}, install "
+            "its Tesseract language pack (on Debian and Ubuntu: sudo apt install tesseract-ocr-<code>, "
+            "for example tesseract-ocr-deu) and add it under Settings > Snipping > Text languages.")
+
+
+def last_hint() -> str:
+    """The hint from the last read on this thread (Tesseract only), or ""."""
+    return getattr(_local, "hint", "")
 
 
 class OcrError(RuntimeError):
@@ -115,7 +162,12 @@ def missing_engine_message() -> str:
 
 
 def recognise(png: bytes) -> list[Word]:
-    """The words in a PNG image, in reading order. Raises OcrError."""
+    """The words in a PNG image, in reading order. Raises OcrError.
+
+    Afterwards, on the same thread, last_hint() says whether the read looked
+    like the wrong language (Tesseract only, 0.41.0).
+    """
+    _local.hint = ""
     which = engine()
     if which == "windows":
         try:
@@ -209,9 +261,13 @@ def _recognise_tesseract(png: bytes) -> list[Word]:
         kwargs = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
+        languages = normalise_languages(language_source())
+        command = [exe, path, "stdout", "--psm", "3", "-c", "preserve_interword_spaces=1"]
+        if languages:
+            command += ["-l", languages]
         try:
             done = subprocess.run(
-                [exe, path, "stdout", "--psm", "3", "-c", "preserve_interword_spaces=1", "tsv"],
+                command + ["tsv"],
                 capture_output=True, timeout=TESSERACT_TIMEOUT, **kwargs,
             )
         except subprocess.TimeoutExpired as exc:
@@ -226,11 +282,20 @@ def _recognise_tesseract(png: bytes) -> list[Word]:
     if done.returncode != 0:
         detail = done.stderr.decode("utf-8", "replace").strip().splitlines()
         raise OcrError(f"Tesseract could not read the image ({detail[-1] if detail else done.returncode})")
-    return parse_tsv(done.stdout.decode("utf-8", "replace"), scale)
+    stats: dict = {}
+    words = parse_tsv(done.stdout.decode("utf-8", "replace"), scale, stats=stats)
+    _local.hint = language_hint(stats.get("total", 0), stats.get("unsure", 0), languages)
+    return words
 
 
-def parse_tsv(tsv: str, scale: float = 1.0) -> list[Word]:
-    """Tesseract's TSV output as words, boxes scaled back to the original image."""
+def parse_tsv(tsv: str, scale: float = 1.0, stats: dict | None = None) -> list[Word]:
+    """Tesseract's TSV output as words, boxes scaled back to the original image.
+
+    `stats` (0.41.0), if given, is filled with "total" (words with letters or
+    digits) and "unsure" (those below UNSURE_BELOW), for language_hint().
+    """
+    if stats is not None:
+        stats.update(total=0, unsure=0)
     words: list[Word] = []
     lines: dict[tuple, int] = {}
     rows = tsv.splitlines()
@@ -252,6 +317,10 @@ def parse_tsv(tsv: str, scale: float = 1.0) -> list[Word]:
             confidence = float(cells[index["conf"]])
         except ValueError:
             continue
+        if text and any(c.isalnum() for c in text) and stats is not None and confidence >= 0:
+            stats["total"] += 1
+            if confidence < UNSURE_BELOW:
+                stats["unsure"] += 1
         if not text or confidence < TESSERACT_MIN_CONFIDENCE or not any(c.isalnum() for c in text):
             continue
         try:

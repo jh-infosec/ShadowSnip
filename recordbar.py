@@ -125,7 +125,7 @@ class RecordingBar(QWidget):
     pause_clicked = Signal()
     stop_clicked = Signal()
 
-    def __init__(self, microphone: bool = False):
+    def __init__(self, microphone: bool = False, sound: str | None = None):
         super().__init__(None, _overlay_flags())
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -137,8 +137,12 @@ class RecordingBar(QWidget):
         self.dot = QLabel("●")
         self.dot.setObjectName("Dot")
         self.time = QLabel("0:00")
-        self.mic = QLabel("\U0001f3a4 mic on" if microphone else "")
-        self.mic.setVisible(microphone)
+        # 0.41.0: what sound is going in, if any.
+        sound = sound or ("mic" if microphone else "none")
+        label = {"mic": "\U0001f3a4 mic on", "system": "\U0001f50a sound on",
+                 "both": "\U0001f3a4 mic + \U0001f50a sound"}.get(sound, "")
+        self.mic = QLabel(label)
+        self.mic.setVisible(bool(label))
         self.btn_pause = QPushButton("Pause")
         self.btn_pause.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_pause.clicked.connect(self.pause_clicked.emit)

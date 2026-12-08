@@ -54,9 +54,12 @@ newest frame. From there on it is the same recorder.
 
 ## Sound
 
-None unless asked for: `microphone=True` adds the default microphone. There
-is no "record the computer's sound" option; Qt cannot capture system audio
-portably, and evidence clips rarely want it.
+None unless asked for. `sound="mic"` (or the older `microphone=True`) adds
+the default microphone through Qt's QAudioInput. Since 0.41.0 `sound="system"`
+records what the computer plays and `"both"` mixes the two (soundmix.py),
+pushed in through a QAudioBufferInput on the same clock as the frames. If
+system sound cannot be read here, the clip records without it and
+`sound_note` says why.
 """
 
 from __future__ import annotations
@@ -147,7 +150,8 @@ class Recorder(QObject):
 
     def __init__(self, rect: QRect, path: Path, fps: int = DEFAULT_FPS, microphone: bool = False,
                  max_seconds: int = DEFAULT_MAX_SECONDS, grab=grab_area, parent=None,
-                 memory: bool = False, pointer: bool = True, memory_limit_mb: int = 0):
+                 memory: bool = False, pointer: bool = True, memory_limit_mb: int = 0,
+                 sound: str | None = None, sound_sources=None):
         super().__init__(parent)
         self.path = Path(path)
         # 0.37.0: record into memory (a QBuffer) rather than a file, for an
@@ -165,7 +169,15 @@ class Recorder(QObject):
         self.memory_limit = max(0, int(memory_limit_mb)) * 1024 * 1024
         self.stopped_for_size = False
         self.fps = fps if fps in FRAME_RATES else DEFAULT_FPS
-        self.microphone = bool(microphone)
+        import soundmix
+
+        # 0.41.0: "none", "mic", "system" or "both". `sound_sources` replaces
+        # the real ones (tests give tones).
+        self.sound = soundmix.normalise(sound, microphone=bool(microphone))
+        self._sound_sources = sound_sources
+        self.sound_note = ""
+        self._feed = None
+        self.microphone = self.sound in ("mic", "both")
         self.max_seconds = max(1, int(max_seconds))
         self.screen, self.rect = screen_for(rect)
         self._grab = grab
@@ -221,9 +233,11 @@ class Recorder(QObject):
         self._input = QVideoFrameInput(self)
         self._input.readyToSendVideoFrame.connect(self._offer_first)
         self._session.setVideoFrameInput(self._input)
-        if self.microphone:
+        if self.sound == "mic":
             self._audio = QAudioInput(self)
             self._session.setAudioInput(self._audio)
+        elif self.sound in ("system", "both"):
+            self._start_sound_feed()
         self._recorder = QMediaRecorder(self)
         self._session.setRecorder(self._recorder)
         self._recorder.setMediaFormat(_codec_and_format())
@@ -244,6 +258,27 @@ class Recorder(QObject):
         self._warm_from = time.monotonic()
         self._timer.start()
         self._offer_first()
+
+    def _start_sound_feed(self) -> None:
+        """System sound, or system and microphone mixed (0.41.0), through a QAudioBufferInput."""
+        import soundmix
+
+        sources = self._sound_sources
+        if sources is None:
+            why = soundmix.problem()
+            if why:
+                self.sound_note = f"No sound in this clip: {why}."
+                if self.sound == "both":
+                    # The microphone still works through Qt.
+                    from PySide6.QtMultimedia import QAudioInput
+
+                    self._audio = QAudioInput(self)
+                    self._session.setAudioInput(self._audio)
+                    self.sound_note = f"Only the microphone is in this clip: {why}."
+                return
+            sources = soundmix.sources_for(self.sound)
+        self._feed = soundmix.SoundFeed(sources, clock=self.elapsed, paused=lambda: self.paused, parent=self)
+        self._session.setAudioBufferInput(self._feed.make_input())
 
     def _start_cast(self) -> None:
         """On Wayland, frames come from the ScreenCast portal (0.31.0). Raises RecorderError.
@@ -294,6 +329,8 @@ class Recorder(QObject):
         if self._send(self.first_frame, at=0.0):
             self._started = True
             self._run_started = time.monotonic()
+            if getattr(self, "_feed", None) is not None:
+                self._feed.start()
             self.started.emit()
             if self._stop_wanted:
                 self._stop_now()
@@ -328,6 +365,11 @@ class Recorder(QObject):
     def _stop_now(self) -> None:
         self._stopping = True
         self._timer.stop()
+        if getattr(self, "_feed", None) is not None:
+            self._feed.push()      # what is left up to the last frame
+            self._feed.stop()
+            if self._feed.errors() and not self.sound_note:
+                self.sound_note = "The sound stopped partway: " + "; ".join(self._feed.errors())
         self._active = self.elapsed()
         self._run_started = None
         self._recorder.stop()
@@ -405,6 +447,8 @@ class Recorder(QObject):
         self._failed = True
         self._stopping = True
         self._timer.stop()
+        if getattr(self, "_feed", None) is not None:
+            self._feed.stop()
         self._end_cast()
         try:
             self._recorder.stop()

@@ -396,7 +396,7 @@ def test_settings_carry_the_clip_options():
     import settings_dialog
 
     dialog = settings_dialog.SettingsDialog(dict(config.DEFAULTS))
-    dialog.clip_mic_check.setChecked(True)
+    dialog.clip_sound_combo.setCurrentIndex(dialog.clip_sound_combo.findData("mic"))
     dialog.clip_fps_combo.setCurrentIndex(dialog.clip_fps_combo.findData(30))
     values = dialog.values()
     assert values["clip_microphone"] is True and values["clip_fps"] == 30

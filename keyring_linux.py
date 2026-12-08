@@ -29,6 +29,17 @@ edited, or belongs to a lab that was re-created) is refused before anything
 is written with it: vault.unlock_with_hello checks it against an encrypted
 file in the lab first.
 
+## Asking every time (0.41.0)
+
+**Ask for the keyring password at every unlock** (Settings > Labs) keeps
+the key in a keyring of ShadowSnip's own, labelled "ShadowSnip", instead of
+the login keyring. The first time, the keyring asks you to choose that
+keyring's password. ShadowSnip locks it again straight after every use, so
+each unlock asks for that password: the keyring then protects a lab more
+than your login does, at the price of typing it. Only through secretstorage
+(secret-tool cannot pick a keyring). The setting applies when a lab's
+keyring unlock is turned on; lookups try both keyrings, the chosen one first.
+
 ## Talking to the keyring
 
 Through the `secretstorage` package (pure Python, over D-Bus) when it is
@@ -48,6 +59,17 @@ from hello import HelloCancelled, HelloError
 SERVICE = "org.freedesktop.secrets"
 APPLICATION = "ShadowSnip"
 TIMEOUT = 120
+OWN_LABEL = "ShadowSnip"
+
+# 0.41.0: whether to keep keys in ShadowSnip's own keyring and lock it after
+# every use, so every unlock asks for its password. The app points this at
+# its settings.
+ask_source = lambda: False  # noqa: E731
+
+
+def asks_each_time() -> bool:
+    """Whether "ask every time" is on and can work here (it needs secretstorage)."""
+    return bool(ask_source()) and _secretstorage() is not None
 
 
 def _attributes(lab_id: str) -> dict:
@@ -105,6 +127,45 @@ def _collection(secretstorage):
         raise HelloError(f"The keyring could not be reached ({exc}).") from exc
 
 
+def _own_collection(secretstorage, create: bool = False):
+    """ShadowSnip's own keyring, or None; made (the keyring asks for its password) when `create`."""
+    try:
+        connection = secretstorage.dbus_init()
+        for collection in secretstorage.get_all_collections(connection):
+            if collection.get_label() == OWN_LABEL:
+                return collection
+        if create:
+            return secretstorage.create_collection(connection, OWN_LABEL)
+    except Exception as exc:  # noqa: BLE001
+        if create:
+            raise HelloError(f"ShadowSnip's keyring could not be made ({exc}).") from exc
+    return None
+
+
+def _opened(collection):
+    """Unlock a keyring (its own prompt); raise HelloCancelled if it stays locked."""
+    if collection.is_locked():
+        collection.unlock()
+        if collection.is_locked():
+            raise HelloCancelled("The keyring was not unlocked.")
+    return collection
+
+
+def _lock(collection) -> None:
+    try:
+        collection.lock()
+    except Exception:  # noqa: BLE001 - a keyring that will not lock is left as it is
+        pass
+
+
+def _collections(secretstorage):
+    """The keyrings to look in, in order: (collection or None, whether it is ShadowSnip's own)."""
+    own = _own_collection(secretstorage)
+    default = ("default", False)
+    first = [(own, True)] if own is not None else []
+    return (first + [default]) if asks_each_time() else ([default] + first)
+
+
 # -- secret-tool ------------------------------------------------------------------------------------------
 def _tool(*args: str, secret: bytes | None = None) -> bytes:
     tool = _secret_tool()
@@ -135,6 +196,25 @@ def enroll(lab_id: str, data_key: bytes, name: str = "") -> None:
     label = f"ShadowSnip lab {name or lab_id}"
     attributes = _attributes(lab_id)
     store = _secretstorage()
+    if store is not None and asks_each_time():
+        own = _opened(_own_collection(store, create=True))
+        try:
+            own.create_item(label, attributes, secret, replace=True)
+        except Exception as exc:  # noqa: BLE001
+            raise HelloError(f"The keyring did not keep the key ({exc}).") from exc
+        # Not in the login keyring as well, or that copy would open without asking.
+        try:
+            for item in _collection(store).search_items(attributes):
+                item.delete()
+        except HelloError:
+            pass
+        _known[lab_id] = True
+        try:
+            if lookup(lab_id, lock=False) != bytes(data_key):
+                raise HelloError("The keyring did not give the key back as it was kept.")
+        finally:
+            _lock(own)
+        return
     if store is not None:
         collection = _collection(store)
         try:
@@ -148,17 +228,39 @@ def enroll(lab_id: str, data_key: bytes, name: str = "") -> None:
     _known[lab_id] = True
 
 
-def lookup(lab_id: str) -> bytes | None:
-    """The data key kept for the lab, or None when there is none."""
+def lookup(lab_id: str, lock: bool = True) -> bytes | None:
+    """The data key kept for the lab, or None when there is none.
+
+    0.41.0: looks in ShadowSnip's own keyring too, and locks that again
+    afterwards (unless `lock` is off), so the next unlock asks once more.
+    """
     attributes = _attributes(lab_id)
     store = _secretstorage()
     if store is not None:
-        collection = _collection(store)
-        try:
-            items = list(collection.search_items(attributes))
-            raw = items[0].get_secret() if items else None
-        except Exception as exc:  # noqa: BLE001
-            raise HelloError(f"The keyring could not be read ({exc}).") from exc
+        raw = None
+        for which, own in _collections(store):
+            # Searching works on a locked keyring; only reading the secret opens it.
+            collection = which if own else None
+            try:
+                if own:
+                    found = list(collection.search_items(attributes))
+                    if not found:
+                        continue
+                    _opened(collection)
+                    try:
+                        raw = found[0].get_secret()
+                    finally:
+                        if lock:
+                            _lock(collection)
+                else:
+                    items = list(_collection(store).search_items(attributes))
+                    raw = items[0].get_secret() if items else None
+            except HelloError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                raise HelloError(f"The keyring could not be read ({exc}).") from exc
+            if raw:
+                break
     else:
         try:
             raw = _tool("lookup", *_flat(attributes)).strip() or None
@@ -195,7 +297,10 @@ def _search(lab_id: str) -> bool:
     try:
         if store is not None:
             collection = store.get_default_collection(store.dbus_init())
-            return bool(list(collection.search_items(_attributes(lab_id))))
+            if list(collection.search_items(_attributes(lab_id))):
+                return True
+            own = _own_collection(store)
+            return own is not None and bool(list(own.search_items(_attributes(lab_id))))
         if _secret_tool() is None:
             return False
         return f"lab = {lab_id}" in _tool("search", *_flat(_attributes(lab_id))).decode(errors="replace")
@@ -217,6 +322,14 @@ def forget(lab_id: str) -> None:
     store = _secretstorage()
     try:
         if store is not None:
+            own = _own_collection(store)
+            if own is not None and list(own.search_items(attributes)):
+                _opened(own)
+                try:
+                    for item in own.search_items(attributes):
+                        item.delete()
+                finally:
+                    _lock(own)
             for item in _collection(store).search_items(attributes):
                 item.delete()
         elif _secret_tool() is not None:
