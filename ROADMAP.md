@@ -46,8 +46,6 @@ Install and share below for what was found).
 
 ### Marking up
 
-- Resizing a redaction after it is drawn. 0.38.0 moves one (after asking),
-  but growing it to cover more would be the safer edit to offer.
 - OCR in more languages on Linux depends on the Tesseract language packs
   installed; a hint in the Text tool when the result looks like the wrong
   language would help.
@@ -58,12 +56,9 @@ Install and share below for what was found).
 
 ### Notes and sections
 
-- A note is filed against whatever section is set at that moment, so a note
-  typed after moving on lands in the new section. Whether an attached note
-  should instead inherit its snip's section is a real question; today the
-  answer is no, and the `_Evidence:_` reference is the compromise. **Move snip
-  here** covers the common case from the other direction, by moving the snip to
-  the note rather than the note to the snip.
+- The preview window's note box files a note when it is sent, in the
+  section set then. 0.39.0's quick-note box keeps the section it opened in;
+  the bigger box could too.
 
 ### Encrypted labs
 
@@ -80,18 +75,10 @@ Install and share below for what was found).
 
 ### Copy on select
 
-- An allow-list mode (off everywhere except a named set of programs) was
-  considered and deliberately left out. Two lists with opposite meanings in
-  one settings window is a good way to be confused about why nothing copied,
-  and the block list plus the built-in class and process guards cover the
-  cases seen so far. Worth revisiting only if the block list starts growing
-  faster than the list of programs the feature is actually wanted in.
-- Keeping text copied with Ctrl+C as well, not only copy on select's clips.
-  Left out of 0.33.0 on purpose: copy on select refuses password managers
-  before it copies, while a clipboard watcher would only see the text after
-  any program had put it there. The hints password managers set
-  (`ExcludeClipboardContentFromMonitorProcessing` on Windows,
-  `x-kde-passwordManagerHint` on Linux) would be the way in, if it is wanted.
+- Ctrl+C keeping on Linux (0.39.0) relies on password managers' hints
+  alone: X11 does not say which program owns the clipboard in a way that
+  survives clipboard managers. A password manager that sets no hint would be
+  kept; the setting says so.
 - How often clipboard sync and a selection really race, measured on a real
   RDP session and VMs, now that 0.27.0 trusts the sync programs: if it is
   rare, the trust could be narrowed to sessions where it is needed
@@ -103,16 +90,11 @@ Install and share below for what was found).
   keystroke at all, which would remove the whole class of misfire risk. It
   needs `comtypes`, and support is patchy: good in Office and native controls,
   partial in Chromium, absent in terminals. Worth measuring before adopting.
-- Copy on select silently replaces a snip on the clipboard. The recent strip
-  (0.19.0) puts any recent snip back in one click; in a lab that keeps copied
-  text, the Copied text window (0.33.0) does the same for text. Whether text
-  should join the recent strip itself, outside labs too, is still open.
 
 ### Integration, later
 
-- Uploading clips as well as snips (0.38.0 uploads pictures), and an
-  export that uses the uploaded links instead of embedding the pictures.
-- WebDAV as a third upload target.
+- Word and PDF exports that link to uploaded snips rather than embedding
+  them (0.39.0 does it for the web page, where a link is natural).
 
 ### Open questions
 
@@ -127,6 +109,13 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.39.0 - uploads wider, redactions and notes, clipboard polish
+
+Clips upload, the web page can use uploaded links, WebDAV joins SFTP and S3;
+redactions grow (never shrink); notes about a snip go in its section; Ctrl+C
+text in a lab's Copied list without passwords; copied text in the recent
+strip; Only copy in.
 
 ### v0.38.0 - mark-up and clips, Sway and Hyprland, upload and folder hotkeys
 

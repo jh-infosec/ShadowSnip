@@ -334,6 +334,20 @@ class SettingsDialog(QDialog):
         self.auto_copy_drag.setRange(1, 200)
         self.auto_copy_drag.setSuffix(" px")
         self.auto_copy_drag.setValue(cfg["auto_copy_min_drag"])
+        # 0.39.0: the opposite list, for those who want copy on select in a few programs only.
+        self.staging_clipboard = QCheckBox("In a lab that keeps copied text, keep text copied with Ctrl+C too")
+        self.staging_clipboard.setToolTip(
+            "Anything copied as text joins the lab's Copied text list, not only copy on select's "
+            "clips. Text a password manager marks as secret is never kept, and on Windows nor is "
+            "text from a program in Never copy from (or outside Only copy in).")
+        self.staging_clipboard.setChecked(bool(cfg.get("staging_clipboard", False)))
+        self.auto_copy_only = QLineEdit(", ".join(cfg.get("auto_copy_only_in") or []))
+        self.auto_copy_only.setPlaceholderText(
+            "Empty: everywhere. Or only in, e.g. firefox, burpsuite" if platforms.IS_LINUX
+            else "Empty: everywhere. Or only in, e.g. firefox.exe, burpsuite.exe")
+        self.auto_copy_only.setToolTip(
+            "Fill this in and copy on select works only in these programs. The block list still "
+            "wins, and password managers are never copied from.")
         self.auto_copy_blocked = QLineEdit(
             ", ".join(cfg["auto_copy_extra_blocked"])
         )
@@ -382,6 +396,11 @@ class SettingsDialog(QDialog):
         self.preview_check.setChecked(cfg["show_preview"])
         self.recent_check = QCheckBox("Show the recent strip under the picture")
         self.recent_check.setChecked(bool(cfg.get("recent_strip", True)))
+        self.recent_text_check = QCheckBox("Keep the last few copied texts there too")
+        self.recent_text_check.setChecked(bool(cfg.get("recent_text", True)))
+        self.recent_text_check.setToolTip(
+            "Text copy on select copied, as a Copied text button beside the strip: pick one to copy "
+            "it again. Kept in memory only, and forgotten when ShadowSnip closes.")
         self.recent_check.setToolTip("Your newest snips as thumbnails: click one to copy it again, "
                                      "double-click to open it")
         # 0.20.0: start at sign-in, and the update check.
@@ -449,6 +468,11 @@ class SettingsDialog(QDialog):
             "It keeps running; the next snip asks for the password.")
         self.lab_session_check = QCheckBox("Lock encrypted labs when the computer locks or sleeps")
         self.lab_session_check.setChecked(bool(cfg.get("lab_lock_with_session", True)))
+        self.note_follow_check = QCheckBox("A note written about a snip goes in that snip's section")
+        self.note_follow_check.setToolTip(
+            "So it sits under its evidence in lab.md. Off: it goes in the section you are in, "
+            "with a reference to the snip.")
+        self.note_follow_check.setChecked(bool(cfg.get("note_follows_snip", True)))
 
         # The skin: a list to pick from, and a button that steps through them.
         self.skin_combo = QComboBox()
@@ -488,6 +512,7 @@ class SettingsDialog(QDialog):
         appearance.addRow("", self.skin_picture)
         appearance.addRow(self.preview_check)
         appearance.addRow(self.recent_check)
+        appearance.addRow(self.recent_text_check)
         appearance.addRow(self.login_check)
         update_row = QHBoxLayout()
         update_row.addWidget(self.update_check)
@@ -545,6 +570,8 @@ class SettingsDialog(QDialog):
         copying.addRow(self.auto_copy_toast)
         copying.addRow("Shortest drag that counts", self.auto_copy_drag)
         copying.addRow("Never copy from", blocked_box)
+        copying.addRow("Only copy in", self.auto_copy_only)
+        copying.addRow(self.staging_clipboard)
 
         labs = self._tab("Labs")
         labs.addRow("Labs folder", lab_row)
@@ -554,6 +581,7 @@ class SettingsDialog(QDialog):
         labs.addRow(self.lab_encrypt_check)
         labs.addRow("Lock encrypted labs after", self.lab_autolock_spin)
         labs.addRow(self.lab_session_check)
+        labs.addRow(self.note_follow_check)
 
         self._build_routes_and_upload(cfg)
 
@@ -605,7 +633,8 @@ class SettingsDialog(QDialog):
         upload_intro.setWordWrap(True)
         form.addRow(upload_intro)
         self.upload_target = QComboBox()
-        for value, label in (("off", "Off"), ("sftp", "SFTP (your SSH key)"), ("s3", "S3-compatible")):
+        for value, label in (("off", "Off"), ("sftp", "SFTP (your SSH key)"), ("s3", "S3-compatible"),
+                             ("webdav", "WebDAV (Nextcloud, NAS)")):
             self.upload_target.addItem(label, value)
         self.upload_target.setCurrentIndex(max(0, self.upload_target.findData(cfg.get("upload_target", "off"))))
         form.addRow("Upload to", self.upload_target)
@@ -621,6 +650,9 @@ class SettingsDialog(QDialog):
         when.addWidget(self.upload_when)
         when.addWidget(self.upload_kb)
         form.addRow("When", when)
+        self.upload_clips = QCheckBox("Upload video clips too, under the same rule")
+        self.upload_clips.setChecked(bool(cfg.get("upload_clips", True)))
+        form.addRow(self.upload_clips)
         self.upload_dir = QLineEdit(cfg.get("upload_dir", "shadowsnip"))
         self.upload_dir.setToolTip("Inside the server folder or bucket. A lab adds a folder of its own.")
         form.addRow("Folder", self.upload_dir)
@@ -667,6 +699,25 @@ class SettingsDialog(QDialog):
         else:
             self.s3_secret.setEnabled(False)
             self.s3_secret.setPlaceholderText("No keyring here to keep it in")
+        self.webdav_url = QLineEdit(cfg.get("webdav_url", ""))
+        self.webdav_url.setPlaceholderText("https://cloud.example.com/remote.php/dav/files/jh")
+        self.webdav_user = QLineEdit(cfg.get("webdav_user", ""))
+        self.webdav_password = QLineEdit()
+        self.webdav_password.setEchoMode(QLineEdit.EchoMode.Password)
+        self._webdav_kept = False
+        if secretstore.available():
+            try:
+                self._webdav_kept = (bool(secretstore.get("webdav_password"))
+                                     if cfg.get("upload_target") == "webdav" else False)
+            except secretstore.SecretError:
+                self._webdav_kept = False
+            self.webdav_password.setPlaceholderText("Kept" if self._webdav_kept else "The password, or an app password")
+        else:
+            self.webdav_password.setEnabled(False)
+            self.webdav_password.setPlaceholderText("No keyring here to keep it in")
+        form.addRow("WebDAV address", self.webdav_url)
+        form.addRow("WebDAV user", self.webdav_user)
+        form.addRow("WebDAV password", self.webdav_password)
         form.addRow("S3 endpoint", self.s3_endpoint)
         form.addRow("Bucket", self.s3_bucket)
         form.addRow("Region", self.s3_region)
@@ -693,7 +744,12 @@ class SettingsDialog(QDialog):
         for widget in (self.s3_endpoint, self.s3_bucket, self.s3_region, self.s3_key_id):
             widget.setEnabled(target == "s3")
         self.s3_secret.setEnabled(target == "s3" and self.s3_secret.placeholderText() != "No keyring here to keep it in")
-        for widget in (self.upload_when, self.upload_kb, self.upload_dir, self.upload_url, self.upload_test):
+        for widget in (self.webdav_url, self.webdav_user):
+            widget.setEnabled(target == "webdav")
+        self.webdav_password.setEnabled(target == "webdav" and
+                                        self.webdav_password.placeholderText() != "No keyring here to keep it in")
+        for widget in (self.upload_when, self.upload_kb, self.upload_dir, self.upload_url, self.upload_test,
+                       self.upload_clips):
             widget.setEnabled(target != "off")
 
     def _upload_values(self, cfg: dict) -> dict:
@@ -711,6 +767,9 @@ class SettingsDialog(QDialog):
         cfg["s3_bucket"] = self.s3_bucket.text().strip()
         cfg["s3_region"] = self.s3_region.text().strip()
         cfg["s3_key_id"] = self.s3_key_id.text().strip()
+        cfg["webdav_url"] = self.webdav_url.text().strip()
+        cfg["webdav_user"] = self.webdav_user.text().strip()
+        cfg["upload_clips"] = self.upload_clips.isChecked()
         cfg["folder_hotkeys"] = config_mod.folder_hotkeys(
             [{"hotkey": keys.spec, "folder": folder.text()} for keys, folder in self.route_rows])
         return cfg
@@ -719,6 +778,10 @@ class SettingsDialog(QDialog):
         """The S3 secret typed in this time ("" when left as it was). Kept by the app, not in config."""
         return self.s3_secret.text()
 
+    def new_webdav_password(self) -> str:
+        """The WebDAV password typed in this time ("" when left as it was) (0.39.0)."""
+        return self.webdav_password.text()
+
     def _test_upload(self) -> None:
         import upload
 
@@ -726,7 +789,8 @@ class SettingsDialog(QDialog):
         self.upload_test_result.setText("Testing...")
         QApplication.processEvents()
         try:
-            link = upload.test_connection(cfg, secret=self.s3_secret.text() or None)
+            typed = self.webdav_password.text() if cfg.get("upload_target") == "webdav" else self.s3_secret.text()
+            link = upload.test_connection(cfg, secret=typed or None)
         except upload.UploadError as exc:
             self.upload_test_result.setText(f"Failed: {exc}")
         else:
@@ -983,8 +1047,11 @@ class SettingsDialog(QDialog):
         cfg["auto_copy_extra_blocked"] = config_mod.normalise_names(
             self.auto_copy_blocked.text()
         )
+        cfg["auto_copy_only_in"] = config_mod.normalise_names(self.auto_copy_only.text())
+        cfg["staging_clipboard"] = self.staging_clipboard.isChecked()
         cfg["show_preview"] = self.preview_check.isChecked()
         cfg["recent_strip"] = self.recent_check.isChecked()
+        cfg["recent_text"] = self.recent_text_check.isChecked()
         cfg["update_check"] = self.update_check.isChecked()
         cfg["dim_opacity"] = self.dim.value()
         cfg["lab_root"] = self.lab_root_edit.text().strip()
@@ -994,6 +1061,7 @@ class SettingsDialog(QDialog):
         cfg["lab_encrypt_default"] = self.lab_encrypt_check.isChecked()
         cfg["lab_autolock_minutes"] = self.lab_autolock_spin.value()
         cfg["lab_lock_with_session"] = self.lab_session_check.isChecked()
+        cfg["note_follows_snip"] = self.note_follow_check.isChecked()
         cfg["skin"] = self.skin_combo.currentData() or "original"
         return cfg
 

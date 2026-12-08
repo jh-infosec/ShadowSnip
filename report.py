@@ -121,12 +121,15 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
             # Only an image that is really in the lab folder is read: see
             # lab.image_in. Anything else is reported in place, never embedded.
             image = lab.image_in(folder, filename)
+            url = str(entry.get("url", "")).strip()
             blocks.append({
                 "type": "snip",
                 "label": f"{number:03d}" if isinstance(number, int) else str(number),
                 "time": str(entry.get("time", "")).strip(),
                 "caption": str(entry.get("caption", "")).strip(),
                 "path": str(image) if image is not None else "",
+                # 0.39.0: where the snip was uploaded (upload.py), when it was.
+                "url": url if url.lower().startswith(("https://", "http://")) else "",
             })
             for note in here:
                 if lab.entry_kind(note) == "note" and filename and filename in note.get("attach", ()):
@@ -235,11 +238,17 @@ def default_path(folder: Path, fmt: str, scope: str = "full") -> Path:
 
 
 def export(folder: Path, fmt: str, target: Path | None = None, scope: str = "full",
-           meta: dict | None = None, template=None) -> Path:
-    """Write the report for the lab in `folder`. Returns the file written."""
+           meta: dict | None = None, template=None, links: bool = False) -> Path:
+    """Write the report for the lab in `folder`. Returns the file written.
+
+    `links` (0.39.0, the web page only): a snip that was uploaded is shown from
+    its link rather than embedded, so the page stays small and the pictures
+    stay on your server. Snips that were not uploaded are embedded as before.
+    """
     if fmt not in EXPORT_FORMATS:
         raise ExportError(f"unknown export format '{fmt}'")
     data = model(folder, scope, meta)
+    data["links"] = bool(links) and fmt == "html"
     if scope == "findings" and not data["findings"]:
         raise ExportError(
             "This lab has no findings yet. Right-click a section in the Outline "
@@ -546,7 +555,8 @@ def to_html(data: dict) -> bytes:
                     out.append(f"<h5>{heading}</h5><p>{_esc(block[field])}</p>")
             out.append("</div>")
         elif kind == "snip":
-            uri = _data_uri(block["path"]) if block["path"] else None
+            linked = bool(data.get("links") and block.get("url"))
+            uri = block["url"] if linked else (_data_uri(block["path"]) if block["path"] else None)
             label = f"<b>{_esc(block['label'])}</b>"
             bits = [label] + [_esc(x) for x in (block["time"], block["caption"]) if x]
             video = _clip_line(block)
@@ -555,8 +565,10 @@ def to_html(data: dict) -> bytes:
             if uri is None:
                 out.append(f'<p class="missing">Snip {_esc(block["label"])}: {MISSING}</p>')
             else:
-                out.append(f'<figure><img src="{uri}" alt="Snip {_esc(block["label"])}">'
-                           f"<figcaption>{' - '.join(bits)}</figcaption></figure>")
+                picture = f'<img src="{_esc(uri)}" alt="Snip {_esc(block["label"])}">'
+                if linked:
+                    picture = f'<a href="{_esc(uri)}">{picture}</a>'
+                out.append(f"<figure>{picture}<figcaption>{' - '.join(bits)}</figcaption></figure>")
         elif kind == "note":
             if block.get("under_snip"):
                 out.append(f"<blockquote>{_esc(block['text'])}</blockquote>")

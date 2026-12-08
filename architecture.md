@@ -467,6 +467,36 @@ Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
 
+## Uploads wider, redactions and notes, clipboard polish (0.39.0)
+
+**Uploads.** `_start_upload` takes bytes or a Path, read on the upload
+thread so a large clip never blocks the UI, plus the lab entry the link
+belongs with (a clip's poster). `_on_record_finished` calls it for the MP4
+when `upload_clips` is on. `upload.webdav_put` MKCOLs each folder (405 means
+it was there) and PUTs, with Basic auth refused over plain http; the
+password is `secretstore` item `webdav_password`. report.model's snip blocks
+carry `url`; `export(links=True)` (web page only) puts it in the `img src`
+inside a link instead of a data URI.
+
+**Grow.** `Grow(target, rect)` joins Shift: `placed()` now walks the ops in
+order, translating for a Shift and uniting for a Grow, so the result can
+only contain the earlier area. `grown()` makes the dragged corner's rectangle
+and unites it with the old one; Select starts a "grow" grab on a selected
+redaction's corner before anything else, and the overlay draws the corners.
+
+**Notes.** `add_note(section=)` and `note_follows_snip`: an attached note
+takes its first snip's section. `quick_note` reads the section before its
+dialog opens.
+
+**Clipboard.** `autocopy.allowed` is the allow-list, applied after the block
+list in both platforms' `is_blocked` and in `paste_here`. The app connects
+QClipboard.dataChanged to `_on_clipboard_changed`, which keeps text only
+with `staging_clipboard` on and a lab keeping copied text, skips
+`clipboard.marked_secret` mime data and its own writes (`_own_clipboard_text`),
+and on Windows needs a nameable, unblocked `clipboard.owner_process`. The
+recent strip's `texts` list lives in the widget only and fills a QMenu on
+its **Copied text** button.
+
 ## Mark-up and clips, Sway and Hyprland, upload and folder hotkeys (0.38.0)
 
 **Moving drawn marks.** Pen lines, highlights and redactions were never

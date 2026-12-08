@@ -367,7 +367,10 @@ def test_moving_a_snip_refiles_it(cfg):
 
 
 def test_moving_a_snip_reunites_it_with_its_attached_note(cfg):
-    """The whole point: snip first, name the section after, notes follow."""
+    """The whole point: snip first, name the section after, notes follow.
+
+    With 0.39.0's note_follows_snip off, as it always behaved before."""
+    cfg["note_follows_snip"] = False
     folder = _start(cfg)
     path = lab.save(b"a", "png", cfg)
     lab.set_section(cfg, "SMB")

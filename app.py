@@ -146,6 +146,9 @@ class ShadowSnipApp(QObject):
         self.preview.output_requested.connect(lambda attach: self.file_output(attach))
         self.preview.sessions_requested.connect(self.open_sessions)
         self.preview.staged_requested.connect(self.open_staged)
+        self.preview.text_copy_requested.connect(self.copy_text_again)
+        QGuiApplication.clipboard().dataChanged.connect(self._on_clipboard_changed)
+        self.preview.recent.set_texts_wanted(self.cfg.get("recent_text", True))
         self.preview.methodology_requested.connect(self.add_methodology)
         self.preview.export_requested.connect(self.export_report)
         self.preview.clip_changed.connect(self._on_clip_trimmed)
@@ -1544,16 +1547,18 @@ class ShadowSnipApp(QObject):
             return
 
         parent = self.preview if self.preview.isVisible() else None
-        where = lab.section(self.cfg) or "the root of the lab"
+        # 0.39.0: filed where it was started, even if the section moves on meanwhile.
+        started_in = lab.section(self.cfg)
+        where = started_in or "the root of the lab"
         text, ok = QInputDialog.getText(
             parent, "Add note", f"Note for {where}:"
         )
         if ok:
-            self._file_note(text, attach=False)
+            self._file_note(text, attach=False, section=started_in)
 
-    def _file_note(self, text: str, attach: bool = False, attach_to=None) -> bool:
+    def _file_note(self, text: str, attach: bool = False, attach_to=None, section=None) -> bool:
         try:
-            entry = lab.add_note(self.cfg, text, attach=attach_to or ())
+            entry = lab.add_note(self.cfg, text, attach=attach_to or (), section=section)
         except lab.LabError as exc:
             self.preview.set_status(f"Could not save the note: {exc}")
             return False
@@ -1719,6 +1724,7 @@ class ShadowSnipApp(QObject):
             len(lab.findings(self.cfg)), report.docx_available(), self._dialog_parent(),
             encrypted=vault.is_encrypted_lab(folder), meta=remembered,
             template=self.cfg.get("report_template", ""), lab_name=lab.active_name(self.cfg),
+            uploaded=sum(1 for e in lab.entries(self.cfg) if str(e.get("url", "")).startswith("http")),
             summary=lab.summary_of(self.cfg), draft=self._summary_draft(folder))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -1755,7 +1761,8 @@ class ShadowSnipApp(QObject):
             path = path.with_name(path.name + f".{fmt}") if path.suffix else path.with_suffix(f".{fmt}")
         try:
             written = report.export(folder, fmt, path, scope=scope, meta=meta,
-                                    template=dialog.template() or None)
+                                    template=dialog.template() or None,
+                                    links=dialog.use_links() if hasattr(dialog, "use_links") else False)
         except report.ExportError as exc:
             self._warn(str(exc))
             return
@@ -2227,6 +2234,42 @@ class ShadowSnipApp(QObject):
         if self.cfg["auto_copy_toast"]:
             self.toast.show_clip(text, kind)
         self._stage_clip(text, kind)
+        if self.cfg.get("recent_text", True):
+            self.preview.recent.add_text(text)
+
+    def copy_text_again(self, text: str) -> None:
+        """A copied text picked from the recent strip (0.39.0): back on the clipboard."""
+        self._own_clipboard_text = text
+        QGuiApplication.clipboard().setText(text)
+        self.preview.set_status("Copied again.")
+
+    # -- Ctrl+C into a lab's Copied list (0.39.0) ----------------------------------------------------
+    def _on_clipboard_changed(self) -> None:
+        """Text copied any way, kept in a lab that keeps copied text, if asked and not a secret.
+
+        Only with **Also keep text copied with Ctrl+C** on (Settings, Copy on
+        select). A password manager marks what it copies (clipboard.py's
+        `marked_secret`), and on Windows the program that put it there is
+        checked against the block and allow lists; either says no, nothing is
+        kept. ShadowSnip's own writes (a link, a text copied again) are left out.
+        """
+        if not self.cfg.get("staging_clipboard", False) or not lab.is_active(self.cfg):
+            return
+        board = QGuiApplication.clipboard()
+        mime = board.mimeData()
+        if mime is None or not mime.hasText():
+            return
+        text = mime.text()
+        if not text.strip() or text == getattr(self, "_own_clipboard_text", None):
+            return
+        import clipboard as clipboard_mod
+
+        if clipboard_mod.marked_secret(mime):
+            return
+        owner = clipboard_mod.owner_process()
+        if sys.platform == "win32" and (owner is None or self.autocopy.is_blocked(owner)):
+            return
+        self._stage_clip(text, "clipboard")
         if self.preview.isVisible():
             snippet = text.strip().replace("\n", " ")
             if len(snippet) > 60:
@@ -2602,26 +2645,34 @@ class ShadowSnipApp(QObject):
             self.autocopy.resume()
 
     # -- upload (0.38.0) -----------------------------------------------------------------------
-    def _start_upload(self, data: bytes, ext: str, saved: Path | None, in_lab: bool, notes: list) -> None:
-        """Upload the snip in the background when Settings asks; the link replaces the picture."""
+    def _start_upload(self, data, ext: str, saved: Path | None, in_lab: bool, notes: list,
+                      lab_file: str | None = None, size: int | None = None) -> None:
+        """Upload the snip in the background when Settings asks; the link replaces the picture.
+
+        `data` is the bytes, or (0.39.0, a clip) a Path read on the upload thread;
+        `lab_file` the lab entry the link is kept with, when it is not `saved`.
+        """
         import upload
         import vault
 
         encrypted = in_lab and vault.is_encrypted_lab(lab.active_folder(self.cfg))
-        go, why = upload.wanted(self.cfg, len(data), encrypted)
+        size = len(data) if size is None else size
+        go, why = upload.wanted(self.cfg, size, encrypted)
         if why:
             notes.append(why)
         if not go:
             return
         name = saved.name if saved is not None else storage.suggested_name(ext)
         lab_dir = lab.remote_dir(self.cfg) if in_lab else ""
-        lab_file = saved.name if in_lab and saved is not None else ""
+        if lab_file is None:
+            lab_file = saved.name if in_lab and saved is not None else ""
         cfg = dict(self.cfg)
         signals = self._upload_signals()
 
         def work():
             try:
-                link = upload.send(cfg, name, data, lab_dir)
+                body = Path(data).read_bytes() if isinstance(data, Path) else data
+                link = upload.send(cfg, name, body, lab_dir)
             except upload.UploadError as exc:
                 signals.failed.emit(str(exc))
             except Exception as exc:  # noqa: BLE001 - reported, never raised on a thread
@@ -2647,6 +2698,7 @@ class ShadowSnipApp(QObject):
 
     def _on_uploaded(self, link: str, lab_file: str) -> None:
         """The link goes on the clipboard in place of the picture."""
+        self._own_clipboard_text = link
         QGuiApplication.clipboard().setText(link)
         if lab_file:
             try:
@@ -2818,6 +2870,13 @@ class ShadowSnipApp(QObject):
         # list picks it out. Before, the window went on showing the last snip.
         poster_path = saved.with_suffix(".png")
         in_lab = lab.is_active(self.cfg) and poster_path.parent == lab.active_folder(self.cfg)
+        if self.cfg.get("upload_clips", True):
+            # 0.39.0: clips upload too, under the same rules as snips.
+            notes: list[str] = []
+            self._start_upload(saved, "mp4", saved, in_lab, notes,
+                               lab_file=poster_path.name if in_lab else "", size=saved.stat().st_size)
+            if notes:
+                message += " " + " ".join(notes[:1]).capitalize() + "."
         self._last_lab_file = poster_path.name if in_lab else ""
         self._last_history_file = "" if in_lab else poster_path.name
         self._snip_paths = {}
@@ -3159,18 +3218,21 @@ class ShadowSnipApp(QObject):
             for exc, fallback in self._register_folder_hotkeys():
                 self.tray.showMessage("ShadowSnip", f"Hotkey not active: {exc}. {fallback}.",
                                       QSystemTrayIcon.MessageIcon.Warning, 6000)
-        secret = dialog.new_secret() if hasattr(dialog, "new_secret") else ""
-        if secret:
-            import secretstore
+        import secretstore
 
-            try:
-                secretstore.put("s3_secret", secret)
-            except secretstore.SecretError as exc:
-                self._warn(f"The S3 secret key could not be kept: {exc}")
+        for name, method, what in (("s3_secret", "new_secret", "S3 secret key"),
+                                   ("webdav_password", "new_webdav_password", "WebDAV password")):
+            secret = getattr(dialog, method)() if hasattr(dialog, method) else ""
+            if secret:
+                try:
+                    secretstore.put(name, secret)
+                except secretstore.SecretError as exc:
+                    self._warn(f"The {what} could not be kept: {exc}")
         edits.enabled = bool(self.cfg.get("keep_edits", True))
         self.autocopy.configure(self.cfg)
         self.preview.snips_panel.clip_play_mode = self.cfg.get("clip_player", "app")
         self.preview.set_recent_strip(self.cfg.get("recent_strip", True))
+        self.preview.recent.set_texts_wanted(self.cfg.get("recent_text", True))
         if self.cfg["auto_copy"] and not self.autocopy.engaged:
             self._engage_auto_copy(announce=False)
         elif not self.cfg["auto_copy"] and self.autocopy.engaged:

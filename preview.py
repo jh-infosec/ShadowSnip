@@ -197,6 +197,8 @@ class PreviewWindow(QWidget):
     sessions_requested = Signal()
     # The lab's copied text (0.33.0).
     staged_requested = Signal()
+    # A copied text picked from the recent strip, to copy again (0.39.0).
+    text_copy_requested = Signal(str)
     methodology_requested = Signal()
     export_requested = Signal()
     # The snip on screen was marked up: the edited image, to save everywhere.
@@ -319,6 +321,7 @@ class PreviewWindow(QWidget):
         self.recent.copy_requested.connect(self._copy_recent)
         self.recent.copy_as_requested.connect(self.snip_copy_as_requested.emit)
         self.recent.expand_requested.connect(self._expand_recent)
+        self.recent.text_copy_requested.connect(self.text_copy_requested.emit)
         self._image_layout.addWidget(self.recent)
 
         # The image and, during a lab, the list of what is in it side by side.

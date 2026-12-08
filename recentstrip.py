@@ -21,6 +21,8 @@ import skins
 
 COUNT = 8
 THUMB = QSize(88, 54)
+# 0.39.0: how many copied texts the Copied text button keeps, in memory only.
+TEXT_COUNT = 8
 
 STYLE = """
 QToolButton#RecentTile {
@@ -57,6 +59,8 @@ class RecentStrip(QWidget):
     copy_as_requested = Signal(str, str)
     # A snip's file name, to show full size.
     expand_requested = Signal(str)
+    # 0.39.0: a copied text, to put back on the clipboard.
+    text_copy_requested = Signal(str)
 
     def __init__(self, thumbs=None, parent=None):
         super().__init__(parent)
@@ -90,6 +94,19 @@ class RecentStrip(QWidget):
             self._layout.addWidget(tile)
             self._pool.append(tile)
         self._layout.addStretch(1)
+        # 0.39.0: the last few texts copy on select copied, newest first, in
+        # memory only: a menu, since a line of text makes a poor thumbnail.
+        self.texts: list[str] = []
+        self._texts_wanted = True
+        self.text_button = QToolButton()
+        self.text_button.setObjectName("RecentTile")
+        self.text_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.text_button.setToolTip("Text copy on select copied lately: pick one to copy it again. "
+                                    "Kept in memory only, forgotten when ShadowSnip closes.")
+        self._text_menu = QMenu(self)
+        self.text_button.setMenu(self._text_menu)
+        self.text_button.hide()
+        self._layout.addWidget(self.text_button)
         self.restyle()
 
     @property
@@ -119,7 +136,48 @@ class RecentStrip(QWidget):
             tile.setIcon(QIcon(pixmap) if pixmap is not None and not pixmap.isNull() else QIcon())
             tile.setToolTip(self._tooltip(row))
         self._fit()
-        self.setVisible(bool(self._rows) and self._wanted)
+        self._show()
+
+    # -- copied text (0.39.0) ---------------------------------------------------------------------
+    def add_text(self, text: str) -> None:
+        """Remember a copied text, newest first; the same text again moves to the front."""
+        text = str(text or "")
+        if not text.strip() or not self._texts_wanted:
+            return
+        self.texts = [text] + [t for t in self.texts if t != text]
+        del self.texts[TEXT_COUNT:]
+        self._fill_text_menu()
+        self._show()
+
+    def clear_texts(self) -> None:
+        self.texts = []
+        self._fill_text_menu()
+        self._show()
+
+    def set_texts_wanted(self, on: bool) -> None:
+        self._texts_wanted = bool(on)
+        if not on:
+            self.clear_texts()
+        self._show()
+
+    def _fill_text_menu(self) -> None:
+        import annotate
+        import staging
+
+        self._text_menu.clear()
+        self._text_menu.setStyleSheet(skins.style(annotate.MENU_STYLE))
+        for text in self.texts:
+            action = self._text_menu.addAction(staging.preview(text, 60))
+            action.setToolTip(text[:500])
+            action.triggered.connect(lambda _c=False, t=text: self.text_copy_requested.emit(t))
+        if self.texts:
+            self._text_menu.addSeparator()
+            self._text_menu.addAction("Forget these", self.clear_texts)
+        self.text_button.setText(f"Copied text ({len(self.texts)})")
+        self.text_button.setVisible(bool(self.texts) and self._texts_wanted)
+
+    def _show(self) -> None:
+        self.setVisible(self._wanted and (bool(self._rows) or (bool(self.texts) and self._texts_wanted)))
 
     def _fit(self) -> None:
         """Show as many of the newest as fit the width, never a tile cut off at the edge."""
@@ -130,6 +188,8 @@ class RecentStrip(QWidget):
             return
         step = used[0].sizeHint().width() + self._layout.spacing()
         room = self.width() - self.title.sizeHint().width() - self._layout.spacing()
+        if self.text_button.isVisible():
+            room -= self.text_button.sizeHint().width() + self._layout.spacing()
         fits = max(1, room // max(1, step)) if self.width() > 0 else len(used)
         for index, tile in enumerate(self._pool):
             tile.setVisible(bool(tile.filename) and index < fits)
@@ -143,7 +203,7 @@ class RecentStrip(QWidget):
     def set_wanted(self, on: bool) -> None:
         """Settings: show the strip at all."""
         self._wanted = bool(on)
-        self.setVisible(bool(self._rows) and self._wanted)
+        self._show()
 
     def clear(self) -> None:
         self.set_rows([])
