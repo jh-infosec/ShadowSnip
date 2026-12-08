@@ -14,6 +14,9 @@ capture.py           screen freezing and multi-monitor crop compositing
 wayland.py           Wayland: the screenshot portal, grim, XWayland for Qt (0.28.0)
 screencast.py        Wayland video clips: Qt's PipeWire screen capture, cropped (0.31.0)
 pwcast.py            Wayland clips with the pointer: its own ScreenCast session, read by GStreamer
+wlroots.py           Sway and Hyprland: windows and the focused program from swaymsg / hyprctl
+upload.py            SFTP and S3 (SigV4) uploads of a snip, and its link
+secretstore.py       the S3 secret key: DPAPI on Windows, the keyring on Linux
 snapedge.py          snapping the selection to edges found in the frozen picture (0.29.0)
 overlay.py           the dimmed selection windows: made once and reused,
                      repainting only what a drag moves
@@ -463,6 +466,55 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Mark-up and clips, Sway and Hyprland, upload and folder hotkeys (0.38.0)
+
+**Moving drawn marks.** Pen lines, highlights and redactions were never
+movable because they are not `Mark`s. `Shift(target, dx, dy)` is a new
+operation, like `Change` for marks: `AnnotationDoc.placed(op)` returns a
+Stroke or Redact moved by the sum of its Shifts, and `render_full`, `hit`,
+`redaction_at` and the new `stroke_at` all go through it, so the original op
+is never edited and undo is dropping the Shift. Select's `_start_grab` falls
+back from marks to `_drawn_under`, and a grab of kind "shift" carries only a
+delta. A redaction under a grab is not hidden from the render (strokes are,
+and drawn live), so nothing it covers shows on screen during the drag;
+`confirm_uncover` asks before the Shift is committed. edits.py saves
+`{"t": "shift"}`.
+
+**Clip mark sets.** The clip record's `marks` is either one 0.22.0 record or
+`{"version": 2, "sets": [record, ...]}`; `clipmarks.sets_of` reads both and
+`sets_record` writes one set the old way. `transform_from` composes each
+set's `overlay` in order. ClipMarkupDialog keeps `sets` and `current`: the
+canvas holds one set, `_keep_current` stores it back as a record when
+another is picked, and `record()` returns all of them.
+
+**Sway and Hyprland** (wlroots.py). `compositor()` reads SWAYSOCK and
+HYPRLAND_INSTANCE_SIGNATURE. `window_boxes` walks `swaymsg -t get_tree`
+(visible workspaces, tiled and floating) or `hyprctl clients -j` filtered by
+`hyprctl monitors -j`'s active workspaces, and `pick_window` feeds them to
+`slurp -r` and the answer to `grim -g`; wayland.pick_window goes there
+before the portal. autocopy_linux.active_process asks `focused_pid` on
+Wayland, and engage only refuses Wayland where `can_name_programs` is False.
+
+**Upload.** `_handle_snip` calls `_start_upload` after saving; `upload.wanted`
+decides (target, size, and never an encrypted lab), and `upload.send` runs on
+a thread, reporting through a small QObject's signals so the clipboard and
+lab.json are only touched on the UI thread. SFTP writes the bytes and a batch
+file to a temporary folder and runs `sftp -b batch -o BatchMode=yes`. S3
+builds a path-style PUT signed with SigV4 by hand (checked against botocore
+when written; the test pins that signature). The secret comes from
+secretstore (DPAPI `CryptProtectData` with UI forbidden on Windows;
+secretstorage items `application=ShadowSnip, secret=<name>` on Linux).
+lab.json's snip entry gains `url`, rendered as `Link: <url>` only for http(s)
+addresses without characters that could break out of the Markdown.
+
+**Folder hotkeys.** `folder_hotkeys` (at most three, both parts set) are
+registered as actions `snip_to_1..3` by `_register_folder_hotkeys`, which
+refuses one equal to ShadowSnip's other hotkeys. `request_snip_to` sets
+`_route_folder` for the next snip only; `_handle_snip` saves it with
+`save_routed` (plain, like an export) instead of the lab or history, and
+`_on_cancelled` forgets it. On Linux the actions are the flags
+`--snip-to-N`, which the trigger and main.py turn into `snipto:N`.
 
 ## Middle-click paste, clips into memory, the Wayland pointer (0.37.0)
 

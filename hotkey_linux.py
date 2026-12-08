@@ -81,7 +81,9 @@ ACTION_FLAGS = {"snip": "--snip", "note": "--note", "output": "--output",
                 # 0.12.0: Print Screen as a second snip key.
                 "snip_prtsc": "--snip",
                 # 0.14.0: the clip hotkey.
-                "record": "--record"}
+                "record": "--record",
+                # 0.38.0: hotkeys that save into a folder of their own.
+                "snip_to_1": "--snip-to-1", "snip_to_2": "--snip-to-2", "snip_to_3": "--snip-to-3"}
 
 _XFCE_MODIFIERS = {
     "ctrl": "<Primary>",
@@ -183,7 +185,8 @@ import os, socket, sys
 FALLBACK = {fallback!r}
 NAME = {name!r}
 flag = sys.argv[1] if len(sys.argv) > 1 else "--snip"
-request = {{"--snip": b"snip", "--note": b"note", "--output": b"output"}}.get(flag, b"show")
+request = {{"--snip": b"snip", "--note": b"note", "--output": b"output", "--record": b"record",
+           "--snip-to-1": b"snipto:1", "--snip-to-2": b"snipto:2", "--snip-to-3": b"snipto:3"}}.get(flag, b"show")
 folder = (os.environ.get("TMPDIR") or "/tmp").rstrip("/") or "/"
 try:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:

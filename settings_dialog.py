@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -554,6 +555,8 @@ class SettingsDialog(QDialog):
         labs.addRow("Lock encrypted labs after", self.lab_autolock_spin)
         labs.addRow(self.lab_session_check)
 
+        self._build_routes_and_upload(cfg)
+
         # Outside the tabs, so they are always on screen whichever tab is open.
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -568,6 +571,166 @@ class SettingsDialog(QDialog):
 
         self._sync_quality()
         self._show_skin_picture(self.skin_combo.currentData() or "original")
+
+    # -- folder hotkeys and upload (0.38.0) ----------------------------------------------------------
+    def _build_routes_and_upload(self, cfg: dict) -> None:
+        form = self._tab("Folders and upload")
+        intro = QLabel("Each hotkey takes a snip and saves it into its own folder, rather than the lab "
+                       "or the history: different combinations for different projects.")
+        intro.setWordWrap(True)
+        form.addRow(intro)
+        slots = list(cfg.get("folder_hotkeys") or [])
+        self.route_rows = []
+        for index in range(config_mod.FOLDER_HOTKEY_SLOTS):
+            item = slots[index] if index < len(slots) else {"hotkey": "", "folder": ""}
+            keys = HotkeyEdit(item["hotkey"])
+            folder = QLineEdit(item["folder"])
+            folder.setPlaceholderText("A folder")
+            browse = QPushButton("Browse...")
+            browse.clicked.connect(lambda _c=False, f=folder: self._pick_route_folder(f))
+            clear = QPushButton("Clear")
+            clear.clicked.connect(lambda _c=False, k=keys, f=folder: (setattr(k, "spec", ""), k.setText(""),
+                                                                     f.setText("")))
+            row = QHBoxLayout()
+            row.addWidget(keys, 2)
+            row.addWidget(folder, 3)
+            row.addWidget(browse)
+            row.addWidget(clear)
+            form.addRow(f"Hotkey {index + 1}", row)
+            self.route_rows.append((keys, folder))
+
+        upload_intro = QLabel("Upload a snip to your own server and copy a link to it instead of the "
+                              "picture: for snips too large to paste. Snips in an encrypted lab are "
+                              "never uploaded.")
+        upload_intro.setWordWrap(True)
+        form.addRow(upload_intro)
+        self.upload_target = QComboBox()
+        for value, label in (("off", "Off"), ("sftp", "SFTP (your SSH key)"), ("s3", "S3-compatible")):
+            self.upload_target.addItem(label, value)
+        self.upload_target.setCurrentIndex(max(0, self.upload_target.findData(cfg.get("upload_target", "off"))))
+        form.addRow("Upload to", self.upload_target)
+        self.upload_when = QComboBox()
+        self.upload_when.addItem("Only snips larger than", "large")
+        self.upload_when.addItem("Every snip", "always")
+        self.upload_when.setCurrentIndex(max(0, self.upload_when.findData(cfg.get("upload_when", "large"))))
+        self.upload_kb = QSpinBox()
+        self.upload_kb.setRange(1, 10_000_000)
+        self.upload_kb.setSuffix(" KB")
+        self.upload_kb.setValue(int(cfg.get("upload_large_kb", 4096)))
+        when = QHBoxLayout()
+        when.addWidget(self.upload_when)
+        when.addWidget(self.upload_kb)
+        form.addRow("When", when)
+        self.upload_dir = QLineEdit(cfg.get("upload_dir", "shadowsnip"))
+        self.upload_dir.setToolTip("Inside the server folder or bucket. A lab adds a folder of its own.")
+        form.addRow("Folder", self.upload_dir)
+        self.upload_url = QLineEdit(cfg.get("upload_url_base", ""))
+        self.upload_url.setPlaceholderText("https://files.example.com/snips")
+        self.upload_url.setToolTip("Where that folder can be opened on the web: the link is this plus the file's path")
+        form.addRow("Web address", self.upload_url)
+
+        self.sftp_host = QLineEdit(cfg.get("sftp_host", ""))
+        self.sftp_port = QSpinBox()
+        self.sftp_port.setRange(1, 65535)
+        self.sftp_port.setValue(int(cfg.get("sftp_port", 22)))
+        self.sftp_user = QLineEdit(cfg.get("sftp_user", ""))
+        self.sftp_key = QLineEdit(cfg.get("sftp_key", ""))
+        self.sftp_key.setPlaceholderText("Your SSH key file (empty: your agent or default key)")
+        self.sftp_dir = QLineEdit(cfg.get("sftp_dir", ""))
+        self.sftp_dir.setPlaceholderText("The folder on the server, e.g. /var/www/files/snips")
+        host_row = QHBoxLayout()
+        host_row.addWidget(self.sftp_host, 3)
+        host_row.addWidget(QLabel("port"))
+        host_row.addWidget(self.sftp_port)
+        form.addRow("SFTP server", host_row)
+        form.addRow("SFTP user", self.sftp_user)
+        form.addRow("SSH key", self.sftp_key)
+        form.addRow("Server folder", self.sftp_dir)
+
+        self.s3_endpoint = QLineEdit(cfg.get("s3_endpoint", ""))
+        self.s3_endpoint.setPlaceholderText("https://s3.eu-west-1.amazonaws.com")
+        self.s3_bucket = QLineEdit(cfg.get("s3_bucket", ""))
+        self.s3_region = QLineEdit(cfg.get("s3_region", ""))
+        self.s3_region.setPlaceholderText("us-east-1 (R2: auto)")
+        self.s3_key_id = QLineEdit(cfg.get("s3_key_id", ""))
+        self.s3_secret = QLineEdit()
+        self.s3_secret.setEchoMode(QLineEdit.EchoMode.Password)
+        import secretstore
+
+        self._secret_kept = False
+        if secretstore.available():
+            try:
+                self._secret_kept = bool(secretstore.get("s3_secret")) if cfg.get("upload_target") == "s3" else False
+            except secretstore.SecretError:
+                self._secret_kept = False
+            self.s3_secret.setPlaceholderText("Kept" if self._secret_kept else "The secret access key")
+        else:
+            self.s3_secret.setEnabled(False)
+            self.s3_secret.setPlaceholderText("No keyring here to keep it in")
+        form.addRow("S3 endpoint", self.s3_endpoint)
+        form.addRow("Bucket", self.s3_bucket)
+        form.addRow("Region", self.s3_region)
+        form.addRow("Access key id", self.s3_key_id)
+        form.addRow("Secret key", self.s3_secret)
+
+        self.upload_test = QPushButton("Test the upload")
+        self.upload_test_result = QLabel()
+        self.upload_test_result.setWordWrap(True)
+        self.upload_test.clicked.connect(self._test_upload)
+        form.addRow(self.upload_test, self.upload_test_result)
+        self.upload_target.currentIndexChanged.connect(self._sync_upload)
+        self._sync_upload()
+
+    def _pick_route_folder(self, field: QLineEdit) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, "Save these snips in", field.text())
+        if chosen:
+            field.setText(chosen)
+
+    def _sync_upload(self) -> None:
+        target = self.upload_target.currentData()
+        for widget in (self.sftp_host, self.sftp_port, self.sftp_user, self.sftp_key, self.sftp_dir):
+            widget.setEnabled(target == "sftp")
+        for widget in (self.s3_endpoint, self.s3_bucket, self.s3_region, self.s3_key_id):
+            widget.setEnabled(target == "s3")
+        self.s3_secret.setEnabled(target == "s3" and self.s3_secret.placeholderText() != "No keyring here to keep it in")
+        for widget in (self.upload_when, self.upload_kb, self.upload_dir, self.upload_url, self.upload_test):
+            widget.setEnabled(target != "off")
+
+    def _upload_values(self, cfg: dict) -> dict:
+        cfg["upload_target"] = self.upload_target.currentData()
+        cfg["upload_when"] = self.upload_when.currentData()
+        cfg["upload_large_kb"] = self.upload_kb.value()
+        cfg["upload_dir"] = self.upload_dir.text().strip()
+        cfg["upload_url_base"] = self.upload_url.text().strip()
+        cfg["sftp_host"] = self.sftp_host.text().strip()
+        cfg["sftp_port"] = self.sftp_port.value()
+        cfg["sftp_user"] = self.sftp_user.text().strip()
+        cfg["sftp_key"] = self.sftp_key.text().strip()
+        cfg["sftp_dir"] = self.sftp_dir.text().strip()
+        cfg["s3_endpoint"] = self.s3_endpoint.text().strip()
+        cfg["s3_bucket"] = self.s3_bucket.text().strip()
+        cfg["s3_region"] = self.s3_region.text().strip()
+        cfg["s3_key_id"] = self.s3_key_id.text().strip()
+        cfg["folder_hotkeys"] = config_mod.folder_hotkeys(
+            [{"hotkey": keys.spec, "folder": folder.text()} for keys, folder in self.route_rows])
+        return cfg
+
+    def new_secret(self) -> str:
+        """The S3 secret typed in this time ("" when left as it was). Kept by the app, not in config."""
+        return self.s3_secret.text()
+
+    def _test_upload(self) -> None:
+        import upload
+
+        cfg = self._upload_values(dict(self._cfg))
+        self.upload_test_result.setText("Testing...")
+        QApplication.processEvents()
+        try:
+            link = upload.test_connection(cfg, secret=self.s3_secret.text() or None)
+        except upload.UploadError as exc:
+            self.upload_test_result.setText(f"Failed: {exc}")
+        else:
+            self.upload_test_result.setText(f"Uploaded a test file: {link}")
 
     def _tab(self, title: str) -> QFormLayout:
         """A tab holding a form, inside a scroll area in case a screen is very small."""
@@ -776,7 +939,7 @@ class SettingsDialog(QDialog):
         self.update_result.setText(text)
 
     def values(self) -> dict:
-        cfg = dict(self._cfg)
+        cfg = self._upload_values(dict(self._cfg))
         cfg["hotkey"] = self.hotkey_edit.spec
         cfg["note_hotkey"] = self.note_hotkey_edit.spec
         cfg["output_hotkey"] = self.output_hotkey_edit.spec

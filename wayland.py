@@ -213,6 +213,11 @@ def pick_window(timeout_ms: int = PICKER_TIMEOUT_MS) -> QImage:
     chosen. Sway and other wlroots desktops have no picker in their portal;
     there it says so. Raises WaylandCancelled when it is closed.
     """
+    import wlroots
+
+    if wlroots.compositor() is not None:
+        # 0.38.0: Sway and Hyprland's portal has no picker; their own tools do.
+        return wlroots.pick_window()
     try:
         return portal_screenshot(timeout_ms=timeout_ms, interactive=True)
     except WaylandCancelled:

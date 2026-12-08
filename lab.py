@@ -489,6 +489,44 @@ def set_caption(cfg: dict, filename: str, caption: str) -> bool:
     return False
 
 
+def remote_dir(cfg: dict) -> str:
+    """The running lab's folder on the upload target (0.38.0): as set, or the lab's name."""
+    target = active_folder(cfg)
+    if target is None:
+        return ""
+    state = _load_state(target) if cfg.get("lab_index", True) else {}
+    return str(state.get("remote_dir") or "").strip() or target.name
+
+
+def set_remote_dir(cfg: dict, name: str) -> bool:
+    target = active_folder(cfg)
+    if target is None or not cfg.get("lab_index", True):
+        return False
+    state = _load_state(target)
+    if not state:
+        return False
+    state["remote_dir"] = " ".join(str(name or "").split())[:120]
+    _save_state(target, state, cfg)
+    return True
+
+
+def set_link(cfg: dict, filename: str, url: str) -> bool:
+    """Keep a snip's uploaded address with it, shown under it in lab.md (0.38.0)."""
+    target = active_folder(cfg)
+    if target is None or not cfg.get("lab_index", True):
+        return False
+    url = str(url or "").strip()
+    if not url.lower().startswith(("https://", "http://")) or any(c in url for c in "()<> \n"):
+        return False
+    state = _load_state(target)
+    for entry in reversed(state.get("entries", []) if state else []):
+        if entry.get("file") == filename:
+            entry["url"] = url
+            _save_state(target, state, cfg)
+            return True
+    return False
+
+
 def report_details(cfg: dict) -> dict:
     """The running lab's report title and client, as last exported (0.17.0)."""
     target = active_folder(cfg)
@@ -1747,6 +1785,10 @@ def _render_snip(entry: dict, section_entries) -> list[str]:
 
             length = clips.format_length(entry.get("clip_seconds"))
             lines.extend([f"\u25b6 [Video clip{', ' + length if length else ''}]({clip})", ""])
+        url = str(entry.get("url", "")).strip()
+        if url.lower().startswith(("https://", "http://")) and not any(c in url for c in "()<> \n"):
+            # 0.38.0: where the snip was uploaded.
+            lines.extend([f"Link: <{url}>", ""])
     else:
         # A record naming a path rather than a file in this folder (a lab from
         # somewhere else, edited by hand): never linked, so neither lab.md nor

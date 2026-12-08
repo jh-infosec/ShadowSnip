@@ -189,16 +189,21 @@ grab, so the snipping screen opens a fraction of a second later.
   PipeWire. When you start one, the desktop asks which screen to share: pick
   the one the area is on (another screen is refused with a message saying
   so). Pause, the length limit, the microphone, marks and trims work as on
-  X11. The pointer is not in Wayland clips. It needs PipeWire running, which
+  X11. It needs PipeWire running, which
   GNOME, KDE and current Sway setups have; without it the clip says so.
 - **Window snips (0.36.0)** go through the desktop's own screenshot window,
   because Wayland does not let a program list other programs' windows. Pick
   **Window** on the bar (or press `W`) and the snipping screen gives way to
   GNOME's screenshot UI or KDE's Spectacle: choose the window there, and the
   snip is that window, copied and filed like any other. Closing it takes no
-  snip. Sway and other wlroots desktops have no picker in their portal, so
-  there Window says so; drag a rectangle instead. Window is not remembered as
-  your mode on Wayland, so the next snip starts as a rectangle.
+  snip. Window is not remembered as your mode on Wayland, so the next snip
+  starts as a rectangle.
+- **Sway and Hyprland (0.38.0).** Their portal has no window picker, so
+  Window lists the windows on the visible workspaces from the compositor
+  (`swaymsg`, `hyprctl`) and hands them to `slurp`: click one, and `grim`
+  takes exactly that window (`sudo apt install slurp grim`). Copy on select
+  works there too, because the compositor names the program in front, which
+  is what keeps password managers out.
 - **The pointer in clips (0.37.0).** Qt's own screen capture leaves the
   pointer out, so ShadowSnip runs the screen share itself and asks the
   desktop to draw the pointer in, reading the stream through GStreamer. It
@@ -207,7 +212,10 @@ grab, so the snipping screen opens a fraction of a second later.
   desktop cannot draw the pointer into a screen share, clips are recorded as
   before, without it, and the status line says why. **Show the pointer in
   clips on Wayland** in Settings turns it off.
-- **Not on Wayland:** copy on select. It says so when you try it.
+- **Not on GNOME's or KDE's Wayland:** copy on select. Neither tells another
+  program which window a selection was made in, so the password-manager
+  guard cannot work; it says so when you try it. It does work on Sway and
+  Hyprland (above).
 
 Everything else (snipping, labs, sections, notes, the outline and preview,
 removal, the viewer) is the same code on both.
@@ -357,8 +365,14 @@ same area of each frame, blurring what is there in that frame. Crop, Text, the
 colour picker, Quick redact and the evidence stamp are not offered on a clip.
 
 The marks stay editable (0.22.0): **Mark up** again opens them as marks, to
-move, recolour, erase, add to or re-time, and **Remove marks** takes them off
-and keeps any trim. Each change draws the clip again from the recording, so
+move, recolour, erase, add to or re-time, and **Remove this set** takes them
+off and keeps any trim.
+
+**Several sets of marks (0.38.0).** A clip can carry more than one set, each
+showing for its own stretch: an arrow at the login form for the first five
+seconds, a box round the shell for the last ten. The list beside "shows
+from" in Mark up picks a set, or **New set of marks** starts one. Each keeps
+its own from and until, they can overlap, and Save marks writes them all. Each change draws the clip again from the recording, so
 trims and marks never pile up. **As recorded** takes every edit off. A clip
 marked before 0.22.0 has its marks drawn in for good; new marks go on top.
 
@@ -409,6 +423,13 @@ Their colour and size can be changed after they are drawn too: right-click
 a mark for **Colour** and **Size** (Larger, Smaller), or select it with
 **Select** and right-click a mark tool on the strip, whose options then apply
 to the selected mark. Each change is one undo.
+
+**Pen lines, highlights and redactions move too (0.38.0):** with **Select**,
+drag one to where it belongs (Shift keeps the move straight across or
+down). Moving a redaction asks first, because it uncovers what it was hiding:
+while you drag, the redaction stays where it was on screen, its new place is
+shown in black and its old one outlined in red, and it only moves if you say
+yes. Undo puts any move back.
 
 Every one of them can be moved after it is drawn: pick up **Select**, click
 the mark, and drag it. Arrows, lines, boxes, ellipses, spotlights and the
@@ -1240,6 +1261,34 @@ slow) and with the recovery key. Without one of the two, `lab.key` is useless.
 It does not protect against someone who can run programs as you while the
 lab is open. Encrypted labs need the `cryptography` package
 (`pip install -r requirements.txt`; the release builds include it).
+
+## Uploading and folder hotkeys (0.38.0)
+
+**Upload a snip and copy a link to it.** Settings > Folders and upload sets
+a target: **SFTP** (your own server, signed in with your SSH key through
+the `sftp` command OpenSSH provides; never a password) or **S3-compatible**
+storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO). Upload every snip, or
+only those larger than a size you choose; the link (your **Web address**
+plus the file's path) goes on the clipboard in place of the picture, and
+the status line shows it. If the upload fails, the picture stays on the
+clipboard. **Test the upload** puts a small text file there to check the
+settings.
+
+The S3 secret key is never written to config.json: it is kept with DPAPI on
+Windows (tied to your Windows account, in `secrets.dat`) and in your
+desktop's keyring on Linux.
+
+In a lab, snips upload into a folder named after the lab (**Upload folder
+for this lab...** in the tray menu changes it), and each snip's link is
+kept with it in lab.json and shown under it in lab.md as `Link: <...>`.
+**An encrypted lab never uploads**: that would be a plain copy on another
+server. Its snips are copied as pictures and the status line says why.
+
+**Folder hotkeys.** Up to three hotkeys, each taking a snip and saving it
+straight into a folder of its own instead of the lab or the history, for
+routing snips to different projects. Set them on the same tab. On Linux
+desktops ShadowSnip sets shortcuts on (Xfce, GNOME, KDE) they are added as
+`--snip-to-1` to `--snip-to-3` shortcuts; elsewhere add those yourself.
 
 ## Where files go
 
