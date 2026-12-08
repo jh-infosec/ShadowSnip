@@ -618,6 +618,25 @@ also skipped, so a protected or elevated app never becomes an exception.
   kept in memory only and forgotten when ShadowSnip closes (**Forget these**
   clears them sooner). Settings > Appearance turns it off.
 
+### Reading a selection without a keystroke (0.40.0, Windows)
+
+Copy on select used to type Ctrl+C into the program you highlighted in.
+Now it first asks Windows' UI Automation for the selection, the same
+interface screen readers use, so in most programs nothing is typed at all.
+**Read selections with** (Settings, Copy on select) picks how:
+
+| Choice | What happens |
+| --- | --- |
+| UI Automation, then Ctrl+C (default) | Read through UI Automation where the program supports it; elsewhere Ctrl+C as before |
+| UI Automation only | Never types anything; selections in programs that do not support it are not copied |
+| Ctrl+C only | As every version before 0.40.0 |
+
+Support is good in Office, Notepad, WordPad and most native and WPF apps,
+partial in Chrome, Edge and Electron apps (VS Code, Teams), and absent in
+terminals and custom-drawn programs. A password box is never read, and does
+not get a Ctrl+C either. Every guard above still applies first. A program
+that has stopped answering is given half a second before ShadowSnip moves on.
+
 ### Middle-click paste (0.37.0, Windows)
 
 **Middle-click pastes into the text box you are typing in**, under Copy on
@@ -731,6 +750,16 @@ it) goes in that snip's section, under its evidence, even if you have moved
 on to another section since; Settings > Labs turns that off. The quick-note
 box files a note in the section it opened in, even if the section changes
 while you type.
+Since 0.40.0 the note box under the picture does the same: a note goes in
+the section you were in when you started typing it.
+
+**Stopping a lab left running (0.40.0).** **Stop a lab after** (Settings >
+Labs) stops a running lab when nothing has been snipped or noted into it for
+that many hours, so a lab left open over a weekend does not collect
+Monday's unrelated snips. It is off (**Never**) by default. The clock is the
+lab's own activity, not whether you are at the computer, and time asleep
+counts. A clip being recorded holds it off. The lab's snips stay where they
+are; start it again from the tray to carry on.
 
 **Editing a note (0.32.0).** Double-click a note in the Outline, or
 right-click it and pick **Edit note...**: notes on their own, notes under a
@@ -1279,7 +1308,7 @@ What is different:
 | **Open**, **Play in video player**, **Copy** a clip as a file | Another program gets a decrypted copy in a private temporary folder, wiped when the lab is stopped or ShadowSnip quits. The lab folder itself is never decrypted |
 | `latest.png` | Not written: it would be a plain copy outside the lab |
 | Export report | Written as a plain file, as an export is for handing over; offered in Documents rather than in the lab folder, and the window says so |
-| Recording a clip | Since 0.37.0 the video is recorded into memory, on Windows and Linux alike, and encrypted into the lab when you press Stop: no part of it is ever written to disk unencrypted. (Before, it went through the private temporary folder, which is RAM on Linux but the disk on Windows.) A clip in memory is lost if ShadowSnip is closed mid-recording, as a clip on disk would have been unusable then anyway |
+| Recording a clip | Since 0.37.0 the video is recorded into memory, on Windows and Linux alike, and encrypted into the lab when you press Stop: no part of it is ever written to disk unencrypted. (Before, it went through the private temporary folder, which is RAM on Linux but the disk on Windows.) A clip in memory is lost if ShadowSnip is closed mid-recording, as a clip on disk would have been unusable then anyway. Since 0.40.0 such a clip stops itself at **Largest clip in an encrypted lab** (Settings, Snipping; 512 MB by default), so a long one cannot use up the computer's memory |
 | The clipboard | Plain, as always: whatever you copy, another program can paste |
 
 How it works: each lab has its own random 256-bit key that encrypts every file
@@ -1316,11 +1345,13 @@ kept with it in lab.json and shown under it in lab.md as `Link: <...>`.
 **An encrypted lab never uploads**: that would be a plain copy on another
 server. Its snips are copied as pictures and the status line says why.
 
-**Exporting with links (0.39.0).** Once snips are uploaded, Export report
-offers **Show uploaded snips from their links** for the web page: those
-snips are shown from your server, each linking to its file, rather than
-embedded, so the page stays small. Snips that were not uploaded are still
-embedded, and Word and PDF always embed.
+**Exporting with links (0.39.0, 0.40.0).** Once snips are uploaded, Export
+report offers **Show uploaded snips from their links**. A web page shows
+those snips from your server, each linking to its file, rather than
+embedding them. Word and PDF (0.40.0) embed a small thumbnail instead of
+the full picture, with a **Full size** link to the upload under it, and the
+thumbnail opens it too. Either way the file stays small. Snips that were not
+uploaded are still embedded whole.
 
 **Folder hotkeys.** Up to three hotkeys, each taking a snip and saving it
 straight into a folder of its own instead of the lab or the history, for
@@ -1488,8 +1519,9 @@ See `BUILD.md` for building both and for starting ShadowSnip at login.
   program counts as the owner; the clipboard still has to have changed, focus
   must not have moved, and the text must be new. The cost: if the other side
   of the sync puts something on the clipboard in that same tenth of a second,
-  it is announced as your copy. **Work inside RDP sessions and VMs** in
-  Settings turns the trust off. Selecting *inside* a VM or RDP window on the
+  it is announced as your copy. Since 0.40.0 `rdpclip.exe` is trusted only
+  when ShadowSnip itself runs inside a remote session, where it is the sync.
+  **Work inside RDP sessions and VMs** in Settings turns the trust off. Selecting *inside* a VM or RDP window on the
   host is still skipped outright, as above: there a Ctrl+C would reach a
   shell as an interrupt.
 - **A lab is only encrypted if you encrypt it, and notes make that sharper.**

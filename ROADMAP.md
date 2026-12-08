@@ -54,17 +54,15 @@ Install and share below for what was found).
 
 - System sound (Windows' loopback capture), which Qt does not offer.
 
-### Notes and sections
-
-- The preview window's note box files a note when it is sent, in the
-  section set then. 0.39.0's quick-note box keeps the section it opened in;
-  the bigger box could too.
-
 ### Encrypted labs
 
-- A clip recorded into memory (0.37.0) is held whole until Stop; a ten-minute
-  clip at a high frame rate can be a few hundred MB of RAM. Encrypting it in
-  chunks as it records would bound that.
+- A clip recorded into memory (0.37.0) is held whole until Stop. 0.40.0
+  caps it (512 MB by default), but encrypting it in blocks as it records
+  would keep memory small however long it ran. That needs a random-access
+  device QMediaRecorder can write into, and PySide gives a Python
+  QIODevice's `writeData` binary data as a string cut at the first zero
+  byte. A small C++ device, or a later PySide that passes bytes, would
+  unblock it.
 - Asking for the keyring item to be unlocked on each use (a Secret Service
   prompt every time), for people who want the keyring to protect a lab more
   than their login does. Today the keyring's own lock is the only gate.
@@ -80,27 +78,19 @@ Install and share below for what was found).
   survives clipboard managers. A password manager that sets no hint would be
   kept; the setting says so.
 - How often clipboard sync and a selection really race, measured on a real
-  RDP session and VMs, now that 0.27.0 trusts the sync programs: if it is
-  rare, the trust could be narrowed to sessions where it is needed
-  (`GetSystemMetrics(SM_REMOTESESSION)`).
+  RDP session and VMs. 0.40.0 trusts rdpclip only inside a remote session;
+  the VM tools could be narrowed the same way if a reliable "am I a guest"
+  test turns up.
 - Middle-click paste (0.37.0) relies on the system text cursor. Programs that
   draw their own without one (some Qt and game-engine apps) are left alone;
-  UI Automation could find their text boxes too.
-- UI Automation `TextPattern` could read a selection without synthesising a
-  keystroke at all, which would remove the whole class of misfire risk. It
-  needs `comtypes`, and support is patchy: good in Office and native controls,
-  partial in Chromium, absent in terminals. Worth measuring before adopting.
-
-### Integration, later
-
-- Word and PDF exports that link to uploaded snips rather than embedding
-  them (0.39.0 does it for the web page, where a link is natural).
+  UI Automation (0.40.0's uiaselect.py) could find their text boxes too.
+- How well UI Automation reads selections (0.40.0) in the programs used
+  most during a test, measured on a real desktop: Chrome and Edge, VS Code,
+  Burp Suite (Java, likely none), Office. If Chromium proves reliable, "UI
+  Automation only" could become the default.
 
 ### Open questions
 
-- Whether a lab should stop itself after a long time unused. Auto-lock
-  (0.18.0) locks an encrypted lab when the computer is idle, but nothing
-  stops a lab running for days.
 - Whether to add a second registered clipboard format some paste targets
   prefer (`image/png` is already offered; `DIBV5` would add alpha support but
   is inconsistently handled by receiving apps).
@@ -109,6 +99,15 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.40.0 - lab and notes polish, links in Word and PDF, safer copy on select
+
+- The note box keeps the section a note was begun in; a lab stops itself
+  after hours unused (off by default); an encrypted lab's clip stops at a
+  size ceiling.
+- Word and PDF link to uploaded snips with a thumbnail.
+- Copy on select reads selections through UI Automation on Windows, with
+  Ctrl+C as the fallback; rdpclip trusted only in a remote session.
 
 ### v0.39.0 - uploads wider, redactions and notes, clipboard polish
 

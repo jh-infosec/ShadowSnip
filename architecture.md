@@ -38,6 +38,7 @@ hotkey.py            Windows: RegisterHotKey and a native event filter
 hotkey_linux.py      Linux: desktop-owned shortcuts (written into Xfce, GNOME and KDE)
 autocopy.py          Windows copy on select: mouse hook, guards, read-back
 autocopy_linux.py    Linux copy on select: the X11 primary selection
+uiaselect.py         Windows: reading the focused selection through UI Automation (ctypes COM)
 toast.py             the one-second clip confirmation near the cursor
 preview.py           post-snip window
 annotate.py          marking up the snip: pen, highlighter, eraser, crop,
@@ -53,7 +54,8 @@ player.py            playing a clip inside ShadowSnip (main window and full-size
 cliptrim.py          trimming a clip: re-encoding the part kept, keeping and restoring the original
 cvss.py              CVSS 3.1 and 4.0 vectors: parsing, scores, rating
 vault.py             encrypted labs: keys, encrypting files, every decrypting reader, hidden names, private temp
-lablock.py           locking an encrypted lab by itself: idle time, the computer locking or sleeping
+lablock.py           locking an encrypted lab by itself: idle time, the computer locking or sleeping;
+                     stopping a lab nothing has been filed into for hours (IdleStop)
 hello.py             Windows Hello: a TPM-signed challenge that unlocks a copy of a lab's key
 keyring_linux.py     the same calls on Linux, kept in the desktop's Secret Service keyring
 labkeys.py           the encrypted-lab windows: start, unlock, recovery key, new password
@@ -466,6 +468,48 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Lab and notes polish, links in Word and PDF, safer copy on select (0.40.0)
+
+**Note box.** The preview remembers `_note_started_in`, the section text at
+the moment the note box goes from empty to holding text, and forgets it when
+the box is emptied. `_on_note_from_preview` passes it as `add_note(section=)`;
+an attached note still follows its snip when `note_follows_snip` is on.
+
+**IdleStop.** `lablock.IdleStop` is AutoLock's shape with a different clock:
+wall time since the lab was last used, seeded from `newest_activity` (the
+newest mtime in the lab folder) the first time it sees a lab, and touched by
+the lab folder's QFileSystemWatcher and by starting a lab. `due` goes to
+`_stop_unused_lab`, which calls `stop_lab` and says why in the tray.
+
+**Clip ceiling.** In memory, `Recorder._frame` checks `over_memory_limit()`
+(the QBuffer's size against `memory_limit`) each frame and stops the clip,
+setting `stopped_for_size` for the message. A sealed, block-encrypted spool
+device was tried first: PySide 6.11 and 6.12 pass `QIODevice.writeData`'s
+`const char *` to Python as a `str` cut at the first NUL, so no Python
+QIODevice can take binary writes.
+
+**Linked exports.** `report.linked(data, block)` is the block's url when
+`data["links"]`. `_picture_stream(most=)` and `PdfBuilder.image(most=)`
+scale a linked snip to `THUMB_PX`. Word gets the link through
+`_docx_hyperlink` (a `w:hyperlink` with an external relationship, since
+python-docx has no API for one) and `_docx_picture_link` (`a:hlinkClick` in
+the picture's `wp:docPr`, same relationship). PDF wraps the image in
+`<a href>`; Qt's PDF writer turns an outside anchor into a `/URI` link.
+
+**UI Automation.** `AutoCopy._capture`, after every guard and before the
+keystroke, asks `uiaselect.read(backend, pid)` unless the method is
+"keystroke". `read` is plain logic over a backend (`focused`, `is_password`,
+`process_id`, `selection`, `release`); `_ComBackend` is CoCreateInstance and
+vtable calls through ctypes, slots numbered from UIAutomationClient.idl, with
+IUIAutomation2's connection and transaction timeouts at 500 ms. "text" sets
+the clipboard and emits `copied`; "password" ends the copy; anything else
+falls back to Ctrl+C in "auto". Tests run with `uiaselect.backend` stubbed
+to None (conftest), so a Windows runner never reads its real focus; one
+Windows-only test makes the real calls.
+
+**Sync trust.** `sync_trusted(process, remote)`: `SESSION_ONLY_HELPERS`
+(rdpclip) need `remote_session()`, `GetSystemMetrics(SM_REMOTESESSION)`.
 
 ## Uploads wider, redactions and notes, clipboard polish (0.39.0)
 

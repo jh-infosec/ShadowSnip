@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.39.0"
+APP_VERSION = "0.40.0"
 
 
 def config_dir() -> Path:
@@ -159,6 +159,10 @@ DEFAULTS = {
     # They take the clipboard over to sync it, often inside the read-back, and
     # every clip there was being thrown away as unverified.
     "auto_copy_trust_sync": True,
+    # 0.40.0, Windows: how a selection is read. "auto" asks UI Automation first
+    # and types Ctrl+C only where it reads nothing; "uia" never types;
+    # "keystroke" is Ctrl+C alone, as before. See uiaselect.py.
+    "auto_copy_method": "auto",
     # 0.37.0, Windows: a middle-click in the text box being typed in pastes,
     # as on Linux. Off by default: middle-click means other things on Windows.
     "auto_copy_middle_paste": False,
@@ -194,6 +198,12 @@ DEFAULTS = {
     # (0 = never), and when the computer locks or sleeps.
     "lab_autolock_minutes": 15,
     "lab_lock_with_session": True,
+    # 0.40.0: stop a running lab after this many hours with nothing filed
+    # into it (0 = never).
+    "lab_autostop_hours": 0,
+    # 0.40.0: an encrypted lab's clip is recorded into memory, so it stops
+    # itself at this many MB (0 = no limit).
+    "clip_memory_limit_mb": 512,
     # The recent strip under the picture (0.19.0): the newest snips, a click
     # copies one again.
     "recent_strip": True,
@@ -424,6 +434,16 @@ def _sanitise(cfg: dict) -> dict:
     except (TypeError, ValueError):
         idle = 15
     cfg["lab_autolock_minutes"] = min(240, max(0, idle))
+    try:
+        stop_hours = int(cfg.get("lab_autostop_hours", 0))
+    except (TypeError, ValueError):
+        stop_hours = 0
+    cfg["lab_autostop_hours"] = min(168, max(0, stop_hours))
+    try:
+        held = int(cfg.get("clip_memory_limit_mb", 512))
+    except (TypeError, ValueError):
+        held = 512
+    cfg["clip_memory_limit_mb"] = 0 if held <= 0 else min(8192, max(64, held))
     if cfg.get("clip_player") not in ("app", "external"):
         cfg["clip_player"] = "app"
     if cfg.get("report_format") not in ("html", "docx", "pdf"):
@@ -435,6 +455,8 @@ def _sanitise(cfg: dict) -> dict:
     for key in ("report_author", "report_template"):
         cfg[key] = str(cfg.get(key) or "")[:500]
     # Upload (0.38.0).
+    if cfg.get("auto_copy_method") not in ("auto", "uia", "keystroke"):
+        cfg["auto_copy_method"] = "auto"
     if cfg.get("upload_target") not in ("off", "sftp", "s3", "webdav"):
         cfg["upload_target"] = "off"
     if cfg.get("upload_when") not in ("always", "large"):

@@ -363,9 +363,11 @@ class ExportDialog(QDialog):
             layout.addWidget(hint)
 
         # 0.39.0: a web page can show uploaded snips from their links.
+        # 0.40.0: Word and PDF too, as a thumbnail that links to the upload.
         self.links = QCheckBox(f"Show uploaded snips from their links ({self._uploaded} uploaded)")
-        self.links.setToolTip("Web page only. The page stays small and the pictures stay on your server; "
-                              "snips that were not uploaded are embedded as usual.")
+        self.links.setToolTip("The file stays small and the pictures stay on your server. A web page shows "
+                              "them from the link; Word and PDF show a small thumbnail with a link to the "
+                              "full size. Snips that were not uploaded are embedded as usual.")
         self.links.setVisible(self._uploaded > 0)
         layout.addWidget(self.links)
         self._build_front_matter(layout, meta, template)
@@ -396,7 +398,7 @@ class ExportDialog(QDialog):
 
     def use_links(self) -> bool:
         fmt = self.values()[0]
-        return self._uploaded > 0 and fmt == "html" and self.links.isChecked()
+        return self._uploaded > 0 and self.links.isChecked()
 
     # -- the front matter and the Word template (0.17.0) -----------------------------------
     def _build_front_matter(self, layout, meta: dict, template: str) -> None:
@@ -520,8 +522,6 @@ class ExportDialog(QDialog):
         self._sync_front_matter()
 
     def _sync_front_matter(self, *_args) -> None:
-        if hasattr(self, "links"):
-            self.links.setEnabled(self.format_buttons["html"].isChecked())
         if not hasattr(self, "template_row"):
             return
         import report

@@ -165,6 +165,12 @@ class ShadowSnipApp(QObject):
             # as parent too, PySide freed it twice at exit and corrupted the heap.
             busy=lambda: getattr(self, "recorder", None) is not None)
         self.autolock.due.connect(self.lock_lab)
+        # 0.40.0: a lab nothing has been filed into for hours stops itself.
+        self.idlestop = lablock.IdleStop(
+            hours=lambda: self.cfg.get("lab_autostop_hours", 0),
+            folder=lambda: lab.active_folder(self.cfg),
+            busy=lambda: getattr(self, "recorder", None) is not None)
+        self.idlestop.due.connect(self._stop_unused_lab)
         self.session_watch = lablock.SessionWatcher(QApplication.instance(), self.preview, self)
         self.session_watch.locking.connect(
             lambda why: self.lock_lab(why) if self.cfg.get("lab_lock_with_session", True) else None)
@@ -457,6 +463,22 @@ class ShadowSnipApp(QObject):
 
     def _on_lab_folder_changed(self, _path: str) -> None:
         self._snip_list_timer.start()
+        if lab.is_active(self.cfg):
+            self.idlestop.touch()
+
+    def _stop_unused_lab(self, why: str) -> None:
+        """0.40.0: the lab went unused for the hours set in Settings."""
+        name = lab.active_name(self.cfg)
+        if not name or getattr(self, "recorder", None) is not None:
+            return
+        self.stop_lab()
+        if not lab.is_active(self.cfg):
+            self.tray.showMessage(
+                "ShadowSnip",
+                f"Lab '{name}' stopped {why}. Start it again from the tray to carry on.",
+                build_icon(),
+                6000,
+            )
 
     def _lab_tooltip(self, name: str) -> str:
         import vault
@@ -573,6 +595,7 @@ class ShadowSnipApp(QObject):
             labkeys.RecoveryKeyDialog(name, recovery, parent).exec()
 
         self.cfg["active_lab"] = name.strip()
+        self.idlestop.touch()   # 0.40.0: a resumed lab starts its unused clock now
         self._persist()
         self._refresh_menu_text()
 
@@ -1321,7 +1344,9 @@ class ShadowSnipApp(QObject):
         target = []
         if attach and self._last_lab_file:
             target = [self._last_lab_file]
-        if self._file_note(text, attach=bool(target), attach_to=target):
+        # 0.40.0: filed in the section the note was begun in, like quick note.
+        started_in = self.preview.note_started_in()
+        if self._file_note(text, attach=bool(target), attach_to=target, section=started_in):
             self.preview.clear_note()
 
     def move_lab_entry(self, key: str, section: str, before: str) -> None:
@@ -2275,7 +2300,7 @@ class ShadowSnipApp(QObject):
             if len(snippet) > 60:
                 snippet = snippet[:57] + "..."
             self.preview.set_status(
-                f"Copied {len(text)} characters ({kind}): {snippet}"
+                f"Copied {len(text)} characters (Ctrl+C): {snippet}"
             )
 
     def _persist(self) -> None:
@@ -2776,6 +2801,7 @@ class ShadowSnipApp(QObject):
                 microphone=bool(self.cfg.get("clip_microphone", False)),
                 max_seconds=int(self.cfg.get("clip_max_minutes", 10)) * 60, parent=self,
                 memory=in_memory, pointer=bool(self.cfg.get("clip_pointer", True)),
+                memory_limit_mb=int(self.cfg.get("clip_memory_limit_mb", 512)),
             )
             self.recorder.tick.connect(self._on_record_tick)
             self.recorder.finished.connect(self._on_record_finished)
@@ -2865,6 +2891,11 @@ class ShadowSnipApp(QObject):
         clips.copy_file(saved)
         size = saved.stat().st_size / (1024 * 1024)
         message = f"Clip saved ({clips.format_length(rec.elapsed())}, {size:.1f} MB) and copied as a file."
+        if getattr(rec, "stopped_for_size", False):
+            # 0.40.0: an encrypted lab's clip is held in memory until Stop.
+            limit = int(self.cfg.get("clip_memory_limit_mb", 512))
+            message = (f"The clip reached {limit} MB, the most an encrypted lab holds in memory, "
+                       f"so it stopped there. " + message)
         self.toast.show_message(message)
         # 0.14.1: the clip becomes what is on screen, as a snip does, and the
         # list picks it out. Before, the window went on showing the last snip.

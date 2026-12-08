@@ -133,6 +133,17 @@ class SettingsDialog(QDialog):
         self.clip_minutes_spin.setSuffix(" min")
         self.clip_minutes_spin.setValue(int(cfg.get("clip_max_minutes", 10)))
         self.clip_minutes_spin.setToolTip("A clip stops by itself after this long, so a forgotten one cannot fill the disk.")
+        # 0.40.0: an encrypted lab's clip is held in memory until Stop.
+        self.clip_memory_spin = QSpinBox()
+        self.clip_memory_spin.setRange(0, 8192)
+        self.clip_memory_spin.setSingleStep(64)
+        self.clip_memory_spin.setSuffix(" MB")
+        self.clip_memory_spin.setSpecialValueText("No limit")
+        self.clip_memory_spin.setValue(int(cfg.get("clip_memory_limit_mb", 512)))
+        self.clip_memory_spin.setToolTip(
+            "In an encrypted lab a clip is recorded into memory, so nothing of it is on disk "
+            "unencrypted. It stops by itself at this size so a long one cannot use up the "
+            "computer's memory.")
         self.clip_mic_check = QCheckBox("Record the microphone")
         self.clip_mic_check.setChecked(bool(cfg.get("clip_microphone", False)))
         self.clip_mic_check.setToolTip("Off unless ticked. The bar shows \"mic on\" while it records.")
@@ -322,6 +333,20 @@ class SettingsDialog(QDialog):
             "VMware Tools, VirtualBox Guest Additions) takes the clipboard over as it syncs it. "
             "With this on, that counts as your copy. Off: those clips are skipped.")
         self.auto_copy_sync.setChecked(cfg["auto_copy_trust_sync"])
+        self.auto_copy_sync.setToolTip(self.auto_copy_sync.toolTip() + " Remote Desktop's own sync "
+                                       "(rdpclip) is trusted only when ShadowSnip runs inside a remote session.")
+        # 0.40.0, Windows: how a selection is read.
+        self.auto_copy_method = QComboBox()
+        for value, text in (("auto", "UI Automation, then Ctrl+C where it cannot read"),
+                            ("uia", "UI Automation only (never types Ctrl+C)"),
+                            ("keystroke", "Ctrl+C only (as before 0.40.0)")):
+            self.auto_copy_method.addItem(text, value)
+        self.auto_copy_method.setCurrentIndex(
+            max(0, self.auto_copy_method.findData(cfg.get("auto_copy_method", "auto"))))
+        self.auto_copy_method.setToolTip(
+            "UI Automation reads the selection straight from the program, so nothing is typed into it. "
+            "Office, Notepad and most native apps support it; browsers and Electron apps partly; "
+            "terminals not at all. Password boxes are never read.")
         # 0.37.0: Windows only; Linux pastes on middle-click by itself.
         self.auto_copy_middle = QCheckBox("Middle-click pastes into the text box you are typing in")
         self.auto_copy_middle.setToolTip(
@@ -468,6 +493,16 @@ class SettingsDialog(QDialog):
             "It keeps running; the next snip asks for the password.")
         self.lab_session_check = QCheckBox("Lock encrypted labs when the computer locks or sleeps")
         self.lab_session_check.setChecked(bool(cfg.get("lab_lock_with_session", True)))
+        # 0.40.0: a lab left running with nothing filed into it stops itself.
+        self.lab_autostop_spin = QSpinBox()
+        self.lab_autostop_spin.setRange(0, 168)
+        self.lab_autostop_spin.setSuffix(" h unused")
+        self.lab_autostop_spin.setSpecialValueText("Never")
+        self.lab_autostop_spin.setValue(int(cfg.get("lab_autostop_hours", 0)))
+        self.lab_autostop_spin.setToolTip(
+            "Stop a running lab when nothing has been snipped or noted into it for this long, "
+            "so a lab left open over a weekend does not catch Monday's unrelated snips. "
+            "Its snips stay in its folder; start it again from the tray.")
         self.note_follow_check = QCheckBox("A note written about a snip goes in that snip's section")
         self.note_follow_check.setToolTip(
             "So it sits under its evidence in lab.md. Off: it goes in the section you are in, "
@@ -530,6 +565,7 @@ class SettingsDialog(QDialog):
         snipping.addRow("Video clip hotkey", self.record_hotkey_edit)
         snipping.addRow("Video clips", self.clip_fps_combo)
         snipping.addRow("Longest clip", self.clip_minutes_spin)
+        snipping.addRow("Largest clip in an encrypted lab", self.clip_memory_spin)
         snipping.addRow("", self.clip_mic_check)
         snipping.addRow("", self.clip_pointer_check)
         snipping.addRow("Play clips", self.clip_player_combo)
@@ -564,6 +600,8 @@ class SettingsDialog(QDialog):
         copying.addRow(self.auto_copy_double)
         copying.addRow(self.auto_copy_shift)
         copying.addRow(self.auto_copy_sync)
+        copying.addRow("Read selections with", self.auto_copy_method)
+        copying.setRowVisible(self.auto_copy_method, sys.platform == "win32")   # Windows only
         copying.addRow(self.auto_copy_middle)
         copying.addRow(self.auto_copy_skip)
         copying.addRow(self.auto_copy_dedupe)
@@ -581,6 +619,7 @@ class SettingsDialog(QDialog):
         labs.addRow(self.lab_encrypt_check)
         labs.addRow("Lock encrypted labs after", self.lab_autolock_spin)
         labs.addRow(self.lab_session_check)
+        labs.addRow("Stop a lab after", self.lab_autostop_spin)
         labs.addRow(self.note_follow_check)
 
         self._build_routes_and_upload(cfg)
@@ -1011,6 +1050,7 @@ class SettingsDialog(QDialog):
         cfg["record_hotkey"] = self.record_hotkey_edit.spec
         cfg["clip_fps"] = int(self.clip_fps_combo.currentData())
         cfg["clip_max_minutes"] = self.clip_minutes_spin.value()
+        cfg["clip_memory_limit_mb"] = self.clip_memory_spin.value()
         cfg["clip_microphone"] = self.clip_mic_check.isChecked()
         cfg["clip_pointer"] = self.clip_pointer_check.isChecked()
         cfg["clip_player"] = self.clip_player_combo.currentData()
@@ -1040,6 +1080,7 @@ class SettingsDialog(QDialog):
         cfg["auto_copy_toast"] = self.auto_copy_toast.isChecked()
         cfg["auto_copy_shift_click"] = self.auto_copy_shift.isChecked()
         cfg["auto_copy_trust_sync"] = self.auto_copy_sync.isChecked()
+        cfg["auto_copy_method"] = self.auto_copy_method.currentData() or "auto"
         cfg["auto_copy_middle_paste"] = self.auto_copy_middle.isChecked()
         cfg["auto_copy_min_drag"] = self.auto_copy_drag.value()
         # Normalised here rather than left for config.save, so the dict handed
@@ -1061,6 +1102,7 @@ class SettingsDialog(QDialog):
         cfg["lab_encrypt_default"] = self.lab_encrypt_check.isChecked()
         cfg["lab_autolock_minutes"] = self.lab_autolock_spin.value()
         cfg["lab_lock_with_session"] = self.lab_session_check.isChecked()
+        cfg["lab_autostop_hours"] = self.lab_autostop_spin.value()
         cfg["note_follows_snip"] = self.note_follow_check.isChecked()
         cfg["skin"] = self.skin_combo.currentData() or "original"
         return cfg

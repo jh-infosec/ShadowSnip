@@ -116,7 +116,7 @@ def test_the_web_page_shows_uploaded_snips_from_their_links(cfg, tmp_path):
     assert embedded.count("data:image/png;base64,") == 2 and "files.example.com" not in embedded
 
 
-def test_links_are_only_for_the_web_page(cfg, tmp_path):
+def test_the_report_model_carries_the_link(cfg, tmp_path):
     folder = _lab_with_an_uploaded_snip(cfg)
     data = report.model(folder)
     assert [b["url"] for b in data["blocks"] if b["type"] == "snip"][0].startswith("https://")
@@ -131,8 +131,8 @@ def test_the_export_window_offers_links_only_when_there_are_some():
     assert some.links.isVisibleTo(some) and "3 uploaded" in some.links.text()
     some.links.setChecked(True)
     assert some.use_links()
-    some.format_buttons["pdf"].setChecked(True)
-    assert not some.links.isEnabled() and not some.use_links()
+    some.format_buttons["pdf"].setChecked(True)          # 0.40.0: Word and PDF link too
+    assert some.links.isEnabled() and some.use_links()
 
 
 # -- clips --------------------------------------------------------------------------------------------------

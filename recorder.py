@@ -147,7 +147,7 @@ class Recorder(QObject):
 
     def __init__(self, rect: QRect, path: Path, fps: int = DEFAULT_FPS, microphone: bool = False,
                  max_seconds: int = DEFAULT_MAX_SECONDS, grab=grab_area, parent=None,
-                 memory: bool = False, pointer: bool = True):
+                 memory: bool = False, pointer: bool = True, memory_limit_mb: int = 0):
         super().__init__(parent)
         self.path = Path(path)
         # 0.37.0: record into memory (a QBuffer) rather than a file, for an
@@ -159,6 +159,11 @@ class Recorder(QObject):
         self.pointer_note = ""
         self.data: bytes | None = None
         self._buffer = None
+        # 0.40.0: a clip recorded into memory stops itself at this size (MB,
+        # 0 = no limit), so a long clip cannot eat the computer's RAM.
+        # `stopped_for_size` says it happened, for the message.
+        self.memory_limit = max(0, int(memory_limit_mb)) * 1024 * 1024
+        self.stopped_for_size = False
         self.fps = fps if fps in FRAME_RATES else DEFAULT_FPS
         self.microphone = bool(microphone)
         self.max_seconds = max(1, int(max_seconds))
@@ -357,6 +362,10 @@ class Recorder(QObject):
         if seconds >= self.max_seconds:
             self.stop()
             return
+        if self.over_memory_limit():
+            self.stopped_for_size = True
+            self.stop()
+            return
         image = self._grab(self.screen, self.rect)
         if image.isNull():
             self.frames_dropped += 1
@@ -381,6 +390,15 @@ class Recorder(QObject):
             self.frames_dropped += 1  # the encoder is behind: skip, keep time
         return False
 
+    def held_bytes(self) -> int:
+        """How much of the clip is held in memory so far (0 when recording to a file)."""
+        buffer = getattr(self, "_buffer", None)
+        return int(buffer.size()) if buffer is not None else 0
+
+    def over_memory_limit(self) -> bool:
+        limit = getattr(self, "memory_limit", 0)
+        return bool(limit) and self.held_bytes() >= limit
+
     def _fail(self, message: str) -> None:
         if self._failed:
             return
@@ -398,7 +416,12 @@ class Recorder(QObject):
     def _on_state(self, state) -> None:
         from PySide6.QtMultimedia import QMediaRecorder
 
-        if state != QMediaRecorder.RecorderState.StoppedState or not self._stopping or self._failed:
+        if state != QMediaRecorder.RecorderState.StoppedState or not self._stopping:
+            return
+        if self._failed:
+            if self._buffer is not None:
+                self._buffer.close()
+                self._buffer = None
             return
         if self._buffer is not None:
             data = bytes(self._buffer.data())

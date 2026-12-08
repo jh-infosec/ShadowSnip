@@ -18,6 +18,15 @@ thing that needs it (a snip, a note, the list) asks for the password first.
 The check runs every `CHECK_MS`. A clip being recorded holds the lock off:
 recording is use even when nobody types.
 
+## Stopping an unused lab (0.40.0)
+
+`IdleStop` stops a running lab, encrypted or not, when nothing has been filed
+into it for a set number of hours (0, the default, never). "Unused" here is
+the lab's own activity, not the computer's: a lab left running over a weekend
+stops even if the computer was in use all along for other work. The clock is
+the wall clock, so time asleep counts, and it starts from the newest file in
+the lab folder, so a lab left running across a restart is still caught.
+
 ## Locking with the computer
 
 - Windows: the session's lock (Win+L, the lid, the screensaver's lock) and
@@ -39,6 +48,7 @@ from PySide6.QtCore import SLOT, QAbstractNativeEventFilter, QObject, QTimer, Si
 CHECK_MS = 20_000
 MINUTES_RANGE = (0, 240)
 DEFAULT_MINUTES = 15
+STOP_HOURS_RANGE = (0, 168)
 
 WM_WTSSESSION_CHANGE = 0x02B1
 WTS_SESSION_LOCK = 0x7
@@ -151,6 +161,83 @@ class AutoLock(QObject):
             return False
         if self.idle_seconds() >= minutes * 60:
             self.due.emit(f"after {minutes} minute{'s' if minutes != 1 else ''} idle")
+            return True
+        return False
+
+
+def newest_activity(folder) -> float | None:
+    """The newest modification time among the files in a lab folder, or None."""
+    from pathlib import Path
+
+    if folder is None:
+        return None
+    newest = None
+    try:
+        for entry in Path(folder).iterdir():
+            try:
+                stamp = entry.stat().st_mtime
+            except OSError:
+                continue
+            newest = stamp if newest is None else max(newest, stamp)
+    except OSError:
+        return None
+    return newest
+
+
+class IdleStop(QObject):
+    """Says when a running lab has gone unused long enough to stop it (0.40.0).
+
+    `hours()` the limit (0 = never), `folder()` the running lab's folder or
+    None, `busy()` whether something (a recording) holds it off. `now` is the
+    wall clock, replaceable in tests.
+    """
+
+    due = Signal(str)
+
+    def __init__(self, hours=lambda: 0, folder=lambda: None, busy=lambda: False,
+                 now=time.time, parent=None):
+        super().__init__(parent)
+        self._hours = hours
+        self._folder = folder
+        self._busy = busy
+        self._now = now
+        self._last_use: float | None = None
+        self._for = None
+        self.timer = QTimer(self)
+        self.timer.setInterval(CHECK_MS * 3)
+        self.timer.timeout.connect(self.check)
+        self.timer.start()
+
+    def touch(self) -> None:
+        """The lab was used: the clock starts again."""
+        folder = self._folder()
+        self._for = None if folder is None else str(folder)
+        self._last_use = self._now()
+
+    def unused_seconds(self) -> float:
+        folder = self._folder()
+        if folder is None:
+            return 0.0
+        if self._for != str(folder):
+            # A different lab (or the first look): start from its own files.
+            self._for = str(folder)
+            self._last_use = newest_activity(folder) or self._now()
+        return max(0.0, self._now() - (self._last_use or self._now()))
+
+    def check(self) -> bool:
+        try:
+            hours = float(self._hours() or 0)
+        except (TypeError, ValueError):
+            hours = 0
+        if hours <= 0 or self._folder() is None:
+            return False
+        if self._busy():
+            self.touch()
+            return False
+        if self.unused_seconds() >= hours * 3600:
+            whole = int(hours)
+            self.due.emit(f"after {whole} hour{'s' if whole != 1 else ''} unused")
+            self._for = None
             return True
         return False
 

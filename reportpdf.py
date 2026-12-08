@@ -101,15 +101,18 @@ class _Builder:
     def add(self, markup: str) -> None:
         self.parts.append(markup)
 
-    def image(self, path: str) -> str | None:
-        """Register the picture with the document; the markup to show it, or None."""
+    def image(self, path: str, most: int = MAX_IMAGE_PX) -> str | None:
+        """Register the picture with the document; the markup to show it, or None.
+
+        `most` (0.40.0): at most this many pixels wide (a linked snip's thumbnail).
+        """
         import vault
 
         picture = vault.load_image(path)
         if picture.isNull():
             return None
-        if picture.width() > MAX_IMAGE_PX:
-            picture = picture.scaledToWidth(MAX_IMAGE_PX, Qt.TransformationMode.SmoothTransformation)
+        if picture.width() > most:
+            picture = picture.scaledToWidth(most, Qt.TransformationMode.SmoothTransformation)
         self._images += 1
         name = f"snip{self._images}.png"
         self.doc.addResource(QTextDocument.ResourceType.ImageResource, QUrl(name), picture)
@@ -193,15 +196,26 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
                     f'<tr><td width="5" bgcolor="{bg}"></td>'
                     f'<td style="padding:8px 12px; border:1px solid {_RULE};">{"".join(body)}</td></tr></table>')
         elif kind == "snip":
-            picture = out.image(block["path"]) if block["path"] else None
+            url = report.linked(data, block)
+            picture = (out.image(block["path"], most=report.THUMB_PX if url else MAX_IMAGE_PX)
+                       if block["path"] else None)
             if picture is None:
                 out.add(f'<p style="color:#b00020;"><i>Snip {_esc(block["label"])}: {report.MISSING}</i></p>')
                 continue
+            if url:
+                # 0.40.0: a thumbnail that opens the upload, and the link spelt out under it.
+                picture = f'<a href="{_esc(url)}">{picture}</a>'
+                bits_link = (f'<p style="font-size:8.5pt; margin-top:3px; margin-bottom:0;">'
+                             f'<a href="{_esc(url)}">Full size: {_esc(url)}</a></p>')
+            else:
+                bits_link = ""
             bits = [f"<b>{_esc(block['label'])}</b>"] + [_esc(x) for x in (block["time"], block["caption"]) if x]
             video = report._clip_line(block)
             if video:
                 bits.append(_esc(video))
             out.add(f'<p style="margin-top:10px; margin-bottom:0;">{picture}</p>')
+            if bits_link:
+                out.add(bits_link)
             out.add(f'<p style="color:{_DIM}; font-size:8.5pt; margin-top:3px;">{" - ".join(bits)}</p>')
         elif kind == "note":
             if block.get("under_snip"):
