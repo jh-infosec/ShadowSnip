@@ -209,7 +209,7 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
                              f'<a href="{_esc(url)}">Full size: {_esc(url)}</a></p>')
             else:
                 bits_link = ""
-            bits = [f"<b>{_esc(block['label'])}</b>"] + [_esc(x) for x in (block["time"], block["caption"]) if x]
+            bits = [f"<b>{_esc(block['label'])}</b>"] + [_esc(x) for x in report.snip_bits(data, block)]
             video = report._clip_line(block)
             if video:
                 bits.append(_esc(video))
@@ -234,6 +234,21 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
                     f'style="border:1px solid {_RULE};"><tr><td>'
                     f'<pre style="font-family:monospace; font-size:8.5pt; white-space:pre-wrap;">'
                     f"{_esc(block['text'])}</pre></td></tr></table>")
+    for table in data.get("appendices", []):
+        # 0.43.0: evidence integrity, the timeline.
+        out.add(f'<h2 style="font-size:15pt;">{_esc(table["title"])}</h2>')
+        if table.get("intro"):
+            out.add(f'<p style="color:{_DIM}; font-size:8.5pt;">{_esc(table["intro"])}</p>')
+        out.add(f'<table width="100%" cellspacing="0" cellpadding="4" border="1" '
+                f'style="border-color:{_RULE}; border-style:solid;">')
+        out.add(f'<tr style="color:{_DIM};">'
+                + "".join(f'<th align="left">{_esc(c)}</th>' for c in table["columns"]) + "</tr>")
+        for row in table["rows"]:
+            out.add("<tr>" + "".join(
+                f'<td style="font-family:monospace; font-size:6.5pt;">{_esc(c)}</td>'
+                if i in table.get("mono", ()) else f'<td style="font-size:8pt;">{_esc(c)}</td>'
+                for i, c in enumerate(row)) + "</tr>")
+        out.add("</table>")
     return "\n".join(out.parts)
 
 

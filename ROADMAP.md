@@ -6,10 +6,37 @@ writeup that follows. The next versions lean into that.
 This file has three parts: **Next**, what is **still open** by area, and
 what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
-## Next
+## Next: 1.0
 
-Not chosen yet. Signing the .exe was put off on 5 December 2026 (see
-Install and share below for what was found).
+From 0.42.0 ShadowSnip is heading for 1.0. 0.43.0 added seven tools by
+choice; from here features are frozen again: until 1.0, releases fix what
+the hand test pass finds and finish what is already there, and the items
+under **Still open** wait for after 1.0 unless one turns out to block it.
+
+1.0 is ready when:
+
+- [ ] The full pass in [TESTING.md](TESTING.md) has been run on Windows 11
+      and on Kali (X11), from the release builds, with nothing left that
+      does not match.
+- [ ] Diagnostics' **Read a selection** has been run in Chrome or Edge, VS
+      Code, Burp Suite, a terminal and Office, and the default for **Read
+      selections with** settled from it.
+- [ ] Diagnostics' clipboard watch has been run in a VM and an RDP session,
+      and the sync trust kept or narrowed from it.
+- [ ] Windows Hello unlock and the keyring unlock (both ways) have been used
+      for real on an encrypted lab.
+- [ ] A clip with system sound and the microphone has been checked in step
+      on both systems.
+- [ ] The GitHub Actions runs are green on Windows and Ubuntu for the
+      release tag, and the release builds (.exe, .deb, AppImage) install and
+      start.
+- [ ] README's Quick start and Upgrading match the release; the four docs
+      and TESTING.md are current.
+- [ ] The 0.43.0 tools tried for real: an Nmap and a Nessus import, Verify
+      evidence after editing a snip outside ShadowSnip, a Suggest with
+      Ollama, a before-and-after, the timeline export.
+- [ ] Signing the .exe decided: signed, or the SmartScreen warning explained
+      on the release page (see Install and share below).
 
 ## Still open
 
@@ -44,16 +71,24 @@ Install and share below for what was found).
 - Covered windows on Linux, which would need a compositor that keeps each
   window's picture (X11 has none of its own).
 
+### Evidence and reporting
+
+- A browser's page address beside the window title (0.43.0 records the
+  title only; the address needs UI Automation into each browser).
+- Signing the custody chain's last hash with the lab's key, or timestamping
+  it with an RFC 3161 service, so the chain cannot be rewritten whole.
+- More scanners: Burp Suite's XML issues export, OpenVAS, Nuclei JSON.
+
 ### Marking up
 
-- Telling Tesseract which language a snip is in automatically (its `osd`
-  script detection) rather than from the setting. 0.41.0 hints when a read
-  looks like the wrong language.
+- Telling Latin-script languages apart automatically (0.42.0's `auto` finds
+  non-Latin scripts only; German and French look alike to Tesseract's
+  script check).
 
 ### Video clips
 
-- Levels for system sound and the microphone when mixed (0.41.0 sums them
-  as they come), and picking an output other than the default to record.
+- A level meter on the recording bar, so a clip with no sound is noticed
+  while recording rather than after (0.42.0 has levels and output choice).
 
 ### Encrypted labs
 
@@ -64,9 +99,6 @@ Install and share below for what was found).
   QIODevice's `writeData` binary data as a string cut at the first zero
   byte. A small C++ device, or a later PySide that passes bytes, would
   unblock it.
-- Moving labs already in the login keyring into ShadowSnip's own when
-  "ask every time" is turned on (0.41.0 applies it when keyring unlock is
-  next turned on for a lab).
 - Windows Hello's prompt is brought forward by finding its window (0.35.0).
   If Windows renames the prompt's window class, that falls back to asking
   for the foreground only; a parenting API for KeyCredentialManager would
@@ -97,6 +129,24 @@ Install and share below for what was found).
   keeping now that the count is measured anyway.
 
 ## Done
+
+### v0.43.0 - custody, snip sources, scan imports, findings library, AI captions, timeline, before and after
+
+- Chain of custody with Verify evidence and an integrity appendix.
+- Program and window recorded per snip; shown in exports when asked.
+- Nmap and Nessus imports into sections, notes and findings.
+- A findings library; caption suggestions from Ollama on this computer.
+- The timeline, as a window, CSV, Markdown and appendix; before-and-after.
+
+### v0.42.0 - sound levels and output, script detection, keyring move, toward 1.0
+
+- Separate levels for system sound and the microphone, and the output to
+  record from.
+- `auto` in Text languages: Tesseract finds a non-Latin script and uses the
+  installed languages for it.
+- Changing "ask every time" offers to move existing lab keys.
+- TESTING.md (the hand test pass), README Quick start and Upgrading, and
+  the 1.0 checklist; features frozen until 1.0.
 
 ### v0.41.1 - UI Automation calls fixed on Windows
 

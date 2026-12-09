@@ -19,8 +19,10 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGridLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
@@ -140,11 +142,61 @@ class FindingDialog(QDialog):
             buttons.addButton(self.btn_remove, QDialogButtonBox.ButtonRole.DestructiveRole)
             self.btn_remove.clicked.connect(lambda: self.done(REMOVE))
 
+        # 0.43.0: the findings library (findlib.py).
+        library = QHBoxLayout()
+        self.btn_from_library = QPushButton("From library...")
+        self.btn_from_library.setToolTip("Fill this finding from one saved before; the host is left as it is")
+        self.btn_from_library.clicked.connect(self.fill_from_library)
+        self.btn_to_library = QPushButton("Save to library")
+        self.btn_to_library.setToolTip("Keep this finding's severity and texts to reuse in other labs "
+                                       "(not the affected host)")
+        self.btn_to_library.clicked.connect(self.save_to_library)
+        self.btn_manage_library = QPushButton("Manage library...")
+        self.btn_manage_library.clicked.connect(lambda: __import__("findlib").manage(self))
+        for button in (self.btn_from_library, self.btn_to_library, self.btn_manage_library):
+            library.addWidget(button)
+        library.addStretch(1)
+
         layout = QVBoxLayout(self)
         layout.addLayout(form)
+        layout.addLayout(library)
         layout.addWidget(note)
         layout.addWidget(buttons)
         self.fields["description"].setFocus()
+
+    def fill(self, data: dict) -> None:
+        """Take severity, CVSS and the texts from a library finding; leave the host alone."""
+        vector = str(data.get("cvss", "") or "")
+        if data.get("severity") in lab.SEVERITIES:
+            self.severity.setCurrentText(data["severity"])
+        for field, box in self.fields.items():
+            box.setPlainText(str(data.get(field, "") or ""))
+        if vector:
+            self._show_version(cvss.version_of(vector) or "3.1")
+            self.cvss_vector.setText(vector)
+        self.use_cvss.setChecked(bool(vector))
+        self._cvss_toggled(bool(vector))
+
+    def fill_from_library(self) -> None:
+        import findlib
+
+        chosen = findlib.pick(self)
+        if chosen:
+            self.fill(chosen)
+
+    def save_to_library(self) -> None:
+        import findlib
+
+        title, ok = QInputDialog.getText(self, "Save to library", "Title in the library",
+                                         text=findlib.title_for(self.path))
+        if not ok or not title.strip():
+            return
+        try:
+            outcome = findlib.keep(title, self.values())
+        except findlib.LibraryError as exc:
+            QMessageBox.warning(self, "ShadowSnip", str(exc))
+            return
+        self.btn_to_library.setText("Saved" if outcome == "added" else "Updated")
 
     def values(self) -> dict:
         data = {"severity": self.severity.currentText(), "host": self.host.text()}
@@ -370,6 +422,20 @@ class ExportDialog(QDialog):
                               "full size. Snips that were not uploaded are embedded as usual.")
         self.links.setVisible(self._uploaded > 0)
         layout.addWidget(self.links)
+        # 0.43.0: the evidence integrity appendix, where each snip came from, the timeline.
+        self.integrity = QCheckBox("Add an evidence integrity appendix (each snip's SHA-256, checked now)")
+        self.integrity.setChecked(True)
+        self.integrity.setToolTip("A table of every snip's hash as ShadowSnip wrote it, checked again at "
+                                  "export, and the custody chain's last hash, so a reader can tell nothing "
+                                  "was altered after capture.")
+        self.sources = QCheckBox("Show where each snip was taken (program and window title)")
+        self.sources.setToolTip("Under each caption. Off by default: a window title can say more than a "
+                                "client report should.")
+        self.timeline = QCheckBox("Add the timeline as an appendix")
+        self.timeline.setToolTip("Every snip, clip and note in the order it happened, with the time since "
+                                 "the start.")
+        for box in (self.integrity, self.sources, self.timeline):
+            layout.addWidget(box)
         self._build_front_matter(layout, meta, template)
         self._build_summary(layout, summary, draft)
         for button in self.format_buttons.values():
@@ -395,6 +461,11 @@ class ExportDialog(QDialog):
     def values(self) -> tuple[str, str]:
         fmt = next(key for key, button in self.format_buttons.items() if button.isChecked())
         return fmt, "findings" if self.scope_findings.isChecked() else "full"
+
+    def options(self) -> dict:
+        """The 0.43.0 extras, as report.export's keyword arguments."""
+        return {"integrity": self.integrity.isChecked(), "sources": self.sources.isChecked(),
+                "timeline": self.timeline.isChecked()}
 
     def use_links(self) -> bool:
         fmt = self.values()[0]

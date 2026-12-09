@@ -141,6 +141,8 @@ QTextBrowser {
 
 class PreviewWindow(QWidget):
     new_snip_requested = Signal()
+    # 0.43.0: Suggest beside the caption box (aicaption.py).
+    caption_suggest_requested = Signal()
     # 0.13.0: the clock beside New snip, a snip after this many seconds.
     delayed_snip_requested = Signal(int)
     # 0.14.0: the record button, a video clip of an area.
@@ -283,6 +285,11 @@ class PreviewWindow(QWidget):
         self.caption.returnPressed.connect(self._save_caption)
         self.caption.editingFinished.connect(self._save_caption)
         self._caption_saved = ""
+        self.btn_suggest = QPushButton("Suggest")
+        self.btn_suggest.setToolTip("Ask the AI model on this computer for a caption; edit it, then Enter to keep it")
+        self.btn_suggest.clicked.connect(self.caption_suggest_requested.emit)
+        self.btn_suggest.setVisible(False)
+        self._suggest_wanted = False
 
         self.lab_panel = self._build_lab_panel()
         self.lab_panel.setVisible(False)
@@ -440,7 +447,11 @@ class PreviewWindow(QWidget):
         layout.setSpacing(10)
         layout.addLayout(bar)
         layout.addWidget(self.splitter, 1)
-        layout.addWidget(self.caption)
+        caption_row = QHBoxLayout()
+        caption_row.setSpacing(6)
+        caption_row.addWidget(self.caption, 1)
+        caption_row.addWidget(self.btn_suggest)
+        layout.addLayout(caption_row)
         layout.addWidget(self.lab_panel)
         # The version sits bottom-right, out of the way of the status text but
         # always there when you need to say which build you are running.
@@ -1073,6 +1084,7 @@ class PreviewWindow(QWidget):
         """Point the folder button and the caption box at a lab, or clear them."""
         self._caption_cb = caption_cb
         self.caption.setVisible(caption_cb is not None)
+        self.btn_suggest.setVisible(caption_cb is not None and self._suggest_wanted)
         if caption_cb is None:
             self.caption.clear()
             self._caption_saved = ""
@@ -1191,6 +1203,28 @@ class PreviewWindow(QWidget):
                 storage.open_folder(self._folder_path)
         except OSError as exc:
             QMessageBox.warning(self, "ShadowSnip", f"Could not open the folder: {exc}")
+
+    def set_suggest_wanted(self, wanted: bool) -> None:
+        """Show Suggest beside the caption box (Settings turns it on, 0.43.0)."""
+        self._suggest_wanted = bool(wanted)
+        self.btn_suggest.setVisible(self._caption_cb is not None and self._suggest_wanted)
+
+    def show_suggestion(self, caption: str, error: str = "") -> None:
+        """Put a suggested caption in the box, ready to edit; Enter keeps it."""
+        self.btn_suggest.setEnabled(True)
+        self.btn_suggest.setText("Suggest")
+        if error:
+            self.status.setText(error)
+            return
+        self.caption.set_locked(False)
+        self.caption.setText(caption)
+        self.caption.setFocus()
+        self.caption.selectAll()
+        self.status.setText("Suggested caption: edit it if needed, then Enter to keep it")
+
+    def suggesting(self) -> None:
+        self.btn_suggest.setEnabled(False)
+        self.btn_suggest.setText("Thinking...")
 
     def _save_caption(self) -> None:
         """Write the caption for the snip on screen, when it has changed.

@@ -149,9 +149,12 @@ class SettingsDialog(QDialog):
 
         self.ocr_languages_edit = QLineEdit(cfg.get("ocr_languages", ""))
         self.ocr_languages_edit.setPlaceholderText("English (Tesseract's default)")
+        ocr.forget_installed()
         have = ocr.installed_languages()
         self.ocr_languages_edit.setToolTip(
             "Tesseract language codes joined with +, such as eng+deu, for reading text from snips. "
+            "Add auto to let Tesseract spot a non-Latin script (Cyrillic, Arabic, Chinese and others) "
+            "and use the installed languages for it; that needs the osd pack. "
             "Windows' own text reading uses your display languages and ignores this."
             + (f" Installed here: {', '.join(have)}." if have else ""))
         # 0.41.0: the microphone, what the computer plays, or both (soundmix.py).
@@ -175,6 +178,28 @@ class SettingsDialog(QDialog):
             "Off unless chosen. The bar shows what is recording. What the computer plays is read "
             "with the soundcard package: loopback on Windows, the output's monitor on Linux."
             + (f" Not available here: {why}." if why else ""))
+        # 0.42.0: which output, and the two levels when mixed.
+        self.clip_output_combo = QComboBox()
+        self.clip_output_combo.addItem("The default output", "")
+        for name in soundmix.outputs():
+            self.clip_output_combo.addItem(name, name)
+        saved_output = str(cfg.get("clip_sound_output", "") or "")
+        if saved_output and self.clip_output_combo.findData(saved_output) < 0:
+            self.clip_output_combo.addItem(f"{saved_output} (not connected now)", saved_output)
+        self.clip_output_combo.setCurrentIndex(max(0, self.clip_output_combo.findData(saved_output)))
+        self.clip_output_combo.setToolTip(
+            "Whose sound is recorded: the default output follows Windows' or the desktop's own "
+            "choice when the clip starts. A named one that is missing falls back to the default.")
+        self.clip_system_level = QSpinBox()
+        self.clip_mic_level = QSpinBox()
+        for spin, key, what in ((self.clip_system_level, "clip_system_level", "what the computer plays"),
+                                (self.clip_mic_level, "clip_mic_level", "the microphone")):
+            spin.setRange(*soundmix.LEVEL_RANGE)
+            spin.setSingleStep(10)
+            spin.setSuffix(" %")
+            spin.setValue(round(soundmix.level(cfg.get(key, 100)) * 100))
+            spin.setToolTip(f"How loud {what} goes into the clip: 100% as it is, 0% silent, up to 200%.")
+        self.clip_sound_combo.currentIndexChanged.connect(self._sound_rows)
         # 0.37.0: Windows and X11 clips never had the pointer; this is Wayland's.
         self.clip_pointer_check = QCheckBox("Show the pointer in clips on Wayland")
         self.clip_pointer_check.setToolTip(
@@ -529,6 +554,26 @@ class SettingsDialog(QDialog):
             "unlocking with the keyring asks for that keyring's password each time instead of "
             "opening with your login. Applies when you turn keyring unlock on for a lab.")
         self.keyring_ask_check.setVisible(sys.platform.startswith("linux"))
+        # 0.43.0: proof nothing changed, where a snip came from, captions from a local model.
+        self.custody_check = QCheckBox("Keep a chain of custody (each snip's SHA-256, in custody.jsonl)")
+        self.custody_check.setChecked(bool(cfg.get("lab_custody", True)))
+        self.custody_check.setToolTip("Every snip and clip written into a lab is recorded with its hash, so "
+                                      "Verify evidence and the report's appendix can show nothing changed.")
+        self.source_check = QCheckBox("Record where each snip was taken (program and window title)")
+        self.source_check.setChecked(bool(cfg.get("snip_source", True)))
+        self.source_check.setToolTip("Kept in the lab record and shown in lab.md; a report shows it only "
+                                     "when you tick it at export.")
+        self.ai_check = QCheckBox("Suggest captions with an AI model on this computer (Ollama)")
+        self.ai_check.setChecked(bool(cfg.get("ai_caption", False)))
+        self.ai_check.setToolTip("Adds Suggest beside the caption box. Only a model on this computer is "
+                                 "asked; screenshots never leave it.")
+        self.ai_url = QLineEdit(str(cfg.get("ai_caption_url", "http://127.0.0.1:11434")))
+        self.ai_url.setToolTip("Ollama's address on this computer (localhost, 127.0.0.1 or ::1 only)")
+        self.ai_model = QLineEdit(str(cfg.get("ai_caption_model", "llama3.2")))
+        self.ai_model.setToolTip("Any model you have pulled, such as llama3.2, or a vision model such as "
+                                 "llama3.2-vision or llava to have the picture looked at too")
+        self.ai_picture = QCheckBox("Send the picture to vision models")
+        self.ai_picture.setChecked(bool(cfg.get("ai_caption_picture", True)))
         # 0.40.0: a lab left running with nothing filed into it stops itself.
         self.lab_autostop_spin = QSpinBox()
         self.lab_autostop_spin.setRange(0, 168)
@@ -604,6 +649,11 @@ class SettingsDialog(QDialog):
         snipping.addRow("Largest clip in an encrypted lab", self.clip_memory_spin)
         snipping.addRow("Text languages", self.ocr_languages_edit)
         snipping.addRow("Sound in clips", self.clip_sound_combo)
+        snipping.addRow("Record sound from", self.clip_output_combo)
+        snipping.addRow("System sound level", self.clip_system_level)
+        snipping.addRow("Microphone level", self.clip_mic_level)
+        self._snipping_form = snipping
+        self._sound_rows()
         snipping.addRow("", self.clip_pointer_check)
         snipping.addRow("Play clips", self.clip_player_combo)
         snipping.addRow("Save folder", folder_row)
@@ -658,6 +708,12 @@ class SettingsDialog(QDialog):
         labs.addRow(self.lab_session_check)
         labs.addRow("Stop a lab after", self.lab_autostop_spin)
         labs.addRow(self.keyring_ask_check)
+        labs.addRow(self.custody_check)
+        labs.addRow(self.source_check)
+        labs.addRow(self.ai_check)
+        labs.addRow("Model address", self.ai_url)
+        labs.addRow("Model", self.ai_model)
+        labs.addRow(self.ai_picture)
         labs.addRow(self.note_follow_check)
 
         self._build_routes_and_upload(cfg)
@@ -1079,6 +1135,16 @@ class SettingsDialog(QDialog):
             text += f' <a href="{release.url}">Open the release page</a>'
         self.update_result.setText(text)
 
+    def _sound_rows(self, *_args) -> None:
+        """Show the output and level rows only where they apply (0.42.0)."""
+        form = getattr(self, "_snipping_form", None)
+        if form is None:
+            return
+        choice = self.clip_sound_combo.currentData()
+        form.setRowVisible(self.clip_output_combo, choice in ("system", "both"))
+        form.setRowVisible(self.clip_system_level, choice in ("system", "both"))
+        form.setRowVisible(self.clip_mic_level, choice == "both")
+
     def values(self) -> dict:
         cfg = self._upload_values(dict(self._cfg))
         cfg["hotkey"] = self.hotkey_edit.spec
@@ -1090,6 +1156,9 @@ class SettingsDialog(QDialog):
         cfg["clip_max_minutes"] = self.clip_minutes_spin.value()
         cfg["clip_memory_limit_mb"] = self.clip_memory_spin.value()
         cfg["clip_sound"] = self.clip_sound_combo.currentData() or "none"
+        cfg["clip_sound_output"] = self.clip_output_combo.currentData() or ""
+        cfg["clip_system_level"] = self.clip_system_level.value()
+        cfg["clip_mic_level"] = self.clip_mic_level.value()
         import ocr
 
         cfg["ocr_languages"] = ocr.normalise_languages(self.ocr_languages_edit.text())
@@ -1146,6 +1215,12 @@ class SettingsDialog(QDialog):
         cfg["lab_lock_with_session"] = self.lab_session_check.isChecked()
         cfg["lab_autostop_hours"] = self.lab_autostop_spin.value()
         cfg["keyring_ask_each_time"] = self.keyring_ask_check.isChecked()
+        cfg["lab_custody"] = self.custody_check.isChecked()
+        cfg["snip_source"] = self.source_check.isChecked()
+        cfg["ai_caption"] = self.ai_check.isChecked()
+        cfg["ai_caption_url"] = self.ai_url.text().strip()
+        cfg["ai_caption_model"] = self.ai_model.text().strip()
+        cfg["ai_caption_picture"] = self.ai_picture.isChecked()
         cfg["note_follows_snip"] = self.note_follow_check.isChecked()
         cfg["skin"] = self.skin_combo.currentData() or "original"
         return cfg

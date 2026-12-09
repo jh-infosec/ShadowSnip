@@ -22,6 +22,19 @@ It is also a fast everyday snipping tool: a **compressed** PNG goes to the
 clipboard the instant a snip finishes, and the same snip is written to disk in
 the background.
 
+## Quick start
+
+1. Install it (see [Install](#install)) and start it: it sits in the tray.
+2. `Ctrl+Shift+S` snips. The picture is on the clipboard when you let go.
+3. For a box or an engagement, **Start lab** in the tray menu, name it, and
+   set a section (a host, a service, a finding) before you snip. Snips,
+   captions and notes now go into that lab's `lab.md`, in order.
+4. When you are done, **Export report** (web page, Word or PDF), or paste
+   `lab.md` into your writeup.
+5. If something does not work as described, **Diagnostics...** in the tray
+   menu makes a report to send with it, and [TESTING.md](TESTING.md) is the
+   full checklist.
+
 ## Why it exists
 
 Screenshots are the evidence in a pentest report, and they are usually the
@@ -365,6 +378,12 @@ with just the microphone) and says so. The bar shows what is recording. Pause
 leaves the sound out too, and it stays in step with the picture even through
 stretches of silence.
 
+With sound from the computer chosen, **Record sound from** (0.42.0) picks
+the output: the default, or a named one such as headphones or a virtual
+cable (if it is missing when the clip starts, the default is recorded and
+the clip says so). **System sound level** and **Microphone level** (0 to
+200%) set how loud each goes in, so a loud video can sit under your voice.
+
 **Mark up** (beside Trim, 0.19.0) draws on the clip: arrows, lines, boxes,
 labels, numbered steps, callouts, the pen and highlighter, spotlight, magnify,
 blur boxes and Redact, with the same tools and colours as a snip. Pause on the
@@ -493,6 +512,13 @@ Tesseract's default, English; each language needs its pack
 unsure, the Text tool says so and suggests the pack, since text in a
 language Tesseract was not given reads as noise. Windows' own engine uses
 your display languages and ignores this.
+
+Add `auto` (0.42.0), alone or with codes (`eng+auto`), and Tesseract first
+checks which script the snip is in, then adds the installed languages for a
+non-Latin one: a Cyrillic snip is read with `rus`, Arabic with `ara`, and so
+on. It needs the `osd` pack (`sudo apt install tesseract-ocr-osd`, often
+installed already). Latin-script languages look alike to that check, so
+German or French still need naming.
 
 ### Quick redact
 
@@ -1326,8 +1352,9 @@ closes the gap for labs that need it: the key goes into a keyring of
 ShadowSnip's own, labelled "ShadowSnip", instead of your login keyring. The
 first time, the keyring asks you to choose its password. ShadowSnip locks it
 again after every use, so each unlock asks for that password. It applies when
-you turn keyring unlock on for a lab (turn it off and on again to move a lab
-already set up), and needs `secretstorage`.
+you turn keyring unlock on for a lab, and needs `secretstorage`. Since
+0.42.0, changing the setting offers to move the keys of labs already set up,
+into ShadowSnip's keyring or back to the login one.
 
 What stays the same: unless names are hidden, every file keeps its name, so
 the folder still shows `004_2026-11-18_10-23-00.png` and how many snips there
@@ -1513,6 +1540,96 @@ On Windows, three options, least to most portable: from source with
 `install.sh` sets up either a clone of the repository or the release binary.
 See `BUILD.md` for building both and for starting ShadowSnip at login.
 
+## Evidence and engagement tools (0.43.0)
+
+### Chain of custody and Verify evidence
+
+Every snip and clip written into a lab is entered in `custody.jsonl` in the
+lab folder: its SHA-256, when (UTC), on which computer, by which user, and
+the hash of the entry before it. Edits made in ShadowSnip, removing and
+restoring a snip, and before-and-after pictures are entered too, so the
+chain says what happened to each piece of evidence.
+
+**Verify evidence...** in the tray menu hashes every file again and reports
+each as **unchanged**, **changed** (different from what ShadowSnip last
+wrote, so edited elsewhere or replaced), **missing**, or **not recorded**
+(from before 0.43.0, or added by hand), and whether the chain itself is
+intact. Export report offers an **Evidence integrity** appendix with each
+snip's hash and the chain's last hash: keep that hash somewhere else (an
+email to yourself, the ticket) and a chain rewritten later cannot match it.
+It is tamper-evident, not tamper-proof. In an encrypted lab the chain is
+encrypted too, and the hashes are of the pictures, so they match a copy made
+after unlocking. **Keep a chain of custody** in Settings > Labs turns it off.
+
+### Where each snip was taken
+
+A snip filed into a lab records the program and window title in front when
+the snip started (Windows, X11, Sway and Hyprland; GNOME and KDE on Wayland
+do not say). lab.md shows it under the snip as _From firefox: Jenkins
+[10.10.11.42]_. A report shows it under each caption only when **Show where
+each snip was taken** is ticked at export, since a window title can say more
+than a client should see. **Record where each snip was taken** in Settings >
+Labs turns it off.
+
+### Importing a scan
+
+**Import a scan (Nmap, Nessus)...** in the tray menu lays a scan's structure
+into the running lab before the first snip:
+
+- **Nmap XML** (`nmap -oX scan.xml`, or the `.xml` from `-oA`): a section per
+  host with something open, named by address and hostname, a section under
+  it per open port (`tcp 445 microsoft-ds`), and Nmap's port table with
+  versions as a command-output note under the host.
+- **Nessus** (`.nessus` export): the same sections, and a **finding** for
+  every Low to Critical result, under its host, with Nessus's description,
+  synopsis (as impact), solution, plugin output, CVEs and CVSS 3 vector. One
+  plugin on several ports is one finding. Info results are left out.
+
+Sections and findings already in the lab are left alone, so importing again
+(a later scan, say) adds only what is new and never overwrites a finding you
+have written up. Files that declare XML entities are refused unread.
+
+### The findings library
+
+The Finding window has **Save to library**, **From library...** and
+**Manage library...**. Saving keeps the finding's severity, CVSS vector,
+description, impact and remediation under a title (never the affected host,
+which belongs to one test); **From library...** fills a new finding from one,
+searchable by its words. The library is `findings_library.json` beside the
+settings, plain JSON; **Manage library...** renames, deletes, exports and
+imports (merging by title), so a team can share one. Keep client names out
+of what you save to it.
+
+### Caption suggestions from a local AI model
+
+Turn on **Suggest captions with an AI model on this computer** (Settings >
+Labs) and a **Suggest** button sits beside the caption box. It reads the
+snip's text with the same OCR as Copy text, sends that, the section and
+where the snip was taken to a model running on this computer through
+[Ollama](https://ollama.com), and puts the one-line answer in the box for
+you to edit or keep with Enter. Only a loopback address (`localhost`,
+`127.0.0.1`, `::1`) is ever asked, with any proxy bypassed, so client
+screenshots never leave the machine. `ollama pull llama3.2` is enough; a
+vision model (`llama3.2-vision`, `llava`, `qwen2.5vl`) is sent the picture
+as well, unless **Send the picture to vision models** is off.
+
+### The timeline
+
+**Timeline...** in the tray menu lists every snip, clip and note in the
+order it happened, with the time since the start, and saves it as CSV
+(cells that a spreadsheet would run as formulas are defused) or Markdown.
+Export report can add it as an appendix: useful for an incident write-up,
+or showing how long initial access took.
+
+### Before and after
+
+**Before and after...** in the tray menu picks two snips (a vulnerable
+response and the fixed one, say) and files a new snip with both side by
+side, or one above the other when they are wide, under red **BEFORE** and
+green **AFTER** bands with their numbers. It is captioned "Before 003, after
+007", lives in the section it was made in, and is entered in the chain of
+custody as made from those two. The originals stay as they were.
+
 ## Diagnostics (0.41.0)
 
 **Diagnostics...** in the tray menu runs checks that only your own desktop
@@ -1538,6 +1655,22 @@ send with a bug report:
 The report never holds selected text, clipboard contents or anything from a
 lab: a selection is reported by its length, a clipboard change by the
 program and the kinds of data.
+
+## Upgrading
+
+Install the new version over the old one; nothing needs exporting first.
+Settings, the snip history and every lab (encrypted or not) are kept, and a
+setting from an older version is carried into its newer form when it loads.
+A few changes worth knowing when coming from older versions:
+
+- **0.41.0**: **Record the microphone** became **Sound in clips**; a ticked
+  box becomes **The microphone**. System sound needs the `soundcard` and
+  `numpy` packages (in requirements.txt and the release builds).
+- **0.40.0**: copy on select reads selections through UI Automation on
+  Windows first; **Read selections with: Ctrl+C only** is the old behaviour.
+  0.41.1 fixed it actually working.
+- From source, run `pip install -r requirements.txt` after pulling, since
+  new versions add packages.
 
 ## Known limits
 
