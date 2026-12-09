@@ -416,12 +416,17 @@ def set_section(cfg: dict, path) -> str:
 
 # -- saving ----------------------------------------------------------------
 def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None,
-         companion_data: bytes | None = None) -> Path | None:
+         companion_data: bytes | None = None, source: dict | None = None,
+         event: str = "captured", event_note: str = "") -> Path | None:
     """Write one snip into the active lab. Returns None when none is active.
 
     `companion_data` (0.37.0): the clip's bytes, recorded into memory, written
     beside the poster under `companion`'s suffix; `companion` itself is then
     only a name and is never read.
+
+    `source` (0.43.0): the program and window the snip was taken from
+    (context.py), kept in the record. Every file written is also entered in
+    the lab's chain of custody (custody.py) with its SHA-256.
 
     Files are named `003_2026-08-11_14-31-07.png`: the sequence number first
     so the folder sorts in capture order, the timestamp after it so the name
@@ -435,6 +440,10 @@ def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None,
     number = _next_number(target)
     filename = f"{number:03d}_{now:%Y-%m-%d_%H-%M-%S}.{ext}"
     path = storage.write_atomic(target / filename, data)
+    if cfg.get("lab_custody", True):
+        import custody
+
+        custody.record(target, filename, event, data=data, note=event_note)
     if companion is not None:
         # A video clip (0.14.0): the snip is its poster, and the clip itself
         # moves in beside it under the same name before lab.md is written,
@@ -442,6 +451,12 @@ def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None,
         import vault
 
         moved_to = path.with_suffix(Path(companion).suffix)
+        if cfg.get("lab_custody", True):
+            import custody
+
+            # Hashed before it moves, from the bytes or the file as recorded.
+            custody.record(target, moved_to.name, "captured", data=companion_data,
+                           path=None if companion_data is not None else Path(companion))
         if companion_data is not None:
             storage.write_atomic(moved_to, companion_data)   # encrypted on the way in, if the lab is
         elif vault.vault_for(moved_to) is not None:
@@ -461,6 +476,11 @@ def save(data: bytes, ext: str, cfg: dict, companion: Path | None = None,
                 "section": normalise_section(state.get("section", "")),
             }
         )
+        import context
+
+        where = context.clean(source) if cfg.get("snip_source", True) else None
+        if where:
+            state["entries"][-1]["source"] = where
         if companion is not None:
             import clips
 
@@ -687,6 +707,61 @@ def add_note(cfg: dict, text: str, attach=None, fmt: str = "text", label: str = 
     return entry
 
 
+def apply_import(cfg: dict, planned=(), notes=(), findings=None) -> dict:
+    """Add sections, command-output notes and findings in one write (0.43.0, scanimport.py).
+
+    `planned`: section paths to lay out (those already there are left alone).
+    `notes`: (section, label, text) tuples, filed as command output.
+    `findings`: {section path: finding data}; a section that is a finding
+    already keeps its own (an import never overwrites your write-up).
+    Returns counts: {"sections", "notes", "findings", "kept"}.
+    """
+    target = active_folder(cfg)
+    if target is None or not cfg.get("lab_index", True):
+        raise LabError("No lab is running, or the lab record is switched off.")
+    state = _load_state(target) or _blank_state(target.name)
+    counts = {"sections": 0, "notes": 0, "findings": 0, "kept": 0}
+    planned_now = _planned_sections(state)
+    existing = set(planned_now) | set(_ordered_groups(state)) | set(_findings_of(state))
+    for path in planned:
+        clean = normalise_section(path)
+        if clean and clean not in existing:
+            planned_now.append(clean)
+            existing.add(clean)
+            counts["sections"] += 1
+    state["planned"] = planned_now
+    if isinstance(state.get("section_order"), list):
+        for path in planned_now:
+            if path not in state["section_order"]:
+                state["section_order"].append(path)
+    for where, label, text in notes:
+        text = _clean_code(text)
+        if not text.strip():
+            continue
+        entry = {"kind": "note", "id": _next_note_id(state),
+                 "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "text": text,
+                 "section": normalise_section(where), "attach": [], "format": "code"}
+        label = " ".join(str(label or "").split())
+        if label:
+            entry["label"] = label[:300]
+        state.setdefault("entries", []).append(entry)
+        counts["notes"] += 1
+    stored = _findings_of(state)
+    for path, data in (findings or {}).items():
+        key = normalise_section(path)
+        clean = normalise_finding(data)
+        if not key or clean is None:
+            continue
+        if key in stored:
+            counts["kept"] += 1
+            continue
+        stored[key] = clean
+        counts["findings"] += 1
+    state["findings"] = stored
+    _save_state(target, state, cfg)
+    return counts
+
+
 # -- removing --------------------------------------------------------------
 def remove_snip(cfg: dict, filename: str) -> dict | None:
     """Take a snip out of the active lab, keeping it recoverable.
@@ -730,6 +805,10 @@ def remove_snip(cfg: dict, filename: str) -> dict | None:
     import clips
 
     clips.move_with(source, destination)  # a clip's video goes with its poster
+    if cfg.get("lab_custody", True):
+        import custody
+
+        custody.record(target, filename, "removed", note=f"moved to {REMOVED_DIR}/{destination.name}")
 
     match = _NUMBER_RE.match(filename)
     removed = {
@@ -878,6 +957,10 @@ def restore_snip(cfg: dict, filename: str) -> dict:
 
     clips.move_with(source, destination)
     _move_edits(source, destination)
+    if cfg.get("lab_custody", True):
+        import custody
+
+        custody.record(target, row["file"], "restored", path=destination)
 
     state = _load_state(target)
     if not state or not row["recorded"]:
@@ -1789,6 +1872,12 @@ def _render_snip(entry: dict, section_entries) -> list[str]:
     caption = str(entry.get("caption", "")).strip()
     if caption:
         header += f" - {caption}"
+    import context
+
+    origin = context.describe(entry.get("source"))
+    if origin:
+        # 0.43.0: where it was taken, on its own line under the header.
+        header += f"  \n_From {origin.replace('_', chr(92) + '_')}_"
 
     if is_bare_image_name(filename):
         lines = [header, "", f"![{label}]({filename})", ""]

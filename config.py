@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.41.1"
+APP_VERSION = "0.43.0"
 
 
 def config_dir() -> Path:
@@ -63,12 +63,26 @@ DEFAULTS = {
     # 0.41.0: "none", "mic", "system" (what the computer plays) or "both".
     # None means "work it out from clip_microphone", for configs from before.
     "clip_sound": None,
+    # 0.42.0: levels in percent (0 to 200) and the output to record from ("" = default).
+    "clip_system_level": 100,
+    "clip_mic_level": 100,
+    "clip_sound_output": "",
     # 0.41.0: Tesseract's languages for reading text ("eng+deu"); empty is
     # Tesseract's default, English. Windows' own OCR uses the display languages.
     "ocr_languages": "",
     # 0.41.0, Linux: keep a lab's key in ShadowSnip's own keyring, locked
     # after every use, so each unlock asks for that keyring's password.
     "keyring_ask_each_time": False,
+    # 0.43.0: every file written into a lab enters its chain of custody
+    # (custody.py), and a snip records the program and window it came from
+    # (context.py).
+    "lab_custody": True,
+    "snip_source": True,
+    # 0.43.0: caption suggestions from a model on this computer (aicaption.py).
+    "ai_caption": False,
+    "ai_caption_url": "http://127.0.0.1:11434",
+    "ai_caption_model": "llama3.2",
+    "ai_caption_picture": True,
     # 0.37.0, Wayland: the pointer drawn into clips, when GStreamer's PipeWire
     # plugin is installed (pwcast.py). Without it, clips are recorded as before.
     "clip_pointer": True,
@@ -397,15 +411,24 @@ def _sanitise(cfg: dict) -> dict:
         "staging_clipboard",
         "recent_text",
         "keyring_ask_each_time",
+        "lab_custody",
+        "snip_source",
+        "ai_caption",
+        "ai_caption_picture",
     ):
         cfg[flag] = bool(cfg.get(flag))
     import soundmix
 
+    cfg["ai_caption_url"] = str(cfg.get("ai_caption_url") or "http://127.0.0.1:11434").strip()[:200]
+    cfg["ai_caption_model"] = " ".join(str(cfg.get("ai_caption_model") or "llama3.2").split())[:100] or "llama3.2"
     import ocr
 
     cfg["ocr_languages"] = ocr.normalise_languages(cfg.get("ocr_languages"))
     cfg["clip_sound"] = soundmix.normalise(cfg.get("clip_sound"), microphone=cfg["clip_microphone"])
     cfg["clip_microphone"] = cfg["clip_sound"] in ("mic", "both")
+    for key in ("clip_system_level", "clip_mic_level"):
+        cfg[key] = round(soundmix.level(cfg.get(key, 100)) * 100)
+    cfg["clip_sound_output"] = str(cfg.get("clip_sound_output") or "").strip()[:200]
     cfg["auto_copy_extra_blocked"] = normalise_names(cfg.get("auto_copy_extra_blocked"))
     cfg["auto_copy_only_in"] = normalise_names(cfg.get("auto_copy_only_in"))
     # `or ""` rather than a bare str(): a JSON null would otherwise sanitise to

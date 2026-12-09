@@ -43,6 +43,14 @@ uiaselect.py         Windows: reading the focused selection through UI Automatio
 soundmix.py          system sound (and the microphone) for clips: soundcard sources, mixed,
                      pushed through QAudioBufferInput (0.41.0)
 diagnostics.py       the Diagnostics window: checks only a real desktop can answer, as a report
+TESTING.md           the test pass to run by hand on a real desktop before a release (0.42.0)
+custody.py           a lab's chain of custody: each file's SHA-256 in a hash-linked custody.jsonl (0.43.0)
+context.py           the program and window title a snip was taken from (0.43.0)
+scanimport.py        Nmap XML and Nessus files into sections, notes and findings (0.43.0)
+findlib.py           the findings library beside the settings (0.43.0)
+aicaption.py         caption suggestions from Ollama on this computer (0.43.0)
+timeline.py          the lab's events in time order: window, CSV, Markdown, appendix (0.43.0)
+pairs.py             before-and-after pictures from two snips (0.43.0)
 toast.py             the one-second clip confirmation near the cursor
 preview.py           post-snip window
 annotate.py          marking up the snip: pen, highlighter, eraser, crop,
@@ -472,6 +480,95 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Evidence and engagement tools (0.43.0)
+
+**Custody.** `custody.record(folder, file, event, data=|path=)` appends one
+JSON line: seq, event, file, sha256 and bytes of the content as written,
+UTC time, host, user, app version, `prev` (the last line's `hash`, or 64
+zeros) and `hash` (SHA-256 of the line's own sorted JSON without `hash`).
+The file is rewritten through `storage.write_atomic`, so an encrypted lab
+encrypts it, and existing lines are kept byte for byte. It never raises: a
+failed custody write returns None and the snip is still taken. Hooks:
+`lab.save` (captured, or `event=` such as composed; a clip's video hashed
+from its bytes or file before it moves), `remove_snip`, `restore_snip`, and
+App's two rewrites of an edited lab snip (edited). `verify()` replays the
+chain (`chain_problems`: prev links and line hashes), takes each file's last
+event, hashes the file again (decrypted where encrypted) and classifies it.
+
+**Source.** `App._start_overlay` asks `context.foreground()` before the
+overlay is shown and keeps it as `_snip_source`; the three `lab.save` calls
+pass it, and `lab.save` stores `context.clean(source)` on the entry when
+`snip_source` is on. `_render_snip` adds an italic "From" line; the report
+model carries `source`, and `report.snip_bits` adds it to the caption parts
+in all three formats when `data["sources"]`.
+
+**Appendices.** `report.appendices(folder, integrity=, timeline=)` returns
+generic tables ({title, intro, columns, rows, mono}); `to_html`, `to_docx`
+and `reportpdf.build` render them after the body (in Word, before a
+template's `{{report}}` content is moved into place). ExportDialog's
+`options()` passes the three tick boxes through `report.export`.
+
+**Scan import.** `scanimport.read_file` refuses anything over 200 MB or
+declaring `<!ENTITY`, then ElementTree parses it (no DTD processing, no
+external fetches). `plan_nmap`/`plan_nessus` turn the XML into planned
+section paths, (section, label, text) code notes and {path: finding}, with
+"/" in names replaced by U+2215 so a plugin name stays one level.
+`lab.apply_import` writes them in one state save, leaving existing sections
+and findings alone.
+
+**Library.** `findlib` keeps `lab.normalise_finding` output minus the host
+under a title, case-insensitively unique, in `findings_library.json` next to
+config.json, written with `storage.write_atomic(plain=True)`. FindingDialog
+gains `fill()` (keeps the host) and three buttons.
+
+**AI captions.** `aicaption.loopback_only` refuses any host that is not
+`localhost` or a loopback IP before connecting; `suggest` POSTs Ollama's
+`/api/generate` (stream false, temperature 0.2, 60 tokens) through an opener
+with an empty ProxyHandler, adding the PNG for model names that look like
+vision models. `Suggester` runs OCR and the request on a thread and emits
+`done(caption, error)`; the preview's `show_suggestion` unlocks the caption
+box with the text selected, and nothing is saved until Enter.
+
+**Timeline.** `timeline.events_from_state` sorts entries with a parseable
+time, measures from the lab's start, and labels snips, clips (by `clip`),
+notes and commands. CSV cells starting with `= + - @` are prefixed with `'`
+unless they are an offset.
+
+**Before and after.** `pairs.layout_for` picks side by side or stacked by
+which result is nearer a 1.4 aspect; `compose` scales both to a common
+height or width, paints the bands and caps the longest side at 2400 px;
+`compose_into_lab` saves it through `lab.save(event="composed")` and
+captions it.
+
+## Sound and OCR polish, toward 1.0 (0.42.0)
+
+**Levels and output.** `Source.gain` multiplies a lane's samples in
+`mix()` before the sum and clip. `sources_for(choice, cfg)` builds the
+sources from `clip_system_level`, `clip_mic_level` (`level()`: percent to
+gain, 0 to 200) and `clip_sound_output`; the recorder gets those keys as
+`sound_options`. `SystemSource._open` picks the named output with
+`pick_output` (exact name, then ignoring case) from `all_speakers()`,
+falling back to `default_speaker()` and leaving a `note`, which
+`SoundFeed.notes()` hands to the recorder's `sound_note` at stop. The
+settings rows show through `QFormLayout.setRowVisible`, following the
+Sound in clips choice.
+
+**Script detection.** `resolve_languages(setting, detect)` replaces `auto`:
+`detect()` runs `tesseract --psm 0` (only when the `osd` pack is listed) and
+`parse_osd` takes the script and its confidence; `languages_for` maps a
+non-Latin script to the installed languages for it (or its `script/` pack).
+The installed list is cached (`_installed_raw`) and Settings clears it with
+`forget_installed`.
+
+**Moving keys.** `keyring_linux.move_keys(to_own)` copies every item with
+`application=ShadowSnip` between the login collection and ShadowSnip's own
+(made only when there is something to move into it), deletes the
+originals, and locks ShadowSnip's again. `App._run_settings` notices the
+setting flipping and `_move_keyring_keys` asks first.
+
+**TESTING.md** is the hand test pass; ROADMAP's **Next** is the 1.0
+checklist that points at it.
 
 ## UI Automation calls, fixed (0.41.1)
 

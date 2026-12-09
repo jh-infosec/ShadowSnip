@@ -69,17 +69,98 @@ def normalise_languages(value) -> str:
     return "+".join(p for p in parts if re.fullmatch(r"[A-Za-z0-9_]{2,20}", p))
 
 
+# 0.42.0: "auto" among the languages asks Tesseract which script a snip is
+# in (its "osd" pack, --psm 0) and adds the installed languages written in
+# it. Latin is left to the setting: English, German and French share a
+# script, so the script alone cannot pick between them.
+AUTO = "auto"
+SCRIPT_LANGUAGES = {
+    "Cyrillic": ["rus", "ukr", "bul", "srp", "bel", "mkd"],
+    "Arabic": ["ara", "fas", "urd"],
+    "Greek": ["ell"],
+    "Hebrew": ["heb"],
+    "Han": ["chi_sim", "chi_tra"],
+    "HanS": ["chi_sim"],
+    "HanT": ["chi_tra"],
+    "Japanese": ["jpn"],
+    "Hangul": ["kor"],
+    "Korean": ["kor"],
+    "Devanagari": ["hin", "mar", "nep"],
+    "Bengali": ["ben"],
+    "Tamil": ["tam"],
+    "Thai": ["tha"],
+    "Georgian": ["kat"],
+    "Armenian": ["hye"],
+}
+_installed_cache: dict[str, list[str]] = {}
+
+
+def parse_osd(text: str):
+    """(script, confidence) from Tesseract's --psm 0 output, or ("", 0.0)."""
+    script, confidence = "", 0.0
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() == "Script":
+            script = value.strip()
+        elif key.strip() == "Script confidence":
+            try:
+                confidence = float(value.strip())
+            except ValueError:
+                pass
+    return script, confidence
+
+
+def languages_for(script: str, installed) -> list[str]:
+    """The installed languages written in `script`; its script pack if none; [] for Latin or unknown."""
+    installed = list(installed)
+    found = [code for code in SCRIPT_LANGUAGES.get(script, []) if code in installed]
+    if not found and f"script/{script}" in installed:
+        found = [f"script/{script}"]
+    return found
+
+
+def resolve_languages(setting: str, detect) -> str:
+    """The -l value for a read: the setting with "auto" replaced by what `detect()` finds.
+
+    `detect()` returns (script, confidence). Without a confident non-Latin
+    answer, "auto" adds nothing; with nothing else set, that is Tesseract's
+    own default.
+    """
+    parts = [p for p in normalise_languages(setting).split("+") if p]
+    if AUTO not in parts:
+        return "+".join(parts)
+    parts = [p for p in parts if p != AUTO]
+    script, confidence = detect()
+    if script and confidence >= 1.0:
+        extra = languages_for(script, installed_languages())
+        if extra:
+            parts = (parts or ["eng"]) + [code for code in extra if code not in parts]
+    return "+".join(parts)
+
+
 def installed_languages() -> list[str]:
-    """The language packs Tesseract has, or [] when it is not installed."""
-    exe = _tesseract_path()
-    if exe is None:
-        return []
-    try:
-        done = subprocess.run([exe, "--list-langs"], capture_output=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    lines = done.stdout.decode("utf-8", "replace").splitlines()
-    return [line.strip() for line in lines[1:] if line.strip() and line.strip() != "osd"]
+    """The language packs Tesseract has, or [] when it is not installed (asked once; see forget_installed)."""
+    return [name for name in _installed_raw() if name != "osd"]
+
+
+def forget_installed() -> None:
+    """Ask Tesseract again next time (Settings does, so a pack installed since shows)."""
+    _installed_cache.clear()
+
+
+def _installed_raw() -> list[str]:
+    if "raw" not in _installed_cache:
+        exe = _tesseract_path()
+        names: list[str] = []
+        if exe is not None:
+            try:
+                done = subprocess.run([exe, "--list-langs"], capture_output=True, timeout=10)
+                lines = done.stdout.decode("utf-8", "replace").splitlines()[1:]
+                names = [line.strip() for line in lines if line.strip()]
+            except (OSError, subprocess.TimeoutExpired):
+                names = []
+        _installed_cache["raw"] = names
+    return _installed_cache["raw"]
 
 
 def language_hint(total: int, unsure: int, languages: str = "") -> str:
@@ -89,7 +170,8 @@ def language_hint(total: int, unsure: int, languages: str = "") -> str:
     given = languages or "English"
     return (f"{unsure} of {total} words were hard to read. If the text is not in {given}, install "
             "its Tesseract language pack (on Debian and Ubuntu: sudo apt install tesseract-ocr-<code>, "
-            "for example tesseract-ocr-deu) and add it under Settings > Snipping > Text languages.")
+            "for example tesseract-ocr-deu) and add it under Settings > Snipping > Text languages, "
+            "or add auto there to have a non-Latin script spotted for you.")
 
 
 def last_hint() -> str:
@@ -261,7 +343,7 @@ def _recognise_tesseract(png: bytes) -> list[Word]:
         kwargs = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
-        languages = normalise_languages(language_source())
+        languages = resolve_languages(language_source(), lambda: _detect_script(exe, path, kwargs))
         command = [exe, path, "stdout", "--psm", "3", "-c", "preserve_interword_spaces=1"]
         if languages:
             command += ["-l", languages]
@@ -286,6 +368,18 @@ def _recognise_tesseract(png: bytes) -> list[Word]:
     words = parse_tsv(done.stdout.decode("utf-8", "replace"), scale, stats=stats)
     _local.hint = language_hint(stats.get("total", 0), stats.get("unsure", 0), languages)
     return words
+
+
+def _detect_script(exe: str, path: str, kwargs: dict):
+    """Tesseract's guess at the image's script, or ("", 0.0) (no osd pack, too little text)."""
+    if "osd" not in _installed_raw():
+        return "", 0.0
+    try:
+        done = subprocess.run([exe, path, "stdout", "--psm", "0"], capture_output=True,
+                              timeout=TESSERACT_TIMEOUT, **kwargs)
+    except (OSError, subprocess.TimeoutExpired):
+        return "", 0.0
+    return parse_osd(done.stdout.decode("utf-8", "replace"))
 
 
 def parse_tsv(tsv: str, scale: float = 1.0, stats: dict | None = None) -> list[Word]:

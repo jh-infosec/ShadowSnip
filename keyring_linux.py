@@ -39,6 +39,8 @@ each unlock asks for that password: the keyring then protects a lab more
 than your login does, at the price of typing it. Only through secretstorage
 (secret-tool cannot pick a keyring). The setting applies when a lab's
 keyring unlock is turned on; lookups try both keyrings, the chosen one first.
+Since 0.42.0, changing the setting offers to move the keys already kept
+(`move_keys`), so labs set up before follow it too.
 
 ## Talking to the keyring
 
@@ -226,6 +228,42 @@ def enroll(lab_id: str, data_key: bytes, name: str = "") -> None:
     if lookup(lab_id) != bytes(data_key):
         raise HelloError("The keyring did not give the key back as it was kept.")
     _known[lab_id] = True
+
+
+def move_keys(to_own: bool) -> int:
+    """Move every lab key between the login keyring and ShadowSnip's own (0.42.0).
+
+    When "ask every time" is turned on, keys kept before go to ShadowSnip's
+    keyring (made, with its password prompt, if it does not exist yet); when
+    it is turned off, back to the login keyring. ShadowSnip's keyring is
+    locked again afterwards. Returns how many moved; 0 without secretstorage.
+    """
+    store = _secretstorage()
+    if store is None:
+        return 0
+    login = _collection(store)
+    own = _own_collection(store, create=to_own and bool(list(login.search_items({"application": APPLICATION}))))
+    if own is None:
+        return 0
+    source, target = (login, own) if to_own else (own, login)
+    found = list(source.search_items({"application": APPLICATION}))
+    if not found:
+        return 0
+    _opened(own)
+    moved = 0
+    try:
+        for item in found:
+            try:
+                attributes = dict(item.get_attributes())
+                target.create_item(item.get_label(), attributes, item.get_secret(), replace=True)
+            except Exception as exc:  # noqa: BLE001
+                raise HelloError(f"A lab key could not be moved ({exc}); the others are where they were.") from exc
+            item.delete()
+            moved += 1
+    finally:
+        _lock(own)
+    _known.clear()
+    return moved
 
 
 def lookup(lab_id: str, lock: bool = True) -> bytes | None:

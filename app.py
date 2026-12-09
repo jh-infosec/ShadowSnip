@@ -151,8 +151,10 @@ class ShadowSnipApp(QObject):
         self.preview.sessions_requested.connect(self.open_sessions)
         self.preview.staged_requested.connect(self.open_staged)
         self.preview.text_copy_requested.connect(self.copy_text_again)
+        self.preview.caption_suggest_requested.connect(self.suggest_caption)   # 0.43.0
         QGuiApplication.clipboard().dataChanged.connect(self._on_clipboard_changed)
         self.preview.recent.set_texts_wanted(self.cfg.get("recent_text", True))
+        self.preview.set_suggest_wanted(self.cfg.get("ai_caption", False))
         self.preview.methodology_requested.connect(self.add_methodology)
         self.preview.export_requested.connect(self.export_report)
         self.preview.clip_changed.connect(self._on_clip_trimmed)
@@ -294,6 +296,19 @@ class ShadowSnipApp(QObject):
         self.action_export = QAction("Export report...", self)
         self.action_export.triggered.connect(self.export_report)
         menu.addAction(self.action_export)
+        # 0.43.0: scans in, the order things happened, before and after, proof nothing changed.
+        self.action_import_scan = QAction("Import a scan (Nmap, Nessus)...", self)
+        self.action_import_scan.triggered.connect(self.import_scan)
+        menu.addAction(self.action_import_scan)
+        self.action_timeline = QAction("Timeline...", self)
+        self.action_timeline.triggered.connect(self.open_timeline)
+        menu.addAction(self.action_timeline)
+        self.action_pair = QAction("Before and after...", self)
+        self.action_pair.triggered.connect(self.make_before_after)
+        menu.addAction(self.action_pair)
+        self.action_verify = QAction("Verify evidence...", self)
+        self.action_verify.triggered.connect(self.verify_evidence)
+        menu.addAction(self.action_verify)
         self.action_exam = QAction("Exam mode...", self)
         self.action_exam.triggered.connect(self.open_exam_setup)
         menu.addAction(self.action_exam)
@@ -407,6 +422,8 @@ class ShadowSnipApp(QObject):
         self.action_output.setEnabled(notes_live)
         self.action_finding.setEnabled(notes_live)
         self.action_export.setEnabled(notes_live)
+        for action in (self.action_import_scan, self.action_timeline, self.action_pair, self.action_verify):
+            action.setEnabled(notes_live)
         self.action_exam.setEnabled(notes_live)
         self.action_staged.setEnabled(notes_live)
         self.action_remote_dir.setVisible(self.cfg.get("upload_target", "off") != "off")
@@ -634,7 +651,7 @@ class ShadowSnipApp(QObject):
     def _file_current_snip_into_lab(self) -> None:
         data, ext = self._last_disk
         try:
-            lab_path = lab.save(data, ext, self.cfg)
+            lab_path = lab.save(data, ext, self.cfg, source=getattr(self, "_snip_source", None))
         except (OSError, lab.LabError) as exc:
             self.preview.set_status(f"Could not write into the lab: {exc}")
             return
@@ -703,6 +720,10 @@ class ShadowSnipApp(QObject):
                 continue
             if key in ("lab", "history"):
                 edits.save(path, doc, result.disk.data)
+            if key == "lab" and self.cfg.get("lab_custody", True):
+                import custody
+
+                custody.record(path.parent, path.name, "edited", data=result.disk.data)   # 0.43.0
 
         width, height = result.image.size
         line = f"Edit saved ({width} x {height}): " + ", ".join(done)
@@ -758,6 +779,10 @@ class ShadowSnipApp(QObject):
             try:
                 storage.write_atomic(path, result.disk.data)
                 edits.save(path, viewer_doc, result.disk.data)
+                if self.cfg.get("lab_custody", True) and (path.parent / lab.STATE_NAME).exists():
+                    import custody
+
+                    custody.record(path.parent, path.name, "edited", data=result.disk.data)   # 0.43.0
                 width, height = result.image.size
                 message = f"Edit saved to snip {label} ({width} x {height})"
             except OSError as exc:
@@ -1795,7 +1820,8 @@ class ShadowSnipApp(QObject):
         try:
             written = report.export(folder, fmt, path, scope=scope, meta=meta,
                                     template=dialog.template() or None,
-                                    links=dialog.use_links() if hasattr(dialog, "use_links") else False)
+                                    links=dialog.use_links() if hasattr(dialog, "use_links") else False,
+                                    **(dialog.options() if hasattr(dialog, "options") else {}))
         except report.ExportError as exc:
             self._warn(str(exc))
             return
@@ -2613,6 +2639,11 @@ class ShadowSnipApp(QObject):
             self._warn(f"The snip could not start: {exc}")
 
     def _start_overlay(self) -> None:
+        # 0.43.0: what was in front, read before the overlay takes the screen.
+        import context
+
+        cfg = getattr(self, "cfg", {}) or {}
+        self._snip_source = context.foreground() if cfg.get("snip_source", True) else None
         grabs = capture.grab_all_screens()
         if not grabs:
             self.controller = None
@@ -2807,6 +2838,8 @@ class ShadowSnipApp(QObject):
             self.recorder = recorder.Recorder(
                 rect, path, fps=int(self.cfg.get("clip_fps", recorder.DEFAULT_FPS)),
                 sound=self.cfg.get("clip_sound"), microphone=bool(self.cfg.get("clip_microphone", False)),
+                sound_options={k: self.cfg.get(k) for k in
+                               ("clip_system_level", "clip_mic_level", "clip_sound_output")},
                 max_seconds=int(self.cfg.get("clip_max_minutes", 10)) * 60, parent=self,
                 memory=in_memory, pointer=bool(self.cfg.get("clip_pointer", True)),
                 memory_limit_mb=int(self.cfg.get("clip_memory_limit_mb", 512)),
@@ -2904,8 +2937,9 @@ class ShadowSnipApp(QObject):
         clips.copy_file(saved)
         size = saved.stat().st_size / (1024 * 1024)
         message = f"Clip saved ({clips.format_length(rec.elapsed())}, {size:.1f} MB) and copied as a file."
-        if "stopped partway" in getattr(rec, "sound_note", ""):
-            message += " " + rec.sound_note     # 0.41.0: a sound device went away mid-clip
+        note = getattr(rec, "sound_note", "")
+        if "stopped partway" in note or "was not there" in note:
+            message += " " + note     # 0.41.0: a sound device went away; 0.42.0: an output was missing
         if getattr(rec, "stopped_for_size", False):
             # 0.40.0: an encrypted lab's clip is held in memory until Stop.
             limit = int(self.cfg.get("clip_memory_limit_mb", 512))
@@ -2952,7 +2986,8 @@ class ShadowSnipApp(QObject):
 
         poster = clips.make_poster(first_frame, seconds)
         if lab.is_active(self.cfg):
-            image = lab.save(poster, "png", self.cfg, companion=video, companion_data=data)
+            image = lab.save(poster, "png", self.cfg, companion=video, companion_data=data,
+                             source=getattr(self, "_snip_source", None))
         else:
             image = storage.save_history(poster, "png", self.cfg, companion=video)
         if image is None:
@@ -3115,7 +3150,8 @@ class ShadowSnipApp(QObject):
             elif in_lab:
                 # The lab folder is the history for as long as it is engaged,
                 # so the same snip does not land in three places at once.
-                lab_path = lab.save(result.disk.data, result.disk.ext, self.cfg)
+                lab_path = lab.save(result.disk.data, result.disk.ext, self.cfg,
+                                    source=getattr(self, "_snip_source", None))
             else:
                 history_path = storage.save_history(
                     result.disk.data, result.disk.ext, self.cfg
@@ -3207,6 +3243,98 @@ class ShadowSnipApp(QObject):
         )
 
     # -- settings ----------------------------------------------------------
+    # -- 0.43.0: verify, timeline, scans, before and after ------------------------------------------
+    def verify_evidence(self) -> None:
+        """Check the running lab's evidence against its chain of custody."""
+        import custody
+
+        folder = lab.active_folder(self.cfg)
+        if folder is None:
+            return
+        result = custody.verify(folder)
+        box = QMessageBox(QMessageBox.Icon.Information if result["chain_ok"] and not any(
+            r["status"] in ("changed", "missing") for r in result["rows"]) else QMessageBox.Icon.Warning,
+            "ShadowSnip", f"Evidence in lab '{folder.name}': {custody.summary_line(result)}.")
+        lines = [f"{r['status']:>12}  {r['file']}  {r['sha256'] or ''}" for r in result["rows"]]
+        lines += ["", f"Custody chain: {result['events']} events, last hash {result['last_hash'] or '-'}"]
+        lines += [f"Problem: {p}" for p in result["problems"]]
+        box.setInformativeText("Changed means the file differs from what ShadowSnip last wrote; not "
+                               "recorded means it is from before 0.43.0 or was added by hand. The last "
+                               "hash, kept somewhere else, pins the chain as it is now.")
+        box.setDetailedText("\n".join(lines))
+        box.exec()
+
+    def open_timeline(self) -> None:
+        import timeline
+
+        folder = lab.active_folder(self.cfg)
+        if folder is None:
+            return
+        self._timeline = timeline.window(folder)
+        self._timeline.show()
+
+    def import_scan(self) -> None:
+        import scanimport
+
+        folder = lab.active_folder(self.cfg)
+        if folder is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            None, "Import a scan into this lab", str(Path.home()),
+            "Scan results (*.xml *.nessus);;Nmap XML (*.xml);;Nessus (*.nessus);;All files (*)")
+        if not path:
+            return
+        try:
+            summary = scanimport.import_file(self.cfg, Path(path))
+        except scanimport.ScanError as exc:
+            self._warn(str(exc))
+            return
+        self._refresh_menu_text()
+        self.preview.set_status(summary)
+        self.tray.showMessage("ShadowSnip", summary, build_icon(active=True), 6000)
+
+    def make_before_after(self) -> None:
+        import pairs
+
+        folder = lab.active_folder(self.cfg)
+        if folder is None:
+            return
+        rows = [r for r in lab.snip_rows(self.cfg) if not r.get("clip")]
+        if len(rows) < 2:
+            self._warn("A before-and-after picture needs two snips in the lab.")
+            return
+        dialog = pairs.PairDialog(rows)
+        if dialog.exec() != dialog.DialogCode.Accepted:
+            return
+        before, after = dialog.chosen()
+        try:
+            made = pairs.compose_into_lab(self.cfg, before, after)
+        except (OSError, lab.LabError, pairs.PairError) as exc:
+            self._warn(str(exc))
+            return
+        self.preview.set_status(f"Before and after filed as snip {made.name.split('_', 1)[0]}")
+
+    def suggest_caption(self) -> None:
+        """0.43.0: ask the local model for the snip on screen's caption."""
+        import aicaption
+        import context
+
+        png = getattr(self.preview, "_disk_bytes", b"") or b""
+        if not png:
+            return
+        if getattr(self, "_suggester", None) is None:
+            self._suggester = aicaption.Suggester(self)
+            self._suggester.done.connect(self.preview.show_suggestion)
+        source = ""
+        folder = lab.active_folder(self.cfg)
+        if folder is not None and self._last_lab_file:
+            for entry in lab.entries(self.cfg):
+                if entry.get("file") == self._last_lab_file:
+                    source = context.describe(entry.get("source"))
+                    break
+        if self._suggester.start(self.cfg, png, lab.section(self.cfg), source):
+            self.preview.suggesting()
+
     def open_diagnostics(self) -> None:
         import diagnostics
 
@@ -3216,6 +3344,31 @@ class ShadowSnipApp(QObject):
         window.show()
         window.raise_()
         window.activateWindow()
+
+    def _move_keyring_keys(self, to_own: bool) -> None:
+        """0.42.0: after "ask every time" changes, offer to move the lab keys already kept."""
+        if not sys.platform.startswith("linux"):
+            return
+        import keyring_linux
+
+        if keyring_linux._secretstorage() is None:
+            return
+        where = ("ShadowSnip's own keyring, which asks for its password at every unlock" if to_own
+                 else "your login keyring, which opens with your login")
+        answer = QMessageBox.question(
+            None, "ShadowSnip",
+            f"Move the keys of labs already set up for keyring unlock into {where}?\n\n"
+            "Without moving, they keep working as before until keyring unlock is turned off "
+            "and on again for each lab.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            moved = keyring_linux.move_keys(to_own)
+        except (keyring_linux.HelloError, keyring_linux.HelloCancelled) as exc:
+            self._warn(str(exc))
+            return
+        self.tray.showMessage("ShadowSnip", f"Moved {moved} lab key{'s' if moved != 1 else ''}.",
+                              build_icon(), 4000)
 
     def open_settings(self) -> None:
         try:
@@ -3258,6 +3411,9 @@ class ShadowSnipApp(QObject):
         if hotkeys_changed and not self._replace_hotkeys(new_cfg):
             return
         prtsc_changed = bool(new_cfg.get("prtsc_snip")) != bool(self.cfg.get("prtsc_snip"))
+        keyring_turned = (bool(new_cfg.get("keyring_ask_each_time"))
+                          if bool(new_cfg.get("keyring_ask_each_time")) != bool(self.cfg.get("keyring_ask_each_time"))
+                          else None)
         routes_changed = new_cfg.get("folder_hotkeys") != self.cfg.get("folder_hotkeys")
         # A stand-in dialog in the tests has no such question: leave the entry alone.
         if hasattr(dialog, "wants_login_start"):
@@ -3284,11 +3440,14 @@ class ShadowSnipApp(QObject):
                     secretstore.put(name, secret)
                 except secretstore.SecretError as exc:
                     self._warn(f"The {what} could not be kept: {exc}")
+        if keyring_turned is not None:
+            self._move_keyring_keys(keyring_turned)
         edits.enabled = bool(self.cfg.get("keep_edits", True))
         self.autocopy.configure(self.cfg)
         self.preview.snips_panel.clip_play_mode = self.cfg.get("clip_player", "app")
         self.preview.set_recent_strip(self.cfg.get("recent_strip", True))
         self.preview.recent.set_texts_wanted(self.cfg.get("recent_text", True))
+        self.preview.set_suggest_wanted(self.cfg.get("ai_caption", False))
         if self.cfg["auto_copy"] and not self.autocopy.engaged:
             self._engage_auto_copy(announce=False)
         elif not self.cfg["auto_copy"] and self.autocopy.engaged:

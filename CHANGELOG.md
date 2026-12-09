@@ -1,6 +1,102 @@
 # Changelog
 
-## Latest: 0.41.1
+## Latest: 0.43.0
+
+Seven tools for engagements: proof nothing changed, where each snip came
+from, scans in, a findings library, AI caption suggestions on this
+computer, the timeline, and before-and-after pictures. This lifts 0.42.0's
+feature freeze once, by choice; the 1.0 checklist stands.
+
+**Added**: **chain of custody** (custody.py). Every snip and clip written
+into a lab is entered in `custody.jsonl` with its SHA-256, the time (UTC),
+the computer and user, and the hash of the line before, so lines cannot be
+changed, removed or reordered unnoticed. Edits made in ShadowSnip, removing,
+restoring and before-and-after pictures are recorded too. **Verify
+evidence...** in the tray menu hashes every file again and says which are
+unchanged, changed, missing or not recorded, and whether the chain is
+intact. Exports can add an **Evidence integrity** appendix with each snip's
+hash and the chain's last hash. Encrypted labs keep the chain encrypted, and
+hash the pictures themselves. **Keep a chain of custody** in Settings > Labs.
+
+**Added**: **where each snip was taken** (context.py): the program and
+window title in front when the snip started, on Windows, X11, Sway and
+Hyprland. Kept in lab.json and shown in lab.md; an export shows it under
+each caption when **Show where each snip was taken** is ticked (off by
+default). **Record where each snip was taken** in Settings > Labs.
+
+**Added**: **Import a scan (Nmap, Nessus)...** (scanimport.py). Nmap XML
+lays out a section per host and per open port, with Nmap's port table as a
+command-output note under each host. A `.nessus` file does the same and
+makes a finding for each Low to Critical result, with description,
+synopsis, solution, plugin output, CVEs and CVSS 3 vector; one plugin on
+several ports is one finding. Sections and findings already there are left
+alone. Files declaring XML entities are refused unread.
+
+**Added**: a **findings library** (findlib.py). **Save to library**, **From
+library...** and **Manage library...** in the Finding window keep a
+finding's severity, CVSS and texts (never the host) in
+`findings_library.json` beside the settings, to fill the next one. Export
+and Import merge by title, for sharing with a team.
+
+**Added**: **caption suggestions from a local AI model** (aicaption.py).
+With **Suggest captions with an AI model on this computer** on, **Suggest**
+sits beside the caption box: the snip's OCR text, section and source go to
+Ollama on this computer, and the one-line answer lands in the box to edit
+or accept. Only a loopback address is ever asked, with no proxy, so
+screenshots never leave the machine. Vision models are sent the picture too.
+
+**Added**: **Timeline...** (timeline.py): every snip, clip and note in time
+order with the time since the start, saved as CSV (formula-safe) or
+Markdown, and as an optional report appendix.
+
+**Added**: **Before and after...** (pairs.py): two snips composed into one
+new snip under red BEFORE and green AFTER bands, side by side or stacked,
+whichever fits a page better. Captioned, numbered and in the chain of
+custody as `composed`, naming both originals.
+
+New: `custody.py`, `context.py`, `scanimport.py`, `findlib.py`,
+`aicaption.py`, `timeline.py`, `pairs.py`; `lab.apply_import`,
+`lab.save(source=, event=, event_note=)`; `report.export(integrity=,
+sources=, timeline=)`, `report.appendices`, `report.snip_bits`; settings
+`lab_custody`, `snip_source`, `ai_caption`, `ai_caption_url`,
+`ai_caption_model`, `ai_caption_picture`.
+
+## 0.42.0
+
+Sound and OCR polish, and the start of the road to 1.0.
+
+**Added**: **System sound level** and **Microphone level** (Settings,
+Snipping; 0 to 200%, 100% by default), applied to each source before
+mixing, so system sound can be turned down under your voice.
+
+**Added**: **Record sound from**: the default output, or a named one
+(headphones, a virtual cable). A named output that is missing when the clip
+starts falls back to the default, and the clip says so. The output and level
+rows show only when sound from the computer is chosen.
+
+**Added**: `auto` in **Text languages**. Tesseract checks which script a snip
+is in (its `osd` pack) and adds the installed languages written in it, so
+a Cyrillic, Arabic, Chinese or other non-Latin snip reads correctly without
+changing the setting each time. Latin is left to the setting. The
+wrong-language hint now suggests it. Settings asks Tesseract afresh for the
+installed packs each time it opens.
+
+**Added**: turning **Ask for the keyring password at every unlock** on or
+off offers to move the keys of labs already set up, into ShadowSnip's own
+keyring or back to the login keyring.
+
+**Added**: **TESTING.md**, the test pass to run by hand on a real desktop
+before a release, with what should happen at each step. README gains
+**Quick start** and **Upgrading**. ROADMAP's **Next** is now the 1.0
+checklist, and features are frozen until 1.0.
+
+New: `TESTING.md`; `soundmix.pick_output`, `outputs`, `level`,
+`SoundFeed.notes`, `Source.gain`; `ocr.parse_osd`, `languages_for`,
+`resolve_languages`, `forget_installed`; `keyring_linux.move_keys`;
+`recorder.Recorder(sound_options=)`; settings `clip_system_level`,
+`clip_mic_level`, `clip_sound_output`.
+
+## 0.41.1
 
 Fixes from the first Windows test run of UI Automation.
 

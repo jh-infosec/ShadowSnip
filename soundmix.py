@@ -32,8 +32,17 @@ away.
 
 ## Mixing
 
-Summed and clipped to -1..1. A microphone and a loud system sound together
-can clip; that is honest, and evidence clips rarely need studio levels.
+Each source has a level (0.42.0: **System sound level** and **Microphone
+level** in Settings, 0 to 200%, 100% by default), applied before the two
+are summed and clipped to -1..1. Turning a loud system sound down keeps it
+from drowning out what you say over it.
+
+## Which output (0.42.0)
+
+**Record sound from** picks the output whose sound is recorded: the default
+(it follows Windows' or the desktop's own choice when the clip starts), or a
+named one such as headphones or a virtual cable. A named output that is not
+there when the clip starts falls back to the default, and the clip says so.
 
 ## Without soundcard
 
@@ -104,8 +113,10 @@ def problem() -> str:
 class Source:
     """One sound source on its own thread, queueing float32 (frames, 2) blocks."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, gain: float = 1.0):
         self.name = name
+        self.gain = float(gain)
+        self.note = ""
         self.blocks: queue.Queue = queue.Queue()
         self.error = ""
         self._stop = threading.Event()
@@ -142,23 +153,53 @@ class Source:
 
 
 class SystemSource(Source):
-    """What the default output plays: WASAPI loopback, or the PulseAudio monitor."""
+    """What an output plays: WASAPI loopback, or the PulseAudio monitor.
 
-    def __init__(self):
-        super().__init__("system")
+    `output` (0.42.0) names the output; "" is the default one.
+    """
+
+    def __init__(self, gain: float = 1.0, output: str = ""):
+        super().__init__("system", gain)
+        self.output = output or ""
 
     def _open(self):
         card = _soundcard()
-        speaker = card.default_speaker()
+        speaker = pick_output(card.all_speakers(), self.output) if self.output else None
+        if speaker is None:
+            if self.output:
+                self.note = f"The output '{self.output}' was not there, so the default was recorded."
+            speaker = card.default_speaker()
         loop = card.get_microphone(id=str(speaker.name), include_loopback=True)
         return loop.recorder(samplerate=RATE, channels=CHANNELS, blocksize=BLOCK)
+
+
+def pick_output(speakers, name: str):
+    """The speaker called `name` (exactly, then ignoring case), or None."""
+    speakers = list(speakers or [])
+    for speaker in speakers:
+        if str(speaker.name) == name:
+            return speaker
+    for speaker in speakers:
+        if str(speaker.name).lower() == name.lower():
+            return speaker
+    return None
+
+
+def outputs() -> list[str]:
+    """The names of the outputs system sound can be recorded from; [] where it cannot."""
+    if problem():
+        return []
+    try:
+        return [str(speaker.name) for speaker in _soundcard().all_speakers()]
+    except Exception:  # noqa: BLE001
+        return []
 
 
 class MicSource(Source):
     """The default microphone, for "both" (plain "mic" stays on Qt's QAudioInput)."""
 
-    def __init__(self):
-        super().__init__("mic")
+    def __init__(self, gain: float = 1.0):
+        super().__init__("mic", gain)
 
     def _open(self):
         card = _soundcard()
@@ -168,8 +209,8 @@ class MicSource(Source):
 class FakeSource(Source):
     """A tone, for tests: no sound server needed."""
 
-    def __init__(self, hertz: float = 440.0, level: float = 0.25, gaps: bool = False):
-        super().__init__(f"tone-{hertz:g}")
+    def __init__(self, hertz: float = 440.0, level: float = 0.25, gaps: bool = False, gain: float = 1.0):
+        super().__init__(f"tone-{hertz:g}", gain)
         self.hertz = hertz
         self.level = level
         self.gaps = gaps
@@ -245,7 +286,8 @@ def mix(lanes, frames: int, pad: bool):
     out = np.zeros((count, CHANNELS), dtype="float32")
     for lane in lanes:
         part = lane.pending[:count]
-        out[:len(part)] += part
+        gain = getattr(lane.source, "gain", 1.0)
+        out[:len(part)] += part if gain == 1.0 else part * gain
         lane.pending = lane.pending[len(part):]
     np.clip(out, -1.0, 1.0, out=out)
     return out, count
@@ -294,6 +336,10 @@ class SoundFeed(QObject):
 
     def errors(self) -> list[str]:
         return [f"{lane.source.name}: {lane.source.error}" for lane in self.lanes if lane.source.error]
+
+    def notes(self) -> list[str]:
+        """What the sources had to say that is not an error (0.42.0: an output that was not there)."""
+        return [lane.source.note for lane in self.lanes if getattr(lane.source, "note", "")]
 
     def push(self) -> None:
         if self.input is None:
@@ -347,10 +393,25 @@ def _buffer(mixed, first_frame: int):
     return QAudioBuffer(QByteArray(mixed.astype("float32").tobytes()), _format(), start_us)
 
 
-def sources_for(choice: str):
+LEVEL_RANGE = (0, 200)
+
+
+def level(value) -> float:
+    """A level setting in percent as a gain (100% is 1.0), kept within LEVEL_RANGE."""
+    try:
+        percent = int(value)
+    except (TypeError, ValueError):
+        percent = 100
+    return min(LEVEL_RANGE[1], max(LEVEL_RANGE[0], percent)) / 100
+
+
+def sources_for(choice: str, cfg: dict | None = None):
     """The Source objects a `clip_sound` choice needs ("mic" alone needs none: Qt does it)."""
+    cfg = cfg or {}
+    system = SystemSource(gain=level(cfg.get("clip_system_level", 100)),
+                          output=str(cfg.get("clip_sound_output", "") or ""))
     if choice == "system":
-        return [SystemSource()]
+        return [system]
     if choice == "both":
-        return [SystemSource(), MicSource()]
+        return [system, MicSource(gain=level(cfg.get("clip_mic_level", 100)))]
     return []

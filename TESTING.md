@@ -1,0 +1,123 @@
+# Testing ShadowSnip by hand
+
+The automated tests (`python -m pytest`) run on a Linux machine with no
+screen, no sound card and no Windows, and on GitHub's Windows and Ubuntu
+runners. They prove the logic. They cannot prove what only a real desktop
+shows: a hotkey firing over a game, Windows Hello's prompt coming to the
+front, a selection read out of Chrome, a clip with sound that plays in
+step.
+
+This is the pass to run on a real desktop before a release, and before
+1.0 in full. Tick each line, and for anything that does not match **What
+should happen**, note what did happen. **Diagnostics...** (tray menu)
+builds most of the evidence into one report: save it and send it along.
+
+Run it from a release build where you can (`ShadowSnip.exe`, the AppImage
+or the .deb), since that is what people use; from source is the fallback.
+
+## Before you start
+
+- [ ] Note the version (the first line of the Diagnostics report), the
+      Windows or Linux version, and the desktop (Windows, GNOME, KDE, Xfce,
+      Sway, Hyprland; X11 or Wayland).
+- [ ] Back up your config (`%APPDATA%\ShadowSnip` on Windows,
+      `~/.config/shadowsnip` on Linux) and any lab you care about.
+- [ ] Open **Diagnostics...** and keep it open; the checks below add to it.
+
+## 1. Snipping (both)
+
+| Do | What should happen |
+| --- | --- |
+| Press the snip hotkey, drag a rectangle | The picture is in the clipboard at once; paste it into Paint, Word or a chat |
+| Window snip, then Freeform | Window snaps to the window under the pointer; freeform keeps the shape |
+| Snip across two monitors with different scaling | No gap, no blur, nothing doubled at the seam |
+| Snip with a menu open (use the delay) | The menu is in the picture |
+| Print Screen, if turned on | Starts a snip rather than Windows' own tool |
+
+## 2. Marking up (both)
+
+| Do | What should happen |
+| --- | --- |
+| Arrow, box, label, step numbers, redact | Each draws; Ctrl+Z undoes; the copy on the clipboard includes them |
+| Redact something, then try to move it | A confirmation first; it never leaves what it covered showing in the copy |
+| Grow a redaction from a corner (0.39.0) | It only gets bigger |
+| Text tool on a snip of English text | Words outlined; Ctrl+C copies them in reading order |
+| Text tool on a snip of another script, with **Text languages** set to `auto` (0.42.0, Linux) | Read correctly; without `auto`, a hint suggesting it |
+
+## 3. Labs (both)
+
+| Do | What should happen |
+| --- | --- |
+| Start a lab, set a section, snip three times, add a caption and a note | `lab.md` shows them numbered under the section |
+| Type a note in the box under the picture, change section, send it (0.40.0) | The note lands in the section you started it in |
+| Export as web page, Word and PDF | All three open; snips in order; captions under them |
+| Set **Stop a lab after** to 1 hour, leave it (0.40.0) | The lab stops with a tray message; nothing is lost |
+| Encrypt a lab, lock it, unlock it | The folder holds only `.enc` files while locked; everything is back after |
+| Windows: **Try unlocking** in Diagnostics, then turn on Hello for a lab | The Hello prompt comes to the front; the lab opens with your face, fingerprint or PIN |
+| Linux: keyring unlock for a lab, with and without **Ask for the keyring password at every unlock** (0.41.0, 0.42.0) | Without: opens with no prompt. With: asks each time. Switching the setting offers to move existing labs |
+
+## 4. Copy on select (both)
+
+Run **Read a selection** in Diagnostics in each program you use: at least
+Chrome or Edge, VS Code, Burp Suite, a terminal, Notepad and Word.
+
+| Do | What should happen |
+| --- | --- |
+| Select a command in a terminal, Notepad and Chrome | It is on the clipboard and in the Copied list; nothing typed into the program |
+| Select text in a password manager | Nothing copied |
+| Windows, **Read selections with** set to UI Automation only | Programs Diagnostics says it can read still copy; others do not, and nothing is typed |
+| Middle-click in a text box after copying (Windows, if turned on) | Pastes there; a middle-click on a link still opens it |
+| Inside a VM or an RDP session, select and copy repeatedly while **Watch the clipboard** runs | Copies arrive; the report shows how many changes came within 120 ms |
+
+## 5. Clips (both)
+
+| Do | What should happen |
+| --- | --- |
+| Record 20 seconds, pause in the middle, stop | Plays in your video player; the paused stretch is gone |
+| **Sound in clips**: the microphone | Your voice, in step with the picture |
+| **What the computer plays**, with a video playing (0.41.0) | The video's sound, in step; quiet stretches stay in step too |
+| Both, with **System sound level** at 30% (0.42.0) | Your voice is clear over the turned-down sound |
+| **Record sound from** a headset, then unplug it and record again (0.42.0) | Second clip records the default output and says so |
+| **Listen to the sound** in Diagnostics while something plays | Reports a level, not silence |
+| A clip in an encrypted lab | Plays after unlocking; nothing unencrypted in the lab folder while it recorded |
+| Linux Wayland: a clip with the pointer | The pointer shows in the clip |
+
+## 6. Evidence and engagement tools (0.43.0)
+
+| Do | What should happen |
+| --- | --- |
+| Snip three times in a lab, then **Verify evidence...** | 3 unchanged; chain intact |
+| Open one of those snips in Paint, change it, save, verify again | That snip shows as changed |
+| Mark up a snip in ShadowSnip, verify | Still unchanged (the edit is in the chain) |
+| Export with the integrity appendix ticked | The appendix lists each snip's SHA-256 and the chain's last hash |
+| Snip a browser window, look at lab.md | _From firefox: (page title)_ under the snip |
+| **Import a scan** with an Nmap XML from a real box | A section per host and open port; the port table under the host |
+| **Import a scan** with a `.nessus` file | Findings for the Low to Critical results, with solutions; Info left out |
+| Write a finding, **Save to library**, then in another lab **From library...** | The texts and CVSS come back; the host is this lab's |
+| With Ollama running (`ollama pull llama3.2`), turn on Suggest and press it | A sensible caption in the box within a few seconds |
+| Set the model address to another machine's IP | Refused, with the reason |
+| **Timeline...**, then Save as CSV and open it in Excel | Rows in time order; nothing runs as a formula |
+| **Before and after...** with two snips | A new snip with both under BEFORE and AFTER |
+
+## 7. Uploads (if you use them)
+
+| Do | What should happen |
+| --- | --- |
+| **Test** in Settings for your SFTP, S3 or WebDAV target | Says it worked |
+| Snip with uploading on | The link replaces the picture on the clipboard and opens the file |
+| Export with **Show uploaded snips from their links** (0.39.0, 0.40.0) | Web page shows them from the server; Word and PDF show thumbnails that open the full size |
+
+## 8. Install and upgrade
+
+| Do | What should happen |
+| --- | --- |
+| Install over the previous version | Settings, history and labs are all still there |
+| Start at login, if turned on | ShadowSnip is in the tray after a restart |
+| Windows: first run of a downloaded .exe | SmartScreen warns (expected until the .exe is signed) |
+| Linux: `install.sh`, the .deb, or the AppImage | Starts from the menu; hotkeys work |
+
+## Sending the results
+
+Save the Diagnostics report, list the lines that did not match with what
+happened instead, and attach any clip or snip that shows it. Leave out
+anything from a real engagement.

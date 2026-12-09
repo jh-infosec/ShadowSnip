@@ -151,7 +151,7 @@ class Recorder(QObject):
     def __init__(self, rect: QRect, path: Path, fps: int = DEFAULT_FPS, microphone: bool = False,
                  max_seconds: int = DEFAULT_MAX_SECONDS, grab=grab_area, parent=None,
                  memory: bool = False, pointer: bool = True, memory_limit_mb: int = 0,
-                 sound: str | None = None, sound_sources=None):
+                 sound: str | None = None, sound_sources=None, sound_options: dict | None = None):
         super().__init__(parent)
         self.path = Path(path)
         # 0.37.0: record into memory (a QBuffer) rather than a file, for an
@@ -175,6 +175,8 @@ class Recorder(QObject):
         # the real ones (tests give tones).
         self.sound = soundmix.normalise(sound, microphone=bool(microphone))
         self._sound_sources = sound_sources
+        # 0.42.0: levels and which output, from the settings (soundmix.sources_for).
+        self._sound_options = dict(sound_options or {})
         self.sound_note = ""
         self._feed = None
         self.microphone = self.sound in ("mic", "both")
@@ -276,7 +278,7 @@ class Recorder(QObject):
                     self._session.setAudioInput(self._audio)
                     self.sound_note = f"Only the microphone is in this clip: {why}."
                 return
-            sources = soundmix.sources_for(self.sound)
+            sources = soundmix.sources_for(self.sound, self._sound_options)
         self._feed = soundmix.SoundFeed(sources, clock=self.elapsed, paused=lambda: self.paused, parent=self)
         self._session.setAudioBufferInput(self._feed.make_input())
 
@@ -370,6 +372,8 @@ class Recorder(QObject):
             self._feed.stop()
             if self._feed.errors() and not self.sound_note:
                 self.sound_note = "The sound stopped partway: " + "; ".join(self._feed.errors())
+            elif self._feed.notes() and not self.sound_note:
+                self.sound_note = " ".join(self._feed.notes())   # 0.42.0: a missing output
         self._active = self.elapsed()
         self._run_started = None
         self._recorder.stop()

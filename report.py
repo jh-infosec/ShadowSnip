@@ -142,6 +142,8 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
                 "path": str(image) if image is not None else "",
                 # 0.39.0: where the snip was uploaded (upload.py), when it was.
                 "url": url if url.lower().startswith(("https://", "http://")) else "",
+                # 0.43.0: the program and window it was taken from (context.py).
+                "source": _source_text(entry),
             })
             for note in here:
                 if lab.entry_kind(note) == "note" and filename and filename in note.get("attach", ()):
@@ -224,6 +226,20 @@ def _findings_only(blocks: list[dict], findings: list[dict]) -> list[dict]:
     return out
 
 
+def _source_text(entry: dict) -> str:
+    import context
+
+    return context.describe(entry.get("source"))
+
+
+def snip_bits(data: dict, block: dict) -> list[str]:
+    """A snip's caption parts after its label: time, caption, and (0.43.0) where it came from."""
+    bits = [x for x in (block.get("time", ""), block.get("caption", "")) if x]
+    if data.get("sources") and block.get("source"):
+        bits.append(f"from {block['source']}")
+    return bits
+
+
 def _note_block(entry: dict) -> dict:
     if lab.is_code(entry):
         return {"type": "code", "label": str(entry.get("label", "")).strip(),
@@ -233,6 +249,28 @@ def _note_block(entry: dict) -> dict:
         "text": str(entry.get("text", "")).strip(),
         "evidence": [str(n) for n in entry.get("attach", ()) if str(n).strip()],
     }
+
+
+def appendices(folder: Path, integrity: bool = False, timeline: bool = False) -> list[dict]:
+    """The tables that close a report (0.43.0): {"title", "intro", "columns", "rows", "mono"}."""
+    out = []
+    if timeline:
+        import timeline as timeline_mod
+
+        out.append(timeline_mod.appendix(timeline_mod.events_of(folder)))
+    if integrity:
+        import custody
+
+        state = lab._load_state(folder)
+        labels = {}
+        for entry in state.get("entries", []):
+            number = entry.get("number")
+            if isinstance(number, int):
+                for key in ("file", "clip"):
+                    if entry.get(key):
+                        labels[str(entry[key])] = f"{number:03d}" + (" (video)" if key == "clip" else "")
+        out.append(custody.appendix(custody.verify(folder), labels))
+    return out
 
 
 def default_path(folder: Path, fmt: str, scope: str = "full") -> Path:
@@ -250,7 +288,8 @@ def default_path(folder: Path, fmt: str, scope: str = "full") -> Path:
 
 
 def export(folder: Path, fmt: str, target: Path | None = None, scope: str = "full",
-           meta: dict | None = None, template=None, links: bool = False) -> Path:
+           meta: dict | None = None, template=None, links: bool = False,
+           integrity: bool = False, sources: bool = False, timeline: bool = False) -> Path:
     """Write the report for the lab in `folder`. Returns the file written.
 
     `links`: a snip that was uploaded is shown from its link rather than
@@ -258,11 +297,18 @@ def export(folder: Path, fmt: str, target: Path | None = None, scope: str = "ful
     server: on the web page from the link itself (0.39.0), in Word and PDF as
     a thumbnail that links to it (0.40.0). Snips that were not uploaded are
     embedded as before.
+
+    0.43.0: `integrity` adds the Evidence integrity appendix (custody.py: each
+    snip's SHA-256, checked again now, and the chain's last hash); `sources`
+    shows where each snip was taken under its caption; `timeline` adds the
+    engagement timeline as an appendix (timeline.py).
     """
     if fmt not in EXPORT_FORMATS:
         raise ExportError(f"unknown export format '{fmt}'")
     data = model(folder, scope, meta)
     data["links"] = bool(links)
+    data["sources"] = bool(sources)
+    data["appendices"] = appendices(folder, integrity=integrity, timeline=timeline)
     if scope == "findings" and not data["findings"]:
         raise ExportError(
             "This lab has no findings yet. Right-click a section in the Outline "
@@ -572,7 +618,7 @@ def to_html(data: dict) -> bytes:
             linked = bool(data.get("links") and block.get("url"))
             uri = block["url"] if linked else (_data_uri(block["path"]) if block["path"] else None)
             label = f"<b>{_esc(block['label'])}</b>"
-            bits = [label] + [_esc(x) for x in (block["time"], block["caption"]) if x]
+            bits = [label] + [_esc(x) for x in snip_bits(data, block)]
             video = _clip_line(block)
             if video:
                 bits.append(_esc(video))
@@ -594,6 +640,18 @@ def to_html(data: dict) -> bytes:
             if block["label"]:
                 out.append(f'<div class="cmd">{_esc(block["label"])}</div>')
             out.append(f"<pre><code>{_esc(block['text'])}</code></pre>")
+    for table in data.get("appendices", []):
+        # 0.43.0: evidence integrity, the timeline.
+        out.append(f'<h2 id="{_esc(table["title"].lower().replace(" ", "-"))}">{_esc(table["title"])}</h2>')
+        if table.get("intro"):
+            out.append(f'<p class="note">{_esc(table["intro"])}</p>')
+        out.append('<table class="summary"><thead><tr>'
+                   + "".join(f"<th>{_esc(c)}</th>" for c in table["columns"]) + "</tr></thead><tbody>")
+        for row in table["rows"]:
+            out.append("<tr>" + "".join(
+                f"<td><code>{_esc(c)}</code></td>" if i in table.get("mono", ()) else f"<td>{_esc(c)}</td>"
+                for i, c in enumerate(row)) + "</tr>")
+        out.append("</tbody></table>")
     out.append("</main></body></html>")
     return "\n".join(out).encode("utf-8")
 
@@ -983,7 +1041,7 @@ def to_docx(data: dict, template=None) -> bytes:
                 _docx_picture_link(picture_run, rel)
             caption = doc.add_paragraph()
             caption.add_run(block["label"]).bold = True
-            rest = " - ".join(x for x in (block["time"], block["caption"], _clip_line(block)) if x)
+            rest = " - ".join(x for x in (*snip_bits(data, block), _clip_line(block)) if x)
             if rest:
                 caption.add_run(f" - {rest}")
             caption.runs[-1].font.size = Pt(9)
@@ -1013,6 +1071,28 @@ def to_docx(data: dict, template=None) -> bytes:
                 mono(run)
                 if i < len(lines) - 1:
                     run.add_break()
+
+    for appendix in data.get("appendices", []):
+        # 0.43.0: evidence integrity, the timeline.
+        heading(appendix["title"], 1)
+        if appendix.get("intro"):
+            para = doc.add_paragraph()
+            run = para.add_run(appendix["intro"])
+            run.font.size = Pt(9)
+        table = doc.add_table(rows=1, cols=len(appendix["columns"]))
+        grid(table)
+        table.alignment = WD_TABLE_ALIGNMENT.LEFT
+        for cell, text in zip(table.rows[0].cells, appendix["columns"]):
+            cell.text = ""
+            cell.paragraphs[0].add_run(text).bold = True
+        for row in appendix["rows"]:
+            for index, (cell, text) in enumerate(zip(table.add_row().cells, row)):
+                cell.text = ""
+                run = cell.paragraphs[0].add_run(str(text))
+                run.font.size = Pt(8)
+                if index in appendix.get("mono", ()):
+                    mono(run)
+        doc.add_paragraph()
 
     if mark is not None:
         # Move everything the report added to where {{report}} was, and drop the mark.
