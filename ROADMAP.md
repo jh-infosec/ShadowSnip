@@ -35,6 +35,8 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [ ] The 0.43.0 tools tried for real: an Nmap and a Nessus import, Verify
       evidence after editing a snip outside ShadowSnip, a Suggest with
       Ollama, a before-and-after, the timeline export.
+- [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
+      code signing policy SignPath asks for in README.
 - [ ] Signing the .exe decided: signed, or the SmartScreen warning explained
       on the release page (see Install and share below).
 
@@ -48,8 +50,10 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
     the USA and Canada: not open from South Africa.
   - The SignPath Foundation signs open-source projects for free, as "SignPath
     Foundation", a publisher SmartScreen already knows. It needs an
-    OSI-approved licence (ShadowSnip has no LICENSE file yet), a code signing
-    policy on the project page, MFA, and an approval for each release.
+    OSI-approved licence (GPL-3.0-or-later since 0.43.1), a code signing
+    policy on the project page (README's, since 0.43.1), MFA, and an
+    approval for each release. What is left: turn on MFA for GitHub, apply at
+    signpath.org, and once accepted add their signing step to build.yml.
   - Certum's Open Source Code Signing (EUR 49) signs as "Open Source
     Developer, JHinfosec", after an ID check. SimplySign wants a
     code from a phone each time, so it signs on a PC, not in GitHub Actions,

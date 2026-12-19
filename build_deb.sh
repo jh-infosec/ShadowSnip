@@ -40,6 +40,8 @@ install -d "$root/DEBIAN" "$root/opt/shadowsnip/gio-modules" "$root/usr/bin" \
 install -m 755 "$binary" "$root/opt/shadowsnip/ShadowSnip"
 install -m 644 "$here/shadowsnip.png" "$root/usr/share/icons/hicolor/256x256/apps/shadowsnip.png"
 install -m 644 "$here/README.md" "$root/usr/share/doc/shadowsnip/README.md"
+install -m 644 "$here/LICENSE" "$root/usr/share/doc/shadowsnip/LICENSE"
+install -m 644 "$here/THIRD_PARTY_NOTICES.txt" "$root/usr/share/doc/shadowsnip/THIRD_PARTY_NOTICES.txt"
 touch "$root/opt/shadowsnip/gio-modules/.keep"
 
 cat > "$root/usr/bin/shadowsnip" <<'LAUNCH'
@@ -65,9 +67,21 @@ StartupNotify=false
 ENTRY
 
 cat > "$root/usr/share/doc/shadowsnip/copyright" <<'COPY'
-ShadowSnip: https://github.com/jh-infosec/ShadowSnip
-The CVSS 4.0 scoring tables in cvss.py come from FIRST's calculator, under
-its own licence, quoted in that file.
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ShadowSnip
+Source: https://github.com/jh-infosec/ShadowSnip
+
+Files: *
+Copyright: 2026 JHinfosec
+License: GPL-3.0-or-later
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3,
+ and it is also in /usr/share/doc/shadowsnip/LICENSE.
+
+Files: cvss.py
+Copyright: FIRST, Red Hat, and contributors (CVSS 4.0 scoring tables)
+License: BSD-2-Clause
+ Ported from github.com/FIRSTdotorg/cvss-v4-calculator. The full notice is
+ in /usr/share/doc/shadowsnip/THIRD_PARTY_NOTICES.txt.
 COPY
 
 size_kb="$(du -sk "$root" | cut -f1)"

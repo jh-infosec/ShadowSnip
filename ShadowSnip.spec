@@ -17,7 +17,8 @@ a = Analysis(
     ["main.py"],
     pathex=[],
     binaries=[],
-    datas=[],
+    # 0.43.1: the licence travels inside the program, as the GPL asks.
+    datas=[("LICENSE", "."), ("THIRD_PARTY_NOTICES.txt", ".")],
     # Windows' OCR engine (Copy text, Quick redact) is imported lazily, inside
     # a function, so PyInstaller would not see it without being told.
     hiddenimports=([

@@ -1672,6 +1672,78 @@ A few changes worth knowing when coming from older versions:
 - From source, run `pip install -r requirements.txt` after pulling, since
   new versions add packages.
 
+## Licence
+
+ShadowSnip is free software under the **GNU General Public License,
+version 3 or (at your option) any later version** (GPL-3.0-or-later): use
+it, study it, share it and change it, for anything, at no cost. Anyone who
+passes on a copy, changed or not, has to pass on the same freedoms and the
+source with it, so every version of ShadowSnip stays open and free for
+everybody. The full text is in [LICENSE](LICENSE).
+
+    ShadowSnip, a snipping and evidence tool for penetration testers
+    Copyright (C) 2026 JHinfosec
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+What it is built on, each under its own licence, all of them compatible
+with the GPL: Qt for Python (PySide6, LGPL-3.0), Pillow (MIT-CMU),
+python-docx (MIT), cryptography (Apache-2.0 or BSD-3-Clause), numpy
+(BSD-3-Clause), soundcard (BSD-3-Clause), pywin32 (PSF) and the winrt
+packages (MIT) on Windows, secretstorage (BSD-3-Clause) and jeepney (MIT)
+on Linux. The CVSS 4.0 scoring tables in `cvss.py` are ported from FIRST's
+calculator (github.com/FIRSTdotorg/cvss-v4-calculator), BSD-2-Clause,
+Copyright (c) 2023 FIRST.ORG, Inc., Red Hat, and contributors; its full
+notice is in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), which every
+build carries beside LICENSE.
+
+## Code signing policy
+
+The Windows `.exe` is to be signed through the SignPath Foundation's free
+programme for open-source projects; until a release says it is signed, the
+`.exe` is unsigned and Windows SmartScreen warns on its first run (see
+[Install](#install)).
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+**Team roles**
+
+- Committers and reviewers: [JHinfosec](https://github.com/jh-infosec)
+- Approvers: [JHinfosec](https://github.com/jh-infosec)
+
+Every change from anyone else (a pull request) is reviewed before it is
+merged, every signing request is approved by hand, and every release is
+built from this repository's source by its GitHub Actions workflow
+(`.github/workflows/build.yml`), so what is signed can be traced to the
+commit it came from. Everyone on the team uses multi-factor authentication
+on GitHub and SignPath.
+
+**Privacy**
+
+This program will not transfer any information to other networked systems
+unless specifically requested by the user or the person installing or
+operating it. The only times it does, each turned on by you:
+
+- **Uploads** (Settings > Folders and upload): snips and clips go to the
+  SFTP, S3 or WebDAV server you set up, and nowhere else.
+- **Check for a new version** (off by default): asks GitHub's API for the
+  latest release at most once a day. GitHub's privacy statement applies to
+  that request.
+- **Caption suggestions** (off by default): go only to an AI model on your
+  own computer (a loopback address); anything else is refused.
+
+Copy on select, OCR, labs, encryption, reports and everything else stay on
+your computer.
+
 ## Known limits
 
 - **Compression is lossless apart from one step.** PNG throws nothing away;

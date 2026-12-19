@@ -62,6 +62,8 @@ app="$work/ShadowSnip.AppDir"
 install -d "$app/usr/bin" "$app/gio-modules"
 install -m 755 "$binary" "$app/usr/bin/ShadowSnip"
 install -m 644 "$here/shadowsnip.png" "$app/shadowsnip.png"
+install -m 644 "$here/LICENSE" "$app/LICENSE"
+install -m 644 "$here/THIRD_PARTY_NOTICES.txt" "$app/THIRD_PARTY_NOTICES.txt"
 ln -s shadowsnip.png "$app/.DirIcon"
 touch "$app/gio-modules/.keep"
 

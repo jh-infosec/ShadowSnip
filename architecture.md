@@ -43,6 +43,8 @@ uiaselect.py         Windows: reading the focused selection through UI Automatio
 soundmix.py          system sound (and the microphone) for clips: soundcard sources, mixed,
                      pushed through QAudioBufferInput (0.41.0)
 diagnostics.py       the Diagnostics window: checks only a real desktop can answer, as a report
+LICENSE              GPL-3.0; ShadowSnip is GPL-3.0-or-later (0.43.1)
+THIRD_PARTY_NOTICES.txt  the BSD-2-Clause notice for the ported CVSS 4.0 tables (0.43.1)
 TESTING.md           the test pass to run by hand on a real desktop before a release (0.42.0)
 custody.py           a lab's chain of custody: each file's SHA-256 in a hash-linked custody.jsonl (0.43.0)
 context.py           the program and window title a snip was taken from (0.43.0)
@@ -480,6 +482,16 @@ opens the release page.
 Qt system libraries). `release_notes.py` turns the tag's CHANGELOG section,
 a downloads table and `SHA256SUMS.txt` into the release body. The workflow
 runs both on a tag; neither runs on an ordinary push.
+
+## Licence (0.43.1)
+
+`LICENSE` is the GPL-3.0 text, verbatim from the FSF. `THIRD_PARTY_NOTICES.txt`
+carries the BSD-2-Clause notice for the CVSS 4.0 tables in `cvss.py`. The
+PyInstaller spec puts both beside the program inside the `.exe`
+(`datas`); `build_deb.sh` installs them under `/usr/share/doc/shadowsnip`
+with a DEP-5 `copyright`; `build_appimage.sh` puts them in the AppDir.
+`release_notes.py` adds the licence and a link to README's Code signing
+policy to every release page.
 
 ## Evidence and engagement tools (0.43.0)
 

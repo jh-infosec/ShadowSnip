@@ -66,6 +66,10 @@ def downloads(tag: str, apt: bool = False) -> str:
         f"| Other Linux (X11) | `ShadowSnip-{tag}-linux.tar.gz` | Unpack it and run `./install.sh` |",
         "",
         "Linux needs an X11 session; Kali's default Xfce is one.",
+        "",
+        # 0.43.1: SignPath asks for the policy to be linked from every download page.
+        "ShadowSnip is free software under GPL-3.0-or-later. "
+        "[Code signing policy](https://github.com/jh-infosec/ShadowSnip#code-signing-policy)",
     ]
     if not apt:
         return "\n".join(lines)

@@ -1,6 +1,26 @@
 # Changelog
 
-## Latest: 0.43.0
+## Latest: 0.43.1
+
+ShadowSnip is now free software under **GPL-3.0-or-later**.
+
+**Added**: `LICENSE` (the GNU General Public License, version 3) and
+`THIRD_PARTY_NOTICES.txt` (the BSD-2-Clause notice for the CVSS 4.0 tables
+ported from FIRST's calculator). Both travel inside the Windows `.exe`, and
+in the `.deb` (with a machine-readable `copyright` file) and the AppImage.
+
+**Added**: README's **Licence** and **Code signing policy** sections: the
+GPL notice, the licences of what ShadowSnip is built on, and what the
+SignPath Foundation asks of a project it signs for free (its attribution,
+the team's roles, review and approval, and a privacy statement listing the
+only three things that ever reach the network, each turned on by you:
+uploads, the update check and local AI captions). Release pages link to it.
+
+What is left for a signed `.exe`: multi-factor authentication on GitHub,
+an application at signpath.org, and their signing step in the workflow
+once accepted (ROADMAP, Install and share).
+
+## 0.43.0
 
 Seven tools for engagements: proof nothing changed, where each snip came
 from, scans in, a findings library, AI caption suggestions on this
