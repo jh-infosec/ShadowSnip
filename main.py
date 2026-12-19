@@ -49,12 +49,17 @@ from PySide6.QtCore import QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
-import config
+# 0.44.0: --profile <folder> must be in place before config works out its paths.
+import profiles
+
+profiles.apply_argv(sys.argv)
+
+import config  # noqa: E402
 from pathlib import Path
 import countdown
 from app import ShadowSnipApp, build_icon
 
-IPC_NAME = "ShadowSnip.instance"
+IPC_NAME = profiles.instance_name("ShadowSnip.instance")
 # ASFW_ANY: let whichever process answers take the foreground.
 _ASFW_ANY = -1
 # The running copy answers with this once it has acted on the request.

@@ -1457,6 +1457,8 @@ class ClickToEditLine(_Lockable, QLineEdit):
 class LabSnipsPanel(QWidget):
     # Every file to take out of the lab, in list order, newest first.
     remove_requested = Signal(list)
+    # 0.44.0: the snip now selected ("" for none), for the recent strip's frame.
+    selection_changed = Signal(str)
     open_requested = Signal(str)
     copy_requested = Signal(str)
     # 0.19.0: (file, format) for Copy as.
@@ -2026,6 +2028,7 @@ class LabSnipsPanel(QWidget):
 
     def _on_selection_changed(self) -> None:
         selected = self.selected()
+        self.selection_changed.emit(selected)
         self._show_detail(selected)
         if selected:
             self.outline.select_key(f"snip:{selected}", reveal=True)

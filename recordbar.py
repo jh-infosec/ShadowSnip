@@ -5,6 +5,10 @@
 - The **bar** shows the time, and Pause and Stop. It sits below the area, or
   above it, or failing both inside its bottom edge (a full-screen clip).
 
+0.44.0: with sound on, the bar has a level meter beside the sound label, and
+says "silent?" in amber after five seconds with nothing coming in
+(levelmeter.py), so a muted microphone is noticed before the clip is done.
+
 Neither ever takes focus: clicking Pause must not pull focus from the program
 being recorded, and a menu open in it must stay open.
 
@@ -23,6 +27,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 import clips
+import levelmeter
 
 FRAME_WIDTH = 3
 FRAME_GAP = 2
@@ -33,6 +38,7 @@ BAR_STYLE = """
 QWidget#RecordBar { background: #1b1b1f; border: 1px solid #3a3a44; border-radius: 8px; }
 QLabel { color: #e6e6ec; font-size: 13px; }
 QLabel#Dot { color: #e81123; font-size: 15px; }
+QLabel#Silent { color: #f7b500; font-size: 12px; font-weight: 600; }
 QPushButton {
     background: #2a2a31; color: #e6e6ec; border: 1px solid #3a3a44; border-radius: 5px;
     padding: 4px 12px; font-size: 12px;
@@ -143,6 +149,15 @@ class RecordingBar(QWidget):
                  "both": "\U0001f3a4 mic + \U0001f50a sound"}.get(sound, "")
         self.mic = QLabel(label)
         self.mic.setVisible(bool(label))
+        self.meter = levelmeter.LevelMeter()
+        self.meter.setVisible(bool(label))
+        self.meter.setToolTip("How loud the sound going into the clip is")
+        self.silent = QLabel("silent?")
+        self.silent.setObjectName("Silent")
+        self.silent.setToolTip("Nothing has come in for a few seconds: is the microphone muted, "
+                               "or the wrong output picked?")
+        self.silent.setVisible(False)
+        self.watch = levelmeter.SilenceWatch()
         self.btn_pause = QPushButton("Pause")
         self.btn_pause.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_pause.clicked.connect(self.pause_clicked.emit)
@@ -151,14 +166,28 @@ class RecordingBar(QWidget):
         self.btn_stop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_stop.setToolTip("Stop and save the clip (or press the clip hotkey again)")
         self.btn_stop.clicked.connect(self.stop_clicked.emit)
-        for widget in (self.dot, self.time, self.mic, self.btn_pause, self.btn_stop):
+        for widget in (self.dot, self.time, self.mic, self.meter, self.silent, self.btn_pause, self.btn_stop):
             layout.addWidget(widget)
         self.adjustSize()
 
     def show_seconds(self, seconds: int) -> None:
         self.time.setText(clips.format_length(seconds))
 
+    def show_level(self, value: float) -> None:
+        """0.44.0: the latest peak; flags a silence that has lasted SILENT_AFTER seconds."""
+        if not self.meter.isVisibleTo(self):
+            return
+        self.meter.set_level(value)
+        silent = self.watch.feed(value)
+        if silent != self.silent.isVisibleTo(self):
+            self.silent.setVisible(silent)
+            self.adjustSize()
+
     def set_paused(self, paused: bool) -> None:
+        self.watch.reset()
+        if self.silent.isVisibleTo(self):
+            self.silent.setVisible(False)
+            self.adjustSize()
         self.btn_pause.setText("Resume" if paused else "Pause")
         self.dot.setStyleSheet("color: #8e8e9a;" if paused else "")
 

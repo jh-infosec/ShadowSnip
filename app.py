@@ -200,7 +200,7 @@ class ShadowSnipApp(QObject):
         self._reshow_preview = False
 
         self.tray = QSystemTrayIcon(build_icon(), self)
-        self.tray.setToolTip("ShadowSnip")
+        self._set_tray_tip("ShadowSnip")
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.messageClicked.connect(self._on_tray_message_clicked)
         self._update_answered.connect(self._on_update_answer)
@@ -297,7 +297,7 @@ class ShadowSnipApp(QObject):
         self.action_export.triggered.connect(self.export_report)
         menu.addAction(self.action_export)
         # 0.43.0: scans in, the order things happened, before and after, proof nothing changed.
-        self.action_import_scan = QAction("Import a scan (Nmap, Nessus)...", self)
+        self.action_import_scan = QAction("Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...", self)
         self.action_import_scan.triggered.connect(self.import_scan)
         menu.addAction(self.action_import_scan)
         self.action_timeline = QAction("Timeline...", self)
@@ -406,11 +406,11 @@ class ShadowSnipApp(QObject):
         if name:
             self.action_lab.setText(f"Stop lab ({name})")
             self.action_folder.setText("Open lab folder")
-            self.tray.setToolTip(self._lab_tooltip(name))
+            self._set_tray_tip(self._lab_tooltip(name))
         else:
             self.action_lab.setText("Start lab...")
             self.action_folder.setText("Open save folder")
-            self.tray.setToolTip(f"ShadowSnip - press {label} to snip")
+            self._set_tray_tip(f"ShadowSnip - press {label} to snip")
         self.tray.setIcon(build_icon(active=bool(name)))
         self.preview.set_lab_name(name)
 
@@ -531,7 +531,7 @@ class ShadowSnipApp(QObject):
                 self.preview.set_lab_snips(storage.history_rows(self.cfg), self._last_history_file)
             self._refresh_exam()
             return
-        self.tray.setToolTip(self._lab_tooltip(name))
+        self._set_tray_tip(self._lab_tooltip(name))
         if not self.cfg.get("lab_snip_list", True):
             return
         self.preview.set_lab_snips(lab.snip_rows(self.cfg), self._last_lab_file)
@@ -1817,15 +1817,20 @@ class ShadowSnipApp(QObject):
         path = Path(chosen)
         if path.suffix.lower() != f".{fmt}":
             path = path.with_name(path.name + f".{fmt}") if path.suffix else path.with_suffix(f".{fmt}")
+        options = dialog.options() if hasattr(dialog, "options") else {}
+        if options.get("integrity") and self.cfg.get("custody_timestamp"):
+            self._timestamp_chain(folder, quiet=True)   # 0.44.0: an export goes ahead without it
         try:
             written = report.export(folder, fmt, path, scope=scope, meta=meta,
                                     template=dialog.template() or None,
                                     links=dialog.use_links() if hasattr(dialog, "use_links") else False,
-                                    **(dialog.options() if hasattr(dialog, "options") else {}))
+                                    **options)
         except report.ExportError as exc:
             self._warn(str(exc))
             return
-        self.preview.set_status(f"Report exported to {written}")
+        self.preview.set_status(f"Report exported to {written}" + (
+            f" ({self._stamp_note})" if getattr(self, "_stamp_note", "") else ""))
+        self._stamp_note = ""
         try:
             storage.open_file(written)
         except OSError:
@@ -2057,7 +2062,7 @@ class ShadowSnipApp(QObject):
         self.preview.set_exam_clock(status)
         name = lab.active_name(self.cfg)
         if name:
-            self.tray.setToolTip(f"{self._lab_tooltip(name)}\n{status}")
+            self._set_tray_tip(f"{self._lab_tooltip(name)}\n{status}")
         warning = exam_mod.due_warning(record, getattr(self, "_exam_last_tick", now), now)
         self._exam_last_tick = now
         if warning:
@@ -2866,6 +2871,7 @@ class ShadowSnipApp(QObject):
             ("mic" if self.recorder.sound == "both" else "none"))
         self.record_bar.pause_clicked.connect(self.toggle_record_pause)
         self.record_bar.stop_clicked.connect(self.stop_recording)
+        self.recorder.level.connect(self.record_bar.show_level)
         if not self.recorder.is_started:
             # Windows' encoder can take a second or two to get going; the
             # clip's clock starts when it does, and the bar says so meanwhile.
@@ -3251,6 +3257,8 @@ class ShadowSnipApp(QObject):
         folder = lab.active_folder(self.cfg)
         if folder is None:
             return
+        import tsa
+
         result = custody.verify(folder)
         box = QMessageBox(QMessageBox.Icon.Information if result["chain_ok"] and not any(
             r["status"] in ("changed", "missing") for r in result["rows"]) else QMessageBox.Icon.Warning,
@@ -3258,11 +3266,98 @@ class ShadowSnipApp(QObject):
         lines = [f"{r['status']:>12}  {r['file']}  {r['sha256'] or ''}" for r in result["rows"]]
         lines += ["", f"Custody chain: {result['events']} events, last hash {result['last_hash'] or '-'}"]
         lines += [f"Problem: {p}" for p in result["problems"]]
+        stamps = tsa.read(folder)
+        latest = tsa.covers(stamps, custody.read(folder))
+        lines += ["", tsa.summary(folder)]
+        if latest is not None:
+            lines += ["To check its signature, save the token and run:", tsa.openssl_command(latest)]
         box.setInformativeText("Changed means the file differs from what ShadowSnip last wrote; not "
                                "recorded means it is from before 0.43.0 or was added by hand. The last "
-                               "hash, kept somewhere else, pins the chain as it is now.")
+                               "hash, kept somewhere else, pins the chain as it is now.\n\n"
+                               + tsa.summary(folder))
         box.setDetailedText("\n".join(lines))
+        stamp_button = box.addButton("Timestamp now", QMessageBox.ButtonRole.ActionRole)
+        stamp_button.setToolTip("Send the chain's last hash (only that) to "
+                                f"{self.cfg.get('custody_tsa_url') or tsa.DEFAULT_URL} for a trusted timestamp")
+        stamp_button.setEnabled(bool(result["last_hash"]))
+        save_button = box.addButton("Save token...", QMessageBox.ButtonRole.ActionRole)
+        save_button.setEnabled(latest is not None)
+        box.addButton(QMessageBox.StandardButton.Close)
         box.exec()
+        if box.clickedButton() is stamp_button:
+            if self._timestamp_chain(folder):
+                self.verify_evidence()
+        elif box.clickedButton() is save_button and latest is not None:
+            self._save_timestamp_token(folder, latest)
+
+    def _timestamp_chain(self, folder: Path, quiet: bool = False) -> bool:
+        """0.44.0: ask the TSA to timestamp the chain, without freezing the window. True if it did.
+
+        With the setting off, asks first (once per click) since a hash leaves the computer.
+        `quiet` (on export) puts the outcome in `_stamp_note` instead of a message box.
+        """
+        import tsa
+
+        url = self.cfg.get("custody_tsa_url") or tsa.DEFAULT_URL
+        if not quiet and not self.cfg.get("custody_timestamp"):
+            answer = QMessageBox.question(
+                self._dialog_parent(), "ShadowSnip",
+                f"Send this lab's custody chain hash to {url} for a trusted timestamp?\n\n"
+                "Only the hash (32 bytes) leaves this computer: no file, file name or lab name. "
+                "Settings > Labs can do this on every export.")
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        box: dict = {}
+
+        def work():
+            try:
+                box["entry"] = tsa.timestamp_chain(folder, url)
+            except (tsa.TsaError, OSError, ValueError) as exc:
+                box["error"] = str(exc)
+            except Exception as exc:  # noqa: BLE001 - shown, never a crash
+                box["error"] = f"{type(exc).__name__}: {exc}"
+
+        self.preview.set_status(f"Asking {tsa._host(url)} for a timestamp...")
+        thread = threading.Thread(target=work, name="shadowsnip-tsa", daemon=True)
+        thread.start()
+        from PySide6.QtCore import QEventLoop
+
+        loop = QEventLoop()
+        poll = QTimer()
+        poll.setInterval(100)
+        poll.timeout.connect(lambda: loop.quit() if not thread.is_alive() else None)
+        poll.start()
+        loop.exec()
+        poll.stop()
+        if "error" in box:
+            note = f"not timestamped: {box['error']}"
+            if quiet:
+                self._stamp_note = note
+            else:
+                self._warn(f"The chain was not timestamped: {box['error']}.")
+            self.preview.set_status(note[0].upper() + note[1:])
+            return False
+        when = box["entry"]["gen_time"].replace("T", " ").replace("Z", " UTC")
+        self._stamp_note = f"timestamped by {tsa._host(url)} at {when}" if quiet else ""
+        self.preview.set_status(f"Custody chain timestamped by {tsa._host(url)} at {when}.")
+        return True
+
+    def _save_timestamp_token(self, folder: Path, entry: dict) -> None:
+        import tsa
+
+        chosen, _ = QFileDialog.getSaveFileName(
+            self._dialog_parent(), "Save timestamp token",
+            str(Path.home() / f"{folder.name}-custody-{entry['chain_hash'][:12]}.tsr"),
+            "Timestamp reply (*.tsr)")
+        if not chosen:
+            return
+        try:
+            written = tsa.save_token(entry, chosen)
+        except OSError as exc:
+            self._warn(f"The token could not be saved: {exc}")
+            return
+        QApplication.clipboard().setText(tsa.openssl_command(entry, written.name))
+        self.preview.set_status(f"Saved {written.name}; the openssl command to check it is on the clipboard.")
 
     def open_timeline(self) -> None:
         import timeline
@@ -3281,7 +3376,8 @@ class ShadowSnipApp(QObject):
             return
         path, _ = QFileDialog.getOpenFileName(
             None, "Import a scan into this lab", str(Path.home()),
-            "Scan results (*.xml *.nessus);;Nmap XML (*.xml);;Nessus (*.nessus);;All files (*)")
+            "Scan results (*.xml *.nessus *.json *.jsonl);;Nmap, Burp or OpenVAS XML (*.xml);;"
+            "Nessus (*.nessus);;Nuclei (*.json *.jsonl);;All files (*)")
         if not path:
             return
         try:
@@ -3334,6 +3430,13 @@ class ShadowSnipApp(QObject):
                     break
         if self._suggester.start(self.cfg, png, lab.section(self.cfg), source):
             self.preview.suggesting()
+
+    def _set_tray_tip(self, text: str) -> None:
+        """The tray's tooltip, marked with the profile when one is in use (0.44.0)."""
+        import profiles
+
+        label = profiles.name()
+        self.tray.setToolTip(f"{text}\n[profile: {label}]" if label else text)
 
     def open_diagnostics(self) -> None:
         import diagnostics
@@ -3457,6 +3560,10 @@ class ShadowSnipApp(QObject):
     # -- start at sign-in and the update check (0.20.0) ------------------------------------------
     def _apply_login_start(self, wanted: bool) -> None:
         import autostart
+        import profiles
+
+        if profiles.home() is not None:
+            return   # 0.44.0: starting at login belongs to the normal ShadowSnip, not a profile
 
         if wanted == autostart.is_enabled():
             return

@@ -147,6 +147,8 @@ class Recorder(QObject):
     failed = Signal(str)
     # The encoder took its first frame: the clip's clock runs from here.
     started = Signal()
+    # 0.44.0: how loud the sound going in is, 0..1 (levelmeter.py).
+    level = Signal(float)
 
     def __init__(self, rect: QRect, path: Path, fps: int = DEFAULT_FPS, microphone: bool = False,
                  max_seconds: int = DEFAULT_MAX_SECONDS, grab=grab_area, parent=None,
@@ -179,6 +181,7 @@ class Recorder(QObject):
         self._sound_options = dict(sound_options or {})
         self.sound_note = ""
         self._feed = None
+        self._meter = None
         self.microphone = self.sound in ("mic", "both")
         self.max_seconds = max(1, int(max_seconds))
         self.screen, self.rect = screen_for(rect)
@@ -238,6 +241,7 @@ class Recorder(QObject):
         if self.sound == "mic":
             self._audio = QAudioInput(self)
             self._session.setAudioInput(self._audio)
+            self._start_mic_meter()
         elif self.sound in ("system", "both"):
             self._start_sound_feed()
         self._recorder = QMediaRecorder(self)
@@ -276,11 +280,27 @@ class Recorder(QObject):
 
                     self._audio = QAudioInput(self)
                     self._session.setAudioInput(self._audio)
+                    self._start_mic_meter()
                     self.sound_note = f"Only the microphone is in this clip: {why}."
                 return
             sources = soundmix.sources_for(self.sound, self._sound_options)
         self._feed = soundmix.SoundFeed(sources, clock=self.elapsed, paused=lambda: self.paused, parent=self)
+        self._feed.level.connect(self.level.emit)
         self._session.setAudioBufferInput(self._feed.make_input())
+
+    def _start_mic_meter(self) -> None:
+        """Microphone alone goes through Qt, which gives no level: read one beside it (0.44.0)."""
+        import levelmeter
+
+        meter = levelmeter.MicMeter(self)
+        if meter.start():
+            meter.level.connect(lambda value: self.level.emit(0.0 if self.paused else value))
+            self._meter = meter
+
+    def _stop_meter(self) -> None:
+        if getattr(self, "_meter", None) is not None:
+            self._meter.stop()
+            self._meter = None
 
     def _start_cast(self) -> None:
         """On Wayland, frames come from the ScreenCast portal (0.31.0). Raises RecorderError.
@@ -367,6 +387,7 @@ class Recorder(QObject):
     def _stop_now(self) -> None:
         self._stopping = True
         self._timer.stop()
+        self._stop_meter()
         if getattr(self, "_feed", None) is not None:
             self._feed.push()      # what is left up to the last frame
             self._feed.stop()
@@ -451,6 +472,7 @@ class Recorder(QObject):
         self._failed = True
         self._stopping = True
         self._timer.stop()
+        self._stop_meter()
         if getattr(self, "_feed", None) is not None:
             self._feed.stop()
         self._end_cast()

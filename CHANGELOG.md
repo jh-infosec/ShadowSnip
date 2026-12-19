@@ -1,6 +1,48 @@
 # Changelog
 
-## Latest: 0.43.1
+## Latest: 0.44.0
+
+The selected thumbnail stays framed, three more scanners import, the
+recording bar shows a level, the custody chain can carry a trusted
+timestamp, and ShadowSnip can run in a separate test profile.
+
+**Fixed**: the recent strip under the picture lost its blue box as soon as
+the mouse moved off a thumbnail, so there was no telling which snip was
+selected. The clicked thumbnail now keeps a frame, and selecting a snip in
+the lab list or history frames its thumbnail too. After a click, Left,
+Right, Home and End move the frame without copying; Enter copies.
+
+**Added**: **Burp Suite, Nuclei and OpenVAS imports** in Import a scan.
+Burp's XML issues report gives a finding per issue type with its background,
+detail and remediation as plain text; Nuclei's JSON Lines (or JSON export)
+a finding per matched template with CVEs, CVSS vector and where it matched;
+an OpenVAS / Greenbone XML report sections per host and port and findings
+with summary, insight, impact and solution. Informational results are left
+out, and importing again adds only what is new, as with Nmap and Nessus.
+
+**Added**: a **level meter** on the recording bar whenever sound is on, and
+**"silent?"** in amber after five seconds with nothing coming in, so a muted
+microphone or the wrong output is caught during the clip. System sound is
+metered from what is mixed into the clip; a microphone-only clip opens the
+microphone a second time just to read its level. Pausing resets it.
+
+**Added**: **trusted timestamps** of the chain of custody (RFC 3161).
+ShadowSnip sends the chain's last hash, and nothing else, to a
+time-stamping authority (FreeTSA by default, any RFC 3161 service in
+Settings > Labs), on each export when turned on, or with **Timestamp now**
+in Verify evidence, which asks first. The answer is kept in the lab
+(encrypted in an encrypted lab), checked for status, hash and nonce, and
+named in Verify and the Evidence integrity appendix with how much of the
+chain it covers. **Save token...** writes the `.tsr` and puts the
+`openssl ts -verify` command on the clipboard. Off by default; the README's
+privacy statement lists it.
+
+**Added**: **test profiles**: `ShadowSnip.exe --profile <folder>` keeps its
+settings, snips, history and labs in that folder, runs beside your normal
+ShadowSnip, says **[profile: name]** in its title and tray tooltip, and never
+touches start at login. TESTING.md now runs the hand pass in one.
+
+## 0.43.1
 
 ShadowSnip is now free software under **GPL-3.0-or-later**.
 

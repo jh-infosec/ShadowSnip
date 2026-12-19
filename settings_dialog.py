@@ -559,6 +559,17 @@ class SettingsDialog(QDialog):
         self.custody_check.setChecked(bool(cfg.get("lab_custody", True)))
         self.custody_check.setToolTip("Every snip and clip written into a lab is recorded with its hash, so "
                                       "Verify evidence and the report's appendix can show nothing changed.")
+        # 0.44.0: a trusted timestamp of the chain (tsa.py).
+        self.tsa_check = QCheckBox("Timestamp the chain with a trusted authority on each export (RFC 3161)")
+        self.tsa_check.setChecked(bool(cfg.get("custody_timestamp", False)))
+        self.tsa_check.setToolTip("Sends only the custody chain's last hash (32 bytes) to the authority below, "
+                                  "which signs the time it saw it. That proves the evidence existed then, "
+                                  "whatever this computer's clock says. Nothing else leaves.")
+        self.tsa_url = QLineEdit(str(cfg.get("custody_tsa_url") or "https://freetsa.org/tsr"))
+        self.tsa_url.setToolTip("Any RFC 3161 time-stamping service: FreeTSA (the default), "
+                                "http://timestamp.digicert.com, http://timestamp.sectigo.com ...")
+        self.tsa_url.setEnabled(self.tsa_check.isChecked())
+        self.tsa_check.toggled.connect(self.tsa_url.setEnabled)
         self.source_check = QCheckBox("Record where each snip was taken (program and window title)")
         self.source_check.setChecked(bool(cfg.get("snip_source", True)))
         self.source_check.setToolTip("Kept in the lab record and shown in lab.md; a report shows it only "
@@ -709,6 +720,8 @@ class SettingsDialog(QDialog):
         labs.addRow("Stop a lab after", self.lab_autostop_spin)
         labs.addRow(self.keyring_ask_check)
         labs.addRow(self.custody_check)
+        labs.addRow(self.tsa_check)
+        labs.addRow("Timestamp authority", self.tsa_url)
         labs.addRow(self.source_check)
         labs.addRow(self.ai_check)
         labs.addRow("Model address", self.ai_url)
@@ -1216,6 +1229,8 @@ class SettingsDialog(QDialog):
         cfg["lab_autostop_hours"] = self.lab_autostop_spin.value()
         cfg["keyring_ask_each_time"] = self.keyring_ask_check.isChecked()
         cfg["lab_custody"] = self.custody_check.isChecked()
+        cfg["custody_timestamp"] = self.tsa_check.isChecked()
+        cfg["custody_tsa_url"] = self.tsa_url.text().strip() or "https://freetsa.org/tsr"
         cfg["snip_source"] = self.source_check.isChecked()
         cfg["ai_caption"] = self.ai_check.isChecked()
         cfg["ai_caption_url"] = self.ai_url.text().strip()

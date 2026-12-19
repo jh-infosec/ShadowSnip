@@ -269,7 +269,10 @@ def appendices(folder: Path, integrity: bool = False, timeline: bool = False) ->
                 for key in ("file", "clip"):
                     if entry.get(key):
                         labels[str(entry[key])] = f"{number:03d}" + (" (video)" if key == "clip" else "")
-        out.append(custody.appendix(custody.verify(folder), labels))
+        import tsa
+
+        stamped = tsa.summary(folder) if tsa.read(folder) else ""
+        out.append(custody.appendix(custody.verify(folder), labels, stamped=stamped))
     return out
 
 

@@ -252,7 +252,7 @@ def test_the_tray_offers_the_new_tools(tmp_path, monkeypatch):
     shadow = app_mod.ShadowSnipApp(QApplication.instance())
     try:
         names = [a.text() for a in shadow.tray.contextMenu().actions()]
-        for name in ("Import a scan (Nmap, Nessus)...", "Timeline...", "Before and after...", "Verify evidence..."):
+        for name in ("Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...", "Timeline...", "Before and after...", "Verify evidence..."):
             assert name in names
         assert not shadow.action_verify.isEnabled()          # no lab yet
         shadow.cfg["lab_root"] = str(tmp_path / "labs")

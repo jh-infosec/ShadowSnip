@@ -129,6 +129,9 @@ def test_both_without_soundcard_keeps_the_microphone(tmp_path, monkeypatch):
     monkeypatch.setattr(soundmix, "problem", lambda: "the soundcard package is not installed")
     # A real QAudioInput needs a sound server; this checks the choice, not Qt.
     monkeypatch.setattr(qtm, "QAudioInput", lambda parent: "mic")
+    import levelmeter
+
+    monkeypatch.setattr(levelmeter.MicMeter, "start", lambda self: False)   # 0.44.0: no sound server here either
     given = []
     rec = recorder.Recorder(QRect(0, 0, 160, 96), tmp_path / "x.mp4", grab=_grab, sound="both")
     rec._session = type("S", (), {"setAudioInput": lambda self, a: given.append(a)})()

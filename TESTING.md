@@ -15,6 +15,18 @@ builds most of the evidence into one report: save it and send it along.
 Run it from a release build where you can (`ShadowSnip.exe`, the AppImage
 or the .deb), since that is what people use; from source is the fallback.
 
+Run it in a **test profile** (0.44.0), so your own snips, history and labs
+stay out of view and nothing you test lands among them:
+
+```
+ShadowSnip.exe --profile "C:\ShadowSnip-test"
+```
+
+(`python main.py --profile ~/shadowsnip-test` from source.) The window title
+and tray tooltip say **[profile: ShadowSnip-test]**. Quit your normal
+ShadowSnip first if you want the hotkeys to reach the test one; otherwise use
+the buttons and tray menu.
+
 ## Before you start
 
 - [ ] Note the version (the first line of the Diagnostics report), the
@@ -55,6 +67,9 @@ or the .deb), since that is what people use; from source is the fallback.
 | Encrypt a lab, lock it, unlock it | The folder holds only `.enc` files while locked; everything is back after |
 | Windows: **Try unlocking** in Diagnostics, then turn on Hello for a lab | The Hello prompt comes to the front; the lab opens with your face, fingerprint or PIN |
 | Linux: keyring unlock for a lab, with and without **Ask for the keyring password at every unlock** (0.41.0, 0.42.0) | Without: opens with no prompt. With: asks each time. Switching the setting offers to move existing labs |
+| Click a thumbnail in the strip under the picture, then move the mouse away (0.44.0) | Its blue frame stays |
+| Select another snip in the list | The frame moves to that thumbnail |
+| Click a thumbnail, press Right twice, then Enter | The frame moves two along without copying; Enter copies that snip |
 
 ## 4. Copy on select (both)
 
@@ -81,6 +96,8 @@ Chrome or Edge, VS Code, Burp Suite, a terminal, Notepad and Word.
 | **Listen to the sound** in Diagnostics while something plays | Reports a level, not silence |
 | A clip in an encrypted lab | Plays after unlocking; nothing unencrypted in the lab folder while it recorded |
 | Linux Wayland: a clip with the pointer | The pointer shows in the clip |
+| A clip with the microphone, talking (0.44.0) | The bar's meter moves with your voice |
+| Mute the microphone during a clip (0.44.0) | "silent?" in amber after about five seconds; gone when you unmute |
 
 ## 6. Evidence and engagement tools (0.43.0)
 
@@ -98,6 +115,12 @@ Chrome or Edge, VS Code, Burp Suite, a terminal, Notepad and Word.
 | Set the model address to another machine's IP | Refused, with the reason |
 | **Timeline...**, then Save as CSV and open it in Excel | Rows in time order; nothing runs as a formula |
 | **Before and after...** with two snips | A new snip with both under BEFORE and AFTER |
+| **Import a scan** with a Burp Suite XML issues report (0.44.0) | A finding per issue type, plain text (no HTML tags); Information left out |
+| **Import a scan** with `nuclei -jsonl` output (0.44.0) | A finding per matched template with its CVE and CVSS; `info` left out |
+| **Import a scan** with an OpenVAS / Greenbone XML report (0.44.0) | Sections per host and port; findings Low to Critical with solutions |
+| Verify evidence, **Timestamp now**, say Yes (0.44.0) | "Timestamped by freetsa.org at ..."; Verify then shows it |
+| **Save token...**, then run the command on the clipboard with FreeTSA's `cacert.pem` and `tsa.crt` | `Verification: OK` |
+| Snip once more, Verify | "1 later event not yet covered" |
 
 ## 7. Uploads (if you use them)
 

@@ -59,7 +59,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 
 RATE = 48_000
 CHANNELS = 2
@@ -298,8 +298,11 @@ class SoundFeed(QObject):
 
     `clock()` is the clip's elapsed seconds (pauses left out); `paused()` says
     whether to throw sound away. `buffers_sent` and `frames_sent` are for the
-    tests and the Diagnostics report.
+    tests and the Diagnostics report. 0.44.0: `level(peak)` for each block
+    mixed (0 while paused), for the meter on the recording bar.
     """
+
+    level = Signal(float)
 
     def __init__(self, sources, clock, paused=lambda: False, parent=None):
         super().__init__(parent)
@@ -351,6 +354,7 @@ class SoundFeed(QObject):
         if self._paused():
             for lane in self.lanes:
                 lane.drop_all()
+            self.level.emit(0.0)
             return
         for lane in self.lanes:
             lane.take_in()
@@ -367,6 +371,9 @@ class SoundFeed(QObject):
         mixed, count = mix(self.lanes, due, pad=behind)
         if not count:
             return
+        import levelmeter
+
+        self.level.emit(levelmeter.peak(mixed))
         buffer = _buffer(mixed, self.frames_sent)
         self.frames_sent += count
         if self.input.sendAudioBuffer(buffer):

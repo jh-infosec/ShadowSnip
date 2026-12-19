@@ -19,6 +19,23 @@ it has one (the vector decides the severity, as for any finding). Info
 results are counted and left out. A section that is a finding already keeps
 what you wrote.
 
+**Burp Suite** (0.44.0; Target > Site map > right-click > Issues > Report
+issues, as XML, or Scanner's "Save selected issues" XML): a section per host
+and a finding per issue, under the host, named after the issue type, with
+Burp's issue background and detail as the description, its remediation
+background and detail as the remediation, and the affected path and
+confidence noted. Information issues are left out. HTML in Burp's texts is
+turned to plain text.
+
+**Nuclei** (0.44.0; `nuclei -jsonl -o results.jsonl`, or `-json-export`): a
+section per host and a finding per template that matched, with the
+template's description, remediation, CVE and CVSS vector, and where it
+matched. `info` results are left out.
+
+**OpenVAS / Greenbone** (0.44.0; a report downloaded as XML): sections per
+host and port, and a finding per result of Low or above, with its summary,
+insight and impact, solution, CVEs and CVSS score.
+
 Importing twice adds nothing twice: sections and findings already there are
 left alone (the notes are added again, with the time of the import).
 
@@ -78,7 +95,12 @@ def kind_of(root: ET.Element) -> str:
         return "nmap"
     if root.tag in ("NessusClientData_v2", "NessusClientData"):
         return "nessus"
-    raise ScanError("This is not an Nmap XML or Nessus (.nessus) file.")
+    if root.tag == "issues":
+        return "burp"
+    if root.tag in ("report", "get_reports_response") and root.find(".//results/result") is not None:
+        return "openvas"
+    raise ScanError("This is not a scan file ShadowSnip reads: Nmap XML, Nessus, Burp Suite XML, "
+                    "Nuclei JSON or OpenVAS XML.")
 
 
 # -- Nmap ---------------------------------------------------------------------------------------------
@@ -200,8 +222,235 @@ def plan_nessus(root: ET.Element, source_name: str = "") -> dict:
             "hosts": hosts, "empty": 0, "skipped": skipped}
 
 
+# -- Burp Suite (0.44.0) ----------------------------------------------------------------------------
+BURP_SEVERITY = {"high": "High", "medium": "Medium", "low": "Low"}
+
+
+def plain(html: str) -> str:
+    """Burp's (and others') HTML snippets as plain text: paragraphs and list items kept as lines."""
+    import html as html_mod
+
+    text = re.sub(r"(?i)<\s*br\s*/?>|</\s*p\s*>|</\s*li\s*>|</\s*div\s*>", "\n", str(html or ""))
+    text = re.sub(r"(?i)<\s*li[^>]*>", "- ", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html_mod.unescape(text)
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    out, blank = [], False
+    for line in lines:
+        if line:
+            out.append(line)
+            blank = False
+        elif not blank and out:
+            out.append("")
+            blank = True
+    return "\n".join(out).strip()
+
+
+def _host_label(url: str, ip: str = "") -> str:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url if "://" in url else f"//{url}")
+    host = parsed.hostname or url
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    return f"{ip} ({host})" if ip and ip != parsed.hostname else host
+
+
+def plan_burp(root: ET.Element, source_name: str = "") -> dict:
+    planned, findings, hosts, skipped = [], {}, set(), 0
+    for issue in root.findall("issue"):
+        severity = BURP_SEVERITY.get(_text(issue, "severity").lower())
+        host_el = issue.find("host")
+        url = (host_el.text or "").strip() if host_el is not None and host_el.text else ""
+        label = _host_label(url, host_el.get("ip", "") if host_el is not None else "") if url else "Burp Suite"
+        host_part = _part(label)
+        if host_part not in hosts:
+            hosts.add(host_part)
+            planned.append(host_part)
+        if severity is None:
+            skipped += 1
+            continue
+        name = _part(_text(issue, "name") or f"Burp issue {_text(issue, 'type')}")
+        where = f"{host_part}/{name}"
+        location = _text(issue, "location") or _text(issue, "path")
+        description = "\n\n".join(x for x in (plain(_text(issue, "issueBackground")),
+                                               plain(_text(issue, "issueDetail"))) if x)
+        confidence = _text(issue, "confidence")
+        note = f"Affected: {url}{location if location.startswith('/') else ''}".rstrip()
+        if confidence:
+            note += f" (Burp confidence: {confidence})"
+        remediation = "\n\n".join(x for x in (plain(_text(issue, "remediationBackground")),
+                                               plain(_text(issue, "remediationDetail"))) if x)
+        if where in findings:
+            findings[where]["description"] += f"\n\nAlso at {location}." if location else ""
+            continue
+        findings[where] = {"severity": severity, "host": label, "description": f"{description}\n\n{note}".strip(),
+                           "impact": "", "remediation": remediation}
+    return {"planned": planned, "notes": [], "findings": findings,
+            "hosts": len(hosts), "empty": 0, "skipped": skipped}
+
+
+# -- Nuclei (0.44.0) ----------------------------------------------------------------------------------
+NUCLEI_SEVERITY = {"low": "Low", "medium": "Medium", "high": "High", "critical": "Critical"}
+
+
+def read_nuclei(data: bytes) -> list[dict]:
+    """Nuclei's results from JSON Lines or one JSON array; ScanError when it is neither."""
+    import json
+
+    text = data.decode("utf-8", "replace").strip()
+    if not text:
+        return []
+    if text.startswith("["):
+        try:
+            rows = json.loads(text)
+        except ValueError as exc:
+            raise ScanError(f"This JSON could not be read ({exc}).") from exc
+    else:
+        rows = []
+        for number, line in enumerate(text.splitlines(), start=1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except ValueError as exc:
+                raise ScanError(f"Line {number} is not JSON ({exc}).") from exc
+    rows = [r for r in rows if isinstance(r, dict)]
+    if rows and not any("template-id" in r or "templateID" in r for r in rows):
+        raise ScanError("This JSON is not Nuclei output (no template-id in it).")
+    return rows
+
+
+def plan_nuclei(rows: list[dict], source_name: str = "") -> dict:
+    planned, findings, hosts, skipped = [], {}, set(), 0
+    for row in rows:
+        info = row.get("info") if isinstance(row.get("info"), dict) else {}
+        host = str(row.get("host") or row.get("ip") or "unknown host")
+        label = _host_label(host, str(row.get("ip") or ""))
+        host_part = _part(label)
+        if host_part not in hosts:
+            hosts.add(host_part)
+            planned.append(host_part)
+        severity = NUCLEI_SEVERITY.get(str(info.get("severity", "")).lower())
+        if severity is None:
+            skipped += 1
+            continue
+        template = str(row.get("template-id") or row.get("templateID") or "")
+        name = _part(info.get("name") or template)
+        where = f"{host_part}/{name}"
+        matched = str(row.get("matched-at") or row.get("matched") or host)
+        classification = info.get("classification") if isinstance(info.get("classification"), dict) else {}
+        cves = classification.get("cve-id") or []
+        cves = [cves] if isinstance(cves, str) else [str(c) for c in cves]
+        if where in findings:
+            findings[where]["description"] += f"\n\nAlso matched at {matched}."
+            continue
+        description = str(info.get("description") or "").strip()
+        extra = [f"Matched at {matched} (Nuclei template {template})."]
+        if row.get("extracted-results"):
+            extra.append("Extracted: " + ", ".join(str(x) for x in row["extracted-results"][:10]))
+        if cves:
+            extra.append("CVE: " + ", ".join(c.upper() for c in cves[:30]))
+        data = {"severity": severity, "host": label, "description": "\n\n".join([description] + extra).strip(),
+                "impact": str(info.get("impact") or "").strip(),
+                "remediation": str(info.get("remediation") or "").strip()}
+        vector = str(classification.get("cvss-metrics") or "")
+        if vector.startswith("CVSS:"):
+            data["cvss"] = vector
+        findings[where] = data
+    return {"planned": planned, "notes": [], "findings": findings,
+            "hosts": len(hosts), "empty": 0, "skipped": skipped}
+
+
+# -- OpenVAS / Greenbone (0.44.0) -----------------------------------------------------------------------
+def _openvas_severity(threat: str, score: str) -> str | None:
+    threat = threat.strip().lower()
+    if threat in ("log", "debug", "false positive"):
+        return None
+    try:
+        value = float(score)
+    except ValueError:
+        value = -1
+    if value >= 9.0:
+        return "Critical"
+    if threat in ("high", "medium", "low"):
+        return threat.capitalize()
+    if value >= 7.0:
+        return "High"
+    if value >= 4.0:
+        return "Medium"
+    if value > 0:
+        return "Low"
+    return None
+
+
+def _openvas_tags(text: str) -> dict:
+    out = {}
+    for part in str(text or "").split("|"):
+        key, _, value = part.partition("=")
+        if key.strip():
+            out[key.strip()] = value.strip()
+    return out
+
+
+def plan_openvas(root: ET.Element, source_name: str = "") -> dict:
+    planned, findings, hosts, skipped = [], {}, set(), 0
+    for result in root.iter("result"):
+        host_el = result.find("host")
+        if host_el is None:
+            continue
+        address = (host_el.text or "").strip()
+        hostname = _text(host_el, "hostname")
+        if not address:
+            continue
+        label = f"{address} ({hostname})" if hostname else address
+        host_part = _part(label)
+        if host_part not in hosts:
+            hosts.add(host_part)
+            planned.append(host_part)
+        port = _text(result, "port")
+        if port and "/" in port and not port.startswith("general"):
+            number, _, proto = port.partition("/")
+            section = f"{host_part}/{_part(f'{proto} {number}')}"
+            if section not in planned:
+                planned.append(section)
+        nvt = result.find("nvt")
+        severity = _openvas_severity(_text(result, "threat"), _text(result, "severity"))
+        if severity is None or nvt is None:
+            skipped += 1
+            continue
+        tags = _openvas_tags(_text(nvt, "tags"))
+        name = _part(_text(result, "name") or _text(nvt, "name"))
+        where = f"{host_part}/{name}"
+        if where in findings:
+            findings[where]["description"] += f"\n\nAlso on {port}."
+            continue
+        detail = _text(result, "description")
+        parts = [tags.get("summary", ""), tags.get("insight", "")]
+        if detail:
+            parts.append(f"Detection result ({port}):\n{detail[:4000]}")
+        cves = [ref.get("id", "") for ref in nvt.iter("ref") if ref.get("type", "").lower() == "cve"]
+        if cves:
+            parts.append("CVE: " + ", ".join(c for c in cves[:30] if c))
+        solution = _text(nvt, "solution") or tags.get("solution", "")
+        data = {"severity": severity, "host": label, "description": "\n\n".join(p for p in parts if p).strip(),
+                "impact": tags.get("impact", ""), "remediation": solution}
+        vector = tags.get("cvss_base_vector", "")
+        if vector.startswith("CVSS:"):
+            data["cvss"] = vector
+        findings[where] = data
+    return {"planned": planned, "notes": [], "findings": findings,
+            "hosts": len(hosts), "empty": 0, "skipped": skipped}
+
+
+KIND_NAMES = {"nmap": "Nmap", "nessus": "Nessus", "burp": "Burp Suite", "nuclei": "Nuclei", "openvas": "OpenVAS"}
+
+
 def plan(root: ET.Element, source_name: str = "") -> dict:
-    return plan_nmap(root, source_name) if kind_of(root) == "nmap" else plan_nessus(root, source_name)
+    kind = kind_of(root)
+    return {"nmap": plan_nmap, "nessus": plan_nessus, "burp": plan_burp,
+            "openvas": plan_openvas}[kind](root, source_name)
 
 
 def import_file(cfg: dict, path: Path) -> str:
@@ -209,9 +458,19 @@ def import_file(cfg: dict, path: Path) -> str:
     import lab
 
     path = Path(path)
-    root = read_file(path)
-    kind = kind_of(root)
-    laid = plan(root, path.name)
+    if looks_like_json(path):
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise ScanError(f"{path.name} could not be read ({exc}).") from exc
+        if len(raw) > MAX_BYTES:
+            raise ScanError(f"{path.name} is over {MAX_BYTES // (1024 * 1024)} MB; split the scan.")
+        kind = "nuclei"
+        laid = plan_nuclei(read_nuclei(raw), path.name)
+    else:
+        root = read_file(path)
+        kind = kind_of(root)
+        laid = plan(root, path.name)
     if not laid["hosts"]:
         raise ScanError(f"{path.name} has no hosts with anything open to import.")
     try:
@@ -222,12 +481,24 @@ def import_file(cfg: dict, path: Path) -> str:
             f"{counts['sections']} new section{'s' if counts['sections'] != 1 else ''}"]
     if counts["notes"]:
         bits.append(f"{counts['notes']} port table{'s' if counts['notes'] != 1 else ''}")
-    if kind == "nessus":
+    if kind != "nmap":
         bits.append(f"{counts['findings']} finding{'s' if counts['findings'] != 1 else ''}")
         if counts["kept"]:
             bits.append(f"{counts['kept']} already written up, left alone")
         if laid["skipped"]:
-            bits.append(f"{laid['skipped']} info results left out")
+            bits.append(f"{laid['skipped']} informational results left out")
     if laid["empty"]:
         bits.append(f"{laid['empty']} host{'s' if laid['empty'] != 1 else ''} with nothing open left out")
-    return f"Imported {path.name} ({'Nmap' if kind == 'nmap' else 'Nessus'}): " + ", ".join(bits) + "."
+    return f"Imported {path.name} ({KIND_NAMES[kind]}): " + ", ".join(bits) + "."
+
+
+def looks_like_json(path: Path) -> bool:
+    """Nuclei's output: by name, or by its first character when the name says nothing."""
+    if path.suffix.lower() in (".json", ".jsonl"):
+        return True
+    try:
+        with open(path, "rb") as handle:
+            head = handle.read(64).lstrip()
+    except OSError:
+        return False
+    return head[:1] in (b"{", b"[")

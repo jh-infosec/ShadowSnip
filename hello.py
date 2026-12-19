@@ -60,6 +60,11 @@ class HelloCancelled(HelloError):
 
 
 def store_dir() -> Path:
+    import profiles
+
+    profile = profiles.home()
+    if profile is not None:
+        return profile / "hello"   # 0.44.0
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     return Path(base) / "ShadowSnip" / "hello"
 

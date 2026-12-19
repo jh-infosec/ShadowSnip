@@ -1,7 +1,8 @@
 """Settings storage for ShadowSnip.
 
 Config lives in %APPDATA%\\ShadowSnip\\config.json on Windows and in
-~/.config/shadowsnip/config.json on Linux. Missing keys fall back to
+~/.config/shadowsnip/config.json on Linux; under <folder>/config with
+--profile <folder> (profiles.py, 0.44.0). Missing keys fall back to
 DEFAULTS, so a config written by an older version keeps working.
 """
 
@@ -14,10 +15,15 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.43.1"
+APP_VERSION = "0.44.0"
 
 
 def config_dir() -> Path:
+    import profiles
+
+    profile = profiles.home()
+    if profile is not None:
+        return profile / "config"   # 0.44.0: --profile keeps everything in one folder
     base = os.environ.get("APPDATA")
     if base:
         return Path(base) / APP_NAME
@@ -28,6 +34,11 @@ def config_dir() -> Path:
 
 
 def default_save_dir() -> Path:
+    import profiles
+
+    profile = profiles.home()
+    if profile is not None:
+        return profile / "snips"
     base = os.environ.get("USERPROFILE")
     root = Path(base) if base else Path.home()
     return root / "Pictures" / APP_NAME
@@ -77,6 +88,10 @@ DEFAULTS = {
     # (custody.py), and a snip records the program and window it came from
     # (context.py).
     "lab_custody": True,
+    # 0.44.0: a trusted timestamp of the custody chain from an RFC 3161
+    # authority (tsa.py), on export. Off: it sends the chain's last hash out.
+    "custody_timestamp": False,
+    "custody_tsa_url": "https://freetsa.org/tsr",
     "snip_source": True,
     # 0.43.0: caption suggestions from a model on this computer (aicaption.py).
     "ai_caption": False,
@@ -412,6 +427,7 @@ def _sanitise(cfg: dict) -> dict:
         "recent_text",
         "keyring_ask_each_time",
         "lab_custody",
+        "custody_timestamp",
         "snip_source",
         "ai_caption",
         "ai_caption_picture",
@@ -419,6 +435,8 @@ def _sanitise(cfg: dict) -> dict:
         cfg[flag] = bool(cfg.get(flag))
     import soundmix
 
+    url = str(cfg.get("custody_tsa_url") or "").strip()[:300]
+    cfg["custody_tsa_url"] = url if url.lower().startswith(("https://", "http://")) else "https://freetsa.org/tsr"
     cfg["ai_caption_url"] = str(cfg.get("ai_caption_url") or "http://127.0.0.1:11434").strip()[:200]
     cfg["ai_caption_model"] = " ".join(str(cfg.get("ai_caption_model") or "llama3.2").split())[:100] or "llama3.2"
     import ocr

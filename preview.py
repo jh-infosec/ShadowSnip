@@ -224,7 +224,9 @@ class PreviewWindow(QWidget):
         self._note_started_in = None
         self._edit_pending = False
         self.setObjectName("Root")
-        self.setWindowTitle("ShadowSnip")
+        import profiles
+
+        self.setWindowTitle(profiles.title("ShadowSnip"))   # 0.44.0: marked in a profile
         if icon is not None:
             self.setWindowIcon(icon)
         self.setStyleSheet(skins.style(STYLE))
@@ -333,6 +335,9 @@ class PreviewWindow(QWidget):
         self.recent.copy_as_requested.connect(self.snip_copy_as_requested.emit)
         self.recent.expand_requested.connect(self._expand_recent)
         self.recent.text_copy_requested.connect(self.text_copy_requested.emit)
+        # 0.44.0: the strip's frame follows the snip selected, and its arrow keys select.
+        self.recent.select_requested.connect(self.snips_panel.select)
+        self.snips_panel.selection_changed.connect(lambda name: name and self.recent.mark(name))
         self._image_layout.addWidget(self.recent)
 
         # The image and, during a lab, the list of what is in it side by side.
@@ -930,6 +935,7 @@ class PreviewWindow(QWidget):
         rows = list(rows)
         self.snips_panel.set_rows(rows, current_file)
         self.recent.set_rows(rows)
+        self.recent.mark(self.snips_panel.selected() or current_file)
 
     def set_exam_clock(self, text: str) -> None:
         """The exam clock in the window's title while an exam runs (0.21.0)."""

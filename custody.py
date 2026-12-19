@@ -259,13 +259,19 @@ def summary_line(result: dict) -> str:
     return f"{', '.join(parts) or 'no evidence'}; {chain}"
 
 
-def appendix(result: dict, labels: dict[str, str] | None = None) -> dict:
-    """The report appendix for a verify() result: a generic table block."""
+def appendix(result: dict, labels: dict[str, str] | None = None, stamped: str = "") -> dict:
+    """The report appendix for a verify() result: a generic table block.
+
+    0.44.0: `stamped` is tsa.summary(), the trusted timestamp's line, if any.
+    """
     labels = labels or {}
     rows = [[labels.get(r["file"], r["file"]), r["sha256"] or "-", r["captured"].replace("T", " ").replace("Z", " UTC")
              if r["captured"] else "-", r["status"]] for r in result["rows"] if r["status"] != "removed"]
     intro = (f"SHA-256 of each piece of evidence as ShadowSnip wrote it, checked again at export. "
              f"{summary_line(result)}. The custody chain ({result['events']} events) ends in "
              f"{result['last_hash'] or 'no hash'}; keeping that value elsewhere pins the chain as it is now.")
+    if stamped:
+        intro += (f" {stamped} The timestamp's signature can be checked with OpenSSL against the "
+                  f"authority's certificate (openssl ts -verify).")
     return {"title": "Evidence integrity", "intro": intro,
             "columns": ["Snip", "SHA-256", "Captured", "Status"], "rows": rows, "mono": [1]}

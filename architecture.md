@@ -8,6 +8,7 @@ Flat modules at the repo root; every module imports by bare name.
 main.py              entry point, DPI awareness, single-instance guard,
                      --snip / --note / --tray / --show, telling a login start
                      from a start by hand, Wayland note and XWayland
+profiles.py          --profile <folder>: a separate config, snips and instance lock (0.44.0)
 app.py               tray icon, snip pipeline, settings plumbing
 config.py            defaults, load/save, sanitising
 capture.py           screen freezing and multi-monitor crop compositing
@@ -48,7 +49,10 @@ THIRD_PARTY_NOTICES.txt  the BSD-2-Clause notice for the ported CVSS 4.0 tables 
 TESTING.md           the test pass to run by hand on a real desktop before a release (0.42.0)
 custody.py           a lab's chain of custody: each file's SHA-256 in a hash-linked custody.jsonl (0.43.0)
 context.py           the program and window title a snip was taken from (0.43.0)
-scanimport.py        Nmap XML and Nessus files into sections, notes and findings (0.43.0)
+scanimport.py        Nmap XML, Nessus, Burp XML, Nuclei JSON and OpenVAS XML into sections,
+                     notes and findings (0.43.0; the last three 0.44.0)
+tsa.py               RFC 3161 trusted timestamps of the custody chain's last hash; DER by hand (0.44.0)
+levelmeter.py        the recording bar's level meter, the "silent?" watch, a microphone meter (0.44.0)
 findlib.py           the findings library beside the settings (0.43.0)
 aicaption.py         caption suggestions from Ollama on this computer (0.43.0)
 timeline.py          the lab's events in time order: window, CSV, Markdown, appendix (0.43.0)
@@ -1127,6 +1131,35 @@ snips and clips copy exactly as from the list. It holds a fixed pool of
 eight tiles and refills them, rather than deleting and making buttons on
 every refresh: deleting a tile whose click was still on the stack crashed
 the test run. `_fit` hides the tiles that would be cut off at the edge.
+
+0.44.0: the strip keeps a `marked` file, shown by the tile's `selected`
+property (a blue frame in the style sheet). A click marks the tile and
+copies; the snip list's `selection_changed` marks the strip too, so list and
+strip always agree, and `set_rows` re-marks after every refresh. With focus
+(ClickFocus) the arrow keys emit `select_requested`, which selects in the
+list and comes back as a mark, without copying; Enter copies the marked file.
+
+**Profiles** (`profiles.py`, 0.44.0): `main.py` reads `--profile` before it
+imports `config`, and puts the folder in `SHADOWSNIP_HOME`. `config_dir`,
+`default_save_dir` and `hello.store_dir` then answer from under it, the
+single-instance server name gets a hash of the folder, and `app.py` skips
+start-at-login and labels the tray tooltip.
+
+**Level meter** (`levelmeter.py`, 0.44.0): `SoundFeed` emits the peak of
+each mixed block it sends (0 while paused); for microphone-only clips, which
+Qt records with no level to read, `MicMeter` opens the default input again
+through QAudioSource. Either way it reaches `Recorder.level`, and the bar's
+`show_level` feeds the `LevelMeter` and a `SilenceWatch`.
+
+**Trusted timestamps** (`tsa.py`, 0.44.0): `request` writes a DER
+TimeStampReq for the chain's last hash with a random nonce; `stamp` POSTs it
+(urllib, 20 s), and `check` reads the TimeStampResp just far enough to
+confirm the status, the imprint, the nonce and the genTime. The full reply
+goes into `custody-timestamps.jsonl` as base64 (through `storage`, so
+encrypted in an encrypted lab). Signatures are left to `openssl ts -verify`;
+the tests answer requests with `openssl ts -reply` and verify with it.
+`app._timestamp_chain` runs the request on a thread inside a local event
+loop, so the window keeps painting.
 
 **Marks on clips** (`clipmarks.py`). `ClipMarkupDialog` is an `AnnotCanvas`
 and `AnnotToolbar` on one frame (crop, text, picker, Quick redact and stamp

@@ -1,7 +1,14 @@
 """The recent strip (0.19.0): the last few snips as thumbnails under the picture.
 
 One click puts that snip back on the clipboard, the way it was copied the
-first time, without finding it in the list. Double-click opens it full size,
+first time, without finding it in the list.
+
+0.44.0: the snip that is selected (the one you clicked, or the one the
+window is showing) keeps a blue frame until another is chosen, rather than
+only while the pointer is over it. With the strip clicked, the Left and
+Right arrow keys move along it (Home and End jump to the newest and the
+oldest shown), showing each snip without copying it, and Enter copies the
+one marked. Double-click opens it full size,
 right-click has Copy, Copy as and Expand. In a lab it shows the lab's newest
 snips, otherwise your recent ones: the same rows as the snip list, newest
 first. Clips show their poster, and copy as their video file.
@@ -35,6 +42,13 @@ QToolButton#RecentTile:hover {
     border: 1px solid #2f8cff;
     background: rgba(255, 255, 255, 0.08);
 }
+QToolButton#RecentTile[selected="true"] {
+    border: 2px solid #2f8cff;
+    background: rgba(47, 140, 255, 0.18);
+}
+QWidget#RecentStrip:focus QToolButton#RecentTile[selected="true"] {
+    border: 2px solid #6fb0ff;
+}
 QLabel#RecentTitle { color: #9aa3ad; font-size: 11px; }
 """
 
@@ -61,6 +75,8 @@ class RecentStrip(QWidget):
     expand_requested = Signal(str)
     # 0.39.0: a copied text, to put back on the clipboard.
     text_copy_requested = Signal(str)
+    # 0.44.0: the arrow keys moved the mark here: show it, without copying.
+    select_requested = Signal(str)
 
     def __init__(self, thumbs=None, parent=None):
         super().__init__(parent)
@@ -71,6 +87,8 @@ class RecentStrip(QWidget):
             thumbs = ThumbCache()
         self._thumbs = thumbs
         self._rows: list[dict] = []
+        self.marked = ""          # 0.44.0: the file whose tile keeps the blue frame
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.title = QLabel("Recent")
         self.title.setObjectName("RecentTitle")
         self.title.setToolTip("Click a snip to copy it again, double-click to open it, right-click for more")
@@ -86,7 +104,7 @@ class RecentStrip(QWidget):
             tile = _Tile("")
             tile.setObjectName("RecentTile")
             tile.setIconSize(THUMB)
-            tile.clicked.connect(lambda _c=False, t=tile: t.filename and self.copy_requested.emit(t.filename))
+            tile.clicked.connect(lambda _c=False, t=tile: self._tile_clicked(t))
             tile.double_clicked.connect(self.expand_requested.emit)
             tile.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             tile.customContextMenuRequested.connect(lambda pos, t=tile: self._menu(t, pos))
@@ -137,6 +155,67 @@ class RecentStrip(QWidget):
             tile.setToolTip(self._tooltip(row))
         self._fit()
         self._show()
+        self.mark(self.marked)
+
+    # -- the mark (0.44.0) -------------------------------------------------------------------------
+    def mark(self, filename: str) -> None:
+        """Frame the tile for `filename` (and no other) until something else is chosen."""
+        self.marked = str(filename or "")
+        for tile in self._pool:
+            on = bool(tile.filename) and tile.filename == self.marked
+            if bool(tile.property("selected")) != on:
+                tile.setProperty("selected", on)
+                tile.style().unpolish(tile)
+                tile.style().polish(tile)
+                tile.update()
+
+    def _tile_clicked(self, tile) -> None:
+        if not tile.filename:
+            return
+        self.mark(tile.filename)
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self.copy_requested.emit(tile.filename)
+
+    def _shown_files(self) -> list[str]:
+        return [tile.filename for tile in self._pool if tile.filename and tile.isVisible()] or self.files()
+
+    def step(self, key) -> str:
+        """Move the mark for an arrow key; the file now marked, or "" when it did not move."""
+        files = self._shown_files()
+        if not files:
+            return ""
+        try:
+            index = files.index(self.marked)
+        except ValueError:
+            index = -1
+        if key == Qt.Key.Key_Right:
+            index = 0 if index < 0 else min(len(files) - 1, index + 1)
+        elif key == Qt.Key.Key_Left:
+            index = 0 if index < 0 else max(0, index - 1)
+        elif key == Qt.Key.Key_Home:
+            index = 0
+        elif key == Qt.Key.Key_End:
+            index = len(files) - 1
+        else:
+            return ""
+        if files[index] == self.marked:
+            return ""
+        self.mark(files[index])
+        return self.marked
+
+    def keyPressEvent(self, event):  # noqa: N802 - Qt's name
+        key = event.key()
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Home, Qt.Key.Key_End):
+            moved = self.step(key)
+            if moved:
+                self.select_requested.emit(moved)
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.marked:
+            self.copy_requested.emit(self.marked)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     # -- copied text (0.39.0) ---------------------------------------------------------------------
     def add_text(self, text: str) -> None:

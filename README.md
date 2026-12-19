@@ -378,6 +378,11 @@ with just the microphone) and says so. The bar shows what is recording. Pause
 leaves the sound out too, and it stays in step with the picture even through
 stretches of silence.
 
+With any sound on, the bar has a **level meter** (0.44.0), green, amber when
+loud, red when clipping, and says **silent?** in amber after five seconds
+with nothing coming in: a muted microphone or the wrong output, noticed while
+there is still time to fix it rather than after.
+
 With sound from the computer chosen, **Record sound from** (0.42.0) picks
 the output: the default, or a named one such as headphones or a virtual
 cable (if it is missing when the clip starts, the default is recorded and
@@ -1172,6 +1177,12 @@ clipboard, exactly as Copy in the list does (a clip as its video file);
 Expand. It shows as many as fit the width, up to eight, hides while a lab is
 locked, and **Settings > Appearance > Show the recent strip** turns it off.
 
+The snip you clicked keeps a blue frame (0.44.0), and so does the snip
+selected in the lab list or history, so you can always see which one you are
+on. After a click, **Left** and **Right** (and **Home**, **End**) move the
+frame along the strip without copying anything; **Enter** copies the framed
+snip.
+
 ### Copy as
 
 **Copy as** puts a snip on the clipboard in the format where it is going
@@ -1443,6 +1454,17 @@ three places at once.
 
 Settings live in `%APPDATA%\ShadowSnip\config.json`.
 
+### Test profiles (0.44.0)
+
+`ShadowSnip.exe --profile <folder>` (or `python main.py --profile <folder>`)
+runs a separate ShadowSnip whose settings, snips, history and labs all live
+in that folder: `<folder>\config`, `<folder>\snips`. It runs beside your
+normal one (its own single-instance lock), its window title and tray tooltip
+say **[profile: name]**, and it never turns start-at-login on or off. Use it
+to try a new version, demo it, or test it, without your own snips in view.
+Its hotkeys still register globally, so while both run, the first to start
+keeps them.
+
 ## Settings
 
 **Settings** in the preview window, on the right next to Close, or right-click
@@ -1561,6 +1583,36 @@ It is tamper-evident, not tamper-proof. In an encrypted lab the chain is
 encrypted too, and the hashes are of the pictures, so they match a copy made
 after unlocking. **Keep a chain of custody** in Settings > Labs turns it off.
 
+### Trusted timestamps (0.44.0)
+
+The chain's times come from your computer's clock, which its owner can set.
+A **trusted timestamp** fixes that: an RFC 3161 time-stamping authority
+signs "this hash existed at this time". ShadowSnip sends it the chain's last
+hash, and since every entry carries the hash before it and names a file's
+SHA-256, one timestamp covers every snip recorded up to then. **Only that
+hash leaves the computer**: no file, file name or lab name.
+
+Turn on **Timestamp the chain with a trusted authority on each export** in
+Settings > Labs and pick the **Timestamp authority** (FreeTSA by default;
+DigiCert's, Sectigo's or any other RFC 3161 service work too). Or press
+**Timestamp now** in Verify evidence, which asks first. The answer is kept in
+the lab's `custody-timestamps.jsonl` (encrypted in an encrypted lab); Verify
+and the report's Evidence integrity appendix say when it was taken, by whom,
+and how many later entries it does not yet cover. An export goes ahead if
+the authority cannot be reached, and says so.
+
+ShadowSnip checks that the answer grants the request, is for exactly that
+hash and carries the nonce it sent. The authority's signature is checked
+with OpenSSL: **Save token...** in Verify evidence writes the `.tsr` file and
+puts the command on the clipboard:
+
+```
+openssl ts -verify -digest <chain hash> -in token.tsr -CAfile tsa-ca.pem -untrusted tsa.crt
+```
+
+with the authority's CA and signing certificates (FreeTSA publishes both as
+`cacert.pem` and `tsa.crt`).
+
 ### Where each snip was taken
 
 A snip filed into a lab records the program and window title in front when
@@ -1573,8 +1625,8 @@ Labs turns it off.
 
 ### Importing a scan
 
-**Import a scan (Nmap, Nessus)...** in the tray menu lays a scan's structure
-into the running lab before the first snip:
+**Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...** in the tray menu
+lays a scan's structure into the running lab before the first snip:
 
 - **Nmap XML** (`nmap -oX scan.xml`, or the `.xml` from `-oA`): a section per
   host with something open, named by address and hostname, a section under
@@ -1584,6 +1636,18 @@ into the running lab before the first snip:
   every Low to Critical result, under its host, with Nessus's description,
   synopsis (as impact), solution, plugin output, CVEs and CVSS 3 vector. One
   plugin on several ports is one finding. Info results are left out.
+- **Burp Suite XML** (0.44.0; Target > Site map, select, **Issues > Report
+  issues**, XML): a section per host and a finding per issue type, with
+  Burp's issue background and detail (as plain text), remediation, and each
+  affected path. Information issues are left out.
+- **Nuclei JSON** (0.44.0; `nuclei -jsonl -o results.jsonl`, or
+  `-json-export`): a finding per template that matched, per host, with its
+  description, remediation, CVEs, CVSS vector, where it matched and what it
+  extracted. `info` results are left out.
+- **OpenVAS / Greenbone XML** (0.44.0; a report downloaded as XML): sections
+  per host and port, and a finding per Low to Critical result with its
+  summary and insight, impact, solution, CVEs and CVSS vector. Log results
+  are left out.
 
 Sections and findings already in the lab are left alone, so importing again
 (a later scan, say) adds only what is new and never overwrites a finding you
@@ -1740,6 +1804,10 @@ operating it. The only times it does, each turned on by you:
   that request.
 - **Caption suggestions** (off by default): go only to an AI model on your
   own computer (a loopback address); anything else is refused.
+- **Trusted timestamps** (off by default, or one click in Verify evidence
+  that asks first): the custody chain's last hash, 32 bytes and nothing
+  else, goes to the RFC 3161 time-stamping authority you choose (FreeTSA by
+  default), whose own privacy terms apply to that request.
 
 Copy on select, OCR, labs, encryption, reports and everything else stay on
 your computer.

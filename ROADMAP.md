@@ -9,7 +9,9 @@ what is **done**, newest first. CHANGELOG.md has every detail of each release.
 ## Next: 1.0
 
 From 0.42.0 ShadowSnip is heading for 1.0. 0.43.0 added seven tools by
-choice; from here features are frozen again: until 1.0, releases fix what
+choice, and 0.44.0 four more (thumbnail selection, Burp, Nuclei and OpenVAS
+imports, the recording level meter, trusted timestamps) plus test profiles
+for the hand pass; from here features are frozen again: until 1.0, releases fix what
 the hand test pass finds and finish what is already there, and the items
 under **Still open** wait for after 1.0 unless one turns out to block it.
 
@@ -35,6 +37,10 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [ ] The 0.43.0 tools tried for real: an Nmap and a Nessus import, Verify
       evidence after editing a snip outside ShadowSnip, a Suggest with
       Ollama, a before-and-after, the timeline export.
+- [ ] The 0.44.0 additions tried for real: a Burp, a Nuclei and an OpenVAS
+      import from real scans, a trusted timestamp from FreeTSA checked with
+      `openssl ts -verify`, "silent?" on a muted microphone, and the hand
+      pass itself run in a `--profile` folder.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.
 - [ ] Signing the .exe decided: signed, or the SmartScreen warning explained
