@@ -544,6 +544,13 @@ class PreviewWindow(QWidget):
             "Post-exploitation as sections, ready to file into"
         )
         self.btn_phases.clicked.connect(self.methodology_requested.emit)
+        # 0.44.1: the lab's tray-menu tools, in the window too (app.py fills the menu).
+        self.btn_tools = QToolButton()
+        self.btn_tools.setText("Lab tools")
+        self.btn_tools.setObjectName("LabTools")
+        self.btn_tools.setToolTip("Import a scan, Verify evidence, the Timeline and Before and after")
+        self.btn_tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.btn_tools.setMenu(QMenu(self.btn_tools))
 
         section_row = QHBoxLayout()
         section_row.setContentsMargins(0, 0, 0, 0)
@@ -554,6 +561,7 @@ class PreviewWindow(QWidget):
         section_row.addWidget(self.btn_move_snip)
         section_row.addWidget(self.btn_finding)
         section_row.addWidget(self.btn_phases)
+        section_row.addWidget(self.btn_tools)
 
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)

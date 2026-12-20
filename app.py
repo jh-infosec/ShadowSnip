@@ -422,8 +422,12 @@ class ShadowSnipApp(QObject):
         self.action_output.setEnabled(notes_live)
         self.action_finding.setEnabled(notes_live)
         self.action_export.setEnabled(notes_live)
+        tools = self.preview.btn_tools.menu()
+        if tools is not None and not tools.actions():
+            tools.addActions([self.action_import_scan, self.action_verify, self.action_timeline, self.action_pair])
         for action in (self.action_import_scan, self.action_timeline, self.action_pair, self.action_verify):
             action.setEnabled(notes_live)
+        self.preview.btn_tools.setEnabled(notes_live)
         self.action_exam.setEnabled(notes_live)
         self.action_staged.setEnabled(notes_live)
         self.action_remote_dir.setVisible(self.cfg.get("upload_target", "off") != "off")
@@ -3374,20 +3378,40 @@ class ShadowSnipApp(QObject):
         folder = lab.active_folder(self.cfg)
         if folder is None:
             return
-        path, _ = QFileDialog.getOpenFileName(
-            None, "Import a scan into this lab", str(Path.home()),
+        start = self.cfg.get("scan_import_dir") or ""
+        if not start or not Path(start).is_dir():
+            start = str(Path.home())
+        # 0.44.1: several at once, opening where the last import was.
+        paths, _ = QFileDialog.getOpenFileNames(
+            None, "Import scans into this lab", start,
             "Scan results (*.xml *.nessus *.json *.jsonl);;Nmap, Burp or OpenVAS XML (*.xml);;"
             "Nessus (*.nessus);;Nuclei (*.json *.jsonl);;All files (*)")
-        if not path:
+        if not paths:
             return
-        try:
-            summary = scanimport.import_file(self.cfg, Path(path))
-        except scanimport.ScanError as exc:
-            self._warn(str(exc))
-            return
+        self.cfg["scan_import_dir"] = str(Path(paths[0]).parent)
+        config.save(self.cfg)
+        done, failed = [], []
+        for path in paths:
+            try:
+                done.append(scanimport.import_file(self.cfg, Path(path)))
+            except scanimport.ScanError as exc:
+                failed.append(f"{Path(path).name}: {exc}")
         self._refresh_menu_text()
-        self.preview.set_status(summary)
-        self.tray.showMessage("ShadowSnip", summary, build_icon(active=True), 6000)
+        self._refresh_snip_list()
+        # 0.44.1: say so where it can be seen. A tray balloon alone was missed
+        # (Windows hides them under Focus or with notifications off).
+        self.show_window()
+        self.preview.set_status(done[-1] if done and not failed else
+                                f"Imported {len(done)} of {len(paths)} scans.")
+        lines = done + ([""] if done and failed else []) + [f"Not imported: {f}" for f in failed]
+        text = "\n\n".join(line for line in lines if line) if lines else "Nothing was imported."
+        if done:
+            text += "\n\nThe sections and findings are in the Outline tab."
+        box = QMessageBox(QMessageBox.Icon.Warning if failed else QMessageBox.Icon.Information,
+                          "ShadowSnip", f"Imported {len(done)} of {len(paths)} scan{'s' if len(paths) != 1 else ''}",
+                          QMessageBox.StandardButton.Ok, self._dialog_parent())
+        box.setInformativeText(text)
+        box.exec()
 
     def make_before_after(self) -> None:
         import pairs

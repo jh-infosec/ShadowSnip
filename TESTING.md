@@ -115,6 +115,7 @@ Chrome or Edge, VS Code, Burp Suite, a terminal, Notepad and Word.
 | Set the model address to another machine's IP | Refused, with the reason |
 | **Timeline...**, then Save as CSV and open it in Excel | Rows in time order; nothing runs as a formula |
 | **Before and after...** with two snips | A new snip with both under BEFORE and AFTER |
+| **Lab tools > Import a scan**, pick two scans at once (0.44.1) | A message: "Imported 2 of 2 scans", with what each added |
 | **Import a scan** with a Burp Suite XML issues report (0.44.0) | A finding per issue type, plain text (no HTML tags); Information left out |
 | **Import a scan** with `nuclei -jsonl` output (0.44.0) | A finding per matched template with its CVE and CVSS; `info` left out |
 | **Import a scan** with an OpenVAS / Greenbone XML report (0.44.0) | Sections per host and port; findings Low to Critical with solutions |

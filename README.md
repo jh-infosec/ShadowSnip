@@ -1572,7 +1572,8 @@ the hash of the entry before it. Edits made in ShadowSnip, removing and
 restoring a snip, and before-and-after pictures are entered too, so the
 chain says what happened to each piece of evidence.
 
-**Verify evidence...** in the tray menu hashes every file again and reports
+**Verify evidence...** in the tray menu (or **Lab tools** in the window,
+0.44.1) hashes every file again and reports
 each as **unchanged**, **changed** (different from what ShadowSnip last
 wrote, so edited elsewhere or replaced), **missing**, or **not recorded**
 (from before 0.43.0, or added by hand), and whether the chain itself is
@@ -1625,8 +1626,11 @@ Labs turns it off.
 
 ### Importing a scan
 
-**Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...** in the tray menu
-lays a scan's structure into the running lab before the first snip:
+**Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...** in the tray menu,
+or **Lab tools** beside Phases in the window (0.44.1), lays a scan's
+structure into the running lab before the first snip. Pick several files at
+once if you have them (0.44.1); the picker opens where the last import was,
+and a message says what each file added:
 
 - **Nmap XML** (`nmap -oX scan.xml`, or the `.xml` from `-oA`): a section per
   host with something open, named by address and hostname, a section under

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.44.0"
+APP_VERSION = "0.44.1"
 
 
 def config_dir() -> Path:
@@ -96,6 +96,8 @@ DEFAULTS = {
     # 0.43.0: caption suggestions from a model on this computer (aicaption.py).
     "ai_caption": False,
     "ai_caption_url": "http://127.0.0.1:11434",
+    # 0.44.1: where Import a scan last looked, so the picker opens there again.
+    "scan_import_dir": "",
     "ai_caption_model": "llama3.2",
     "ai_caption_picture": True,
     # 0.37.0, Wayland: the pointer drawn into clips, when GStreamer's PipeWire
@@ -435,6 +437,7 @@ def _sanitise(cfg: dict) -> dict:
         cfg[flag] = bool(cfg.get(flag))
     import soundmix
 
+    cfg["scan_import_dir"] = str(cfg.get("scan_import_dir") or "")[:1000]
     url = str(cfg.get("custody_tsa_url") or "").strip()[:300]
     cfg["custody_tsa_url"] = url if url.lower().startswith(("https://", "http://")) else "https://freetsa.org/tsr"
     cfg["ai_caption_url"] = str(cfg.get("ai_caption_url") or "http://127.0.0.1:11434").strip()[:200]

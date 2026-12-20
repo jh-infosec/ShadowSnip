@@ -1,6 +1,22 @@
 # Changelog
 
-## Latest: 0.44.0
+## Latest: 0.44.1
+
+From the first hand test of 0.44.0.
+
+**Fixed**: Import a scan said nothing you could see. It worked, but its
+only word was a tray balloon, which Windows hides under Focus or with
+notifications off. It now brings up the window and says how many scans were
+imported, what each added, and which could not be read and why.
+
+**Changed**: Import a scan takes **several files at once**, and opens where
+the last import was rather than your home folder.
+
+**Added**: a **Lab tools** button beside Phases in the window, with Import
+a scan, Verify evidence, Timeline and Before and after, which were only in
+the tray menu before.
+
+## 0.44.0
 
 The selected thumbnail stays framed, three more scanners import, the
 recording bar shows a level, the custody chain can carry a trusted

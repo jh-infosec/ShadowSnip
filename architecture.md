@@ -1139,6 +1139,12 @@ strip always agree, and `set_rows` re-marks after every refresh. With focus
 (ClickFocus) the arrow keys emit `select_requested`, which selects in the
 list and comes back as a mark, without copying; Enter copies the marked file.
 
+**Lab tools** (0.44.1): `PreviewWindow.btn_tools` is a menu button whose
+menu `app._refresh_menu_text` fills once with the tray's own QActions (Import
+a scan, Verify evidence, Timeline, Before and after), so both places share
+one action and one enabled state. `import_scan` takes several files, keeps
+`scan_import_dir`, and reports in a message box rather than a tray balloon.
+
 **Profiles** (`profiles.py`, 0.44.0): `main.py` reads `--profile` before it
 imports `config`, and puts the folder in `SHADOWSNIP_HOME`. `config_dir`,
 `default_save_dir` and `hello.store_dir` then answer from under it, the
