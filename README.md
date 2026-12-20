@@ -1612,7 +1612,11 @@ openssl ts -verify -digest <chain hash> -in token.tsr -CAfile tsa-ca.pem -untrus
 ```
 
 with the authority's CA and signing certificates (FreeTSA publishes both as
-`cacert.pem` and `tsa.crt`).
+`cacert.pem` and `tsa.crt`). On Windows, Git for Windows includes OpenSSL:
+in PowerShell, start the line with
+`& "C:\Program Files\Git\usr\bin\openssl.exe"`. A warning that the
+signing certificate "is not a CA cert" is expected; what matters is
+`Verification: OK`.
 
 ### Where each snip was taken
 

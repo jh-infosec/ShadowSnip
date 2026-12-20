@@ -37,10 +37,12 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [ ] The 0.43.0 tools tried for real: an Nmap and a Nessus import, Verify
       evidence after editing a snip outside ShadowSnip, a Suggest with
       Ollama, a before-and-after, the timeline export.
-- [ ] The 0.44.0 additions tried for real: a Burp, a Nuclei and an OpenVAS
-      import from real scans, a trusted timestamp from FreeTSA checked with
-      `openssl ts -verify`, "silent?" on a muted microphone, and the hand
-      pass itself run in a `--profile` folder.
+- [x] The 0.44 additions tried on Windows 11 (20 Dec 2026, in a `--profile`
+      folder): the thumbnail frame and arrow keys, Burp, Nuclei and OpenVAS
+      imports, a FreeTSA timestamp that `openssl ts -verify` accepts, and the
+      level meter with "silent?".
+- [ ] Burp, Nuclei and OpenVAS imports from real scans (the pass above
+      used sample files).
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.
 - [ ] Signing the .exe decided: signed, or the SmartScreen warning explained
