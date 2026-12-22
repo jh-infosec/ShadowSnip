@@ -162,3 +162,19 @@ def test_stopping_an_encrypted_lab_takes_its_snip_off_the_screen(shadow, monkeyp
     assert shadow.preview._image is None
     _start(shadow, monkeypatch, "secret")
     assert lab.count(shadow.cfg) == 1
+
+
+def test_the_next_lab_does_not_say_it_is_locked(shadow, monkeypatch):
+    _start(shadow, monkeypatch, "secret", "correct horse")
+    _snip(shadow)
+    shadow.stop_lab()
+    said = []
+    monkeypatch.setattr(shadow.preview.canvas, "set_message", said.append)
+    _start(shadow, monkeypatch, "next")
+    assert said and said[-1].startswith("No snip yet")
+
+
+def test_lab_tools_has_hello_and_diagnostics(shadow, monkeypatch):
+    _start(shadow, monkeypatch, "box")
+    actions = shadow.preview.btn_tools.menu().actions()
+    assert shadow.action_diagnostics in actions and shadow.action_hello in actions

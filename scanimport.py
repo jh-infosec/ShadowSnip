@@ -114,7 +114,10 @@ def _merge(finding: dict, severity: str, where: str, cvss: str = "") -> None:
     if where:
         line = f"{where} ({severity})." if differs else f"{where}."
         if line not in finding["description"].split("\n"):
-            finding["description"] += f"\n\n{line}"
+            # 0.44.4: the places are one block, not a paragraph each: a site-wide
+            # Burp issue ran to three pages of a report.
+            last = finding["description"].rsplit("\n", 1)[-1]
+            finding["description"] += ("\n" if last.startswith("Also ") else "\n\n") + line
     if SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK.get(finding["severity"], 0):
         finding["severity"] = severity
         finding.pop("cvss", None)

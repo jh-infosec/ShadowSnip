@@ -548,7 +548,7 @@ class PreviewWindow(QWidget):
         self.btn_tools = QToolButton()
         self.btn_tools.setText("Lab tools")
         self.btn_tools.setObjectName("LabTools")
-        self.btn_tools.setToolTip("Import a scan, Verify evidence, the Timeline and Before and after")
+        self.btn_tools.setToolTip("Import a scan, Verify evidence, Timeline, Before and after, Windows Hello and Diagnostics")
         self.btn_tools.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.btn_tools.setMenu(QMenu(self.btn_tools))
 
@@ -988,6 +988,11 @@ class PreviewWindow(QWidget):
         self.player.pause()
         super().closeEvent(event)
         self.closed.emit()
+
+    def lab_opened(self) -> None:
+        """A lab started: an empty canvas no longer speaks of the one locked before it (0.44.4)."""
+        if self._image is None and self._clip is None:
+            self.canvas.set_message("No snip yet - press the hotkey or New snip")
 
     def hide_for_lock(self) -> None:
         """The lab locked: nothing of it stays on screen (0.18.0)."""

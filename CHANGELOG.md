@@ -1,6 +1,26 @@
 # Changelog
 
-## Latest: 0.44.3
+## Latest: 0.44.4
+
+**Fixed**: tables in the Word export had columns of equal width, so finding
+names broke mid-word while the number column stood half empty. Every table
+now has widths that suit what is in it, the heading row repeats on each
+page, and a row never splits across two.
+
+**Fixed**: a finding seen in many places listed each one as a paragraph of
+its own, which could run to pages. They are now one compact block.
+
+**Fixed**: "The lab is locked" stayed on the canvas after another lab was
+started.
+
+**Added**: **Lab tools** in the window has Diagnostics and, in an encrypted
+lab, unlocking with Windows Hello (or the keyring). Both were in the tray
+menu only.
+
+**Changed**: the Findings summary no longer repeats the host in front of
+each name when the Host column already says it, in all three exports.
+
+## 0.44.3
 
 Four faults found by running TESTING.md on Windows 11 in dark mode.
 

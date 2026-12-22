@@ -88,3 +88,8 @@ def test_a_clean_scan_is_not_called_unreadable(cfg, running, tmp_path, name, bod
     (tmp_path / name).write_text(body)
     with pytest.raises(scanimport.ScanError, match=rf"\({kind}\) has no results"):
         scanimport.import_file(cfg, tmp_path / name)
+
+
+def test_places_are_one_block():
+    (finding,) = scanimport.plan(_burp("Low", "Low", "Low"))["findings"].values()
+    assert "\n\nAlso at /p1.\nAlso at /p2." in finding["description"]

@@ -358,7 +358,7 @@ class ShadowSnipApp(QObject):
         action_settings.triggered.connect(self.open_settings)
         menu.addAction(action_settings)
         # 0.41.0: checks only a real desktop can answer, as a report to send.
-        action_diagnostics = QAction("Diagnostics...", self)
+        action_diagnostics = self.action_diagnostics = QAction("Diagnostics...", self)
         action_diagnostics.triggered.connect(self.open_diagnostics)
         menu.addAction(action_diagnostics)
 
@@ -425,6 +425,9 @@ class ShadowSnipApp(QObject):
         tools = self.preview.btn_tools.menu()
         if tools is not None and not tools.actions():
             tools.addActions([self.action_import_scan, self.action_verify, self.action_timeline, self.action_pair])
+            # 0.44.4: these two were in the tray menu only.
+            tools.addSeparator()
+            tools.addActions([self.action_hello, self.action_diagnostics])
         for action in (self.action_import_scan, self.action_timeline, self.action_pair, self.action_verify):
             action.setEnabled(notes_live)
         self.preview.btn_tools.setEnabled(notes_live)
@@ -640,6 +643,9 @@ class ShadowSnipApp(QObject):
         state = f"resumed, {existing} snips already in it" if existing else "new lab"
         if where:
             state += f", filing under {where}"
+
+        if self.preview.isVisible():
+            self.preview.lab_opened()   # 0.44.4: not "The lab is locked" of the one before
 
         # Starting a lab while looking at a snip means that snip belongs in it,
         # unless a lab has it already (0.44.3). It used to be filed again: twice

@@ -160,10 +160,11 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
         out.add('<h2 style="font-size:15pt;">Findings summary</h2>')
         out.add(f'<table width="100%" cellspacing="0" cellpadding="5" border="1" '
                 f'style="border-color:{_RULE}; border-style:solid;">')
-        out.add(f'<tr style="color:{_DIM};"><th align="left">#</th><th align="left">Finding</th>'
-                '<th align="left">Severity</th><th align="left">CVSS</th><th align="left">Host</th></tr>')
+        out.add(f'<tr style="color:{_DIM};"><th align="left" width="6%">#</th>'
+                '<th align="left" width="46%">Finding</th><th align="left" width="13%">Severity</th>'
+                '<th align="left" width="8%">CVSS</th><th align="left" width="27%">Host</th></tr>')
         for index, item in enumerate(data["findings"], start=1):
-            out.add(f"<tr><td>{index}</td><td>{_esc(item['title'])}</td>{_sev_cell(item['severity'])}"
+            out.add(f"<tr><td>{index}</td><td>{_esc(report.summary_title(item))}</td>{_sev_cell(item['severity'])}"
                     f"<td>{report.score_text(item)}</td><td>{_esc(item['host'] or '-')}</td></tr>")
         out.add("</table>")
 

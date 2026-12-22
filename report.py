@@ -590,7 +590,7 @@ def to_html(data: dict) -> bytes:
                    "<th>Severity</th><th>CVSS</th><th>Host</th></tr></thead><tbody>")
         for index, item in enumerate(data["findings"], start=1):
             out.append(
-                f"<tr><td>{index}</td><td>{_esc(item['title'])}</td>"
+                f"<tr><td>{index}</td><td>{_esc(summary_title(item))}</td>"
                 f"<td>{_sev_chip(item['severity'])}</td><td>{score_text(item)}</td>"
                 f"<td>{_esc(item['host'] or '-')}</td></tr>"
             )
@@ -660,6 +660,21 @@ def to_html(data: dict) -> bytes:
 
 
 # -- Word --------------------------------------------------------------------------------------
+def summary_title(item: dict) -> str:
+    """A finding's name for the summary table (0.44.4): without the host, which has its own column."""
+    title, host = item["title"], item.get("host") or ""
+    prefix = f"{host} / "
+    return title[len(prefix):] if host and title.startswith(prefix) and len(title) > len(prefix) else title
+
+
+def column_shares(columns, rows) -> list[float]:
+    """How much of the page each column of a table gets, from its longest text (0.44.4). Adds up to 1."""
+    longest = [max([len(str(name))] + [len(str(row[i])) for row in rows if i < len(row)])
+               for i, name in enumerate(columns)]
+    weights = [min(max(n, 6), 40) for n in longest]
+    return [w / sum(weights) for w in weights]
+
+
 def docx_available() -> bool:
     """Whether the Word export can run: python-docx is installed and loads."""
     import importlib.util
@@ -883,6 +898,23 @@ def to_docx(data: dict, template=None) -> bytes:
             run.font.size = Pt({0: 26, 1: 18, 2: 15, 3: 13}.get(level, 12))
             return para
 
+    def lay_out(table, shares, header: bool = True) -> None:
+        """Fixed column widths (0.44.4). Word, left alone, made all of them equal and broke
+        names mid-word. The heading row repeats on each page, and no row splits across two."""
+        section = doc.sections[-1]
+        room = section.page_width - section.left_margin - section.right_margin
+        table.autofit = False
+        widths = [int(room * share) for share in shares]
+        for column, width in zip(table.columns, widths):
+            column.width = width
+        for number, row in enumerate(table.rows):
+            for cell, width in zip(row.cells, widths):
+                cell.width = width
+            props = row._tr.get_or_add_trPr()
+            props.append(OxmlElement("w:cantSplit"))
+            if header and number == 0:
+                props.append(OxmlElement("w:tblHeader"))
+
     def grid(table) -> None:
         """Table Grid, or (in a template without it) the same borders drawn directly."""
         try:
@@ -963,6 +995,7 @@ def to_docx(data: dict, template=None) -> bytes:
                 run = cell.paragraphs[0].add_run(text)
                 if index == 4 and row["flag"]:
                     run.font.name = "Consolas"
+        lay_out(table, column_shares(PROOF_COLUMNS, [proof_cells(r) for r in data["proof"]]))
         doc.add_paragraph()
 
     if data["findings"]:
@@ -976,7 +1009,7 @@ def to_docx(data: dict, template=None) -> bytes:
         for index, item in enumerate(data["findings"], start=1):
             cells = table.add_row().cells
             cells[0].text = str(index)
-            cells[1].text = item["title"]
+            cells[1].text = summary_title(item)
             cells[3].text = score_text(item)
             cells[4].text = item["host"] or "-"
             bg, fg = SEVERITY_COLOURS.get(item["severity"], ("#6c6c78", "#ffffff"))
@@ -985,6 +1018,7 @@ def to_docx(data: dict, template=None) -> bytes:
             run.bold = True
             run.font.color.rgb = RGBColor.from_string(fg.lstrip("#").upper())
             shade(cells[2], bg)
+        lay_out(table, (0.07, 0.36, 0.15, 0.11, 0.31))
         doc.add_paragraph()
 
     for block in data["blocks"]:
@@ -1016,6 +1050,7 @@ def to_docx(data: dict, template=None) -> bytes:
                 table.rows[row].cells[0].text = ""
                 table.rows[row].cells[0].paragraphs[0].add_run("Affected host").bold = True
                 table.rows[row].cells[1].text = block["host"]
+            lay_out(table, (0.25, 0.75), header=False)
             doc.add_paragraph()
             for field, label in (("description", "Description"), ("impact", "Impact"),
                                  ("remediation", "Remediation")):
@@ -1095,6 +1130,7 @@ def to_docx(data: dict, template=None) -> bytes:
                 run.font.size = Pt(8)
                 if index in appendix.get("mono", ()):
                     mono(run)
+        lay_out(table, column_shares(appendix["columns"], appendix["rows"]))
         doc.add_paragraph()
 
     if mark is not None:

@@ -47,6 +47,8 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [x] Hand pass on Windows 11 in dark mode, 0.44.2 (22 Dec 2026): imports,
       markup, redaction, the three exports and an encrypted lab. It found the
       four faults fixed in 0.44.3.
+- [x] The 0.44.3 fixes confirmed on that PC (22 Dec 2026): the PDF readable in
+      dark mode, Enter unlocking, no snip filed twice or into the next lab.
 - [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.

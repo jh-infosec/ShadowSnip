@@ -63,6 +63,7 @@ the buttons and tray menu.
 | Start a lab, set a section, snip three times, add a caption and a note | `lab.md` shows them numbered under the section |
 | Type a note in the box under the picture, change section, send it (0.40.0) | The note lands in the section you started it in |
 | Export as web page, Word and PDF | All three open; snips in order; captions under them |
+| The Word export of a lab with many findings (0.44.4) | The Findings summary has a wide Finding column, no words broken in half, headings repeated on each page |
 | The PDF again, with Windows (or the desktop) in dark mode (0.44.3) | Titles, contents and descriptions all readable, dark on white |
 | Stop a lab with its snip on screen, start another (0.44.3) | The new lab is empty; resuming the first does not file the snip again |
 | Set **Stop a lab after** to 1 hour, leave it (0.40.0) | The lab stops with a tray message; nothing is lost |
