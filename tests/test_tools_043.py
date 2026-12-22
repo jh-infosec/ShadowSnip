@@ -98,7 +98,7 @@ def test_importing_twice_adds_no_sections_twice(cfg, running, tmp_path):
 # -- Nessus ---------------------------------------------------------------------------------------------
 def test_a_nessus_import_makes_findings(cfg, running, tmp_path):
     summary = scanimport.import_file(cfg, _write(tmp_path, "s.nessus", NESSUS))
-    assert "2 findings" in summary and "1 informational results left out" in summary
+    assert "2 findings" in summary and "1 informational result left out" in summary
     stored = lab._findings_of(lab._load_state(running))
     weak = stored["10.0.0.8 (web01.local)/SSL∕TLS Weak Ciphers"]
     assert weak["host"] == "10.0.0.8 (web01.local)"

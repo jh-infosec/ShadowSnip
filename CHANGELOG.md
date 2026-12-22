@@ -1,6 +1,30 @@
 # Changelog
 
-## Latest: 0.44.1
+## Latest: 0.44.2
+
+Fixes from importing genuine Burp, Nuclei, OpenVAS and Nmap reports (the
+public ones in DefectDojo's test suite) rather than made-up samples.
+
+**Fixed**: a finding reported in several places took the severity of the
+first one in the file, not the highest, so it could be understated. The
+highest now wins, with its CVSS vector, and a place rated differently is
+listed with its own rating. This covers Nessus imports too. **If you
+imported a scan with 0.43.0 to 0.44.1, check the severities against the scan**:
+importing again does not change a finding that is already in the lab.
+
+**Fixed**: a scan that found nothing was refused as "not a scan file"
+(OpenVAS) or as having "no hosts with anything open" (Nuclei). It now says
+there are no results in it.
+
+**Fixed**: Nuclei results with no host field were filed under the bare IP or
+"unknown host". The host is now read from the matched URL.
+
+**Fixed**: a finding with more than 30 CVEs listed 30 and said nothing of the
+rest. It now says how many more are in the scan file.
+
+**Fixed**: OpenVAS texts kept the scanner's hard line breaks mid-sentence.
+
+## 0.44.1
 
 From the first hand test of 0.44.0.
 

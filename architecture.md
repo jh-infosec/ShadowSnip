@@ -1139,6 +1139,10 @@ strip always agree, and `set_rows` re-marks after every refresh. With focus
 (ClickFocus) the arrow keys emit `select_requested`, which selects in the
 list and comes back as a mark, without copying; Enter copies the marked file.
 
+**Merging scan results** (0.44.2): every parser in `scanimport.py` files one
+finding per host and name, and hands a repeat to `_merge`, which lists the
+place, keeps the highest severity and moves the CVSS vector with it.
+
 **Lab tools** (0.44.1): `PreviewWindow.btn_tools` is a menu button whose
 menu `app._refresh_menu_text` fills once with the tray's own QActions (Import
 a scan, Verify evidence, Timeline, Before and after), so both places share

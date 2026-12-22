@@ -1634,7 +1634,9 @@ Labs turns it off.
 or **Lab tools** beside Phases in the window (0.44.1), lays a scan's
 structure into the running lab before the first snip. Pick several files at
 once if you have them (0.44.1); the picker opens where the last import was,
-and a message says what each file added:
+and a message says what each file added. A finding seen in several places on
+a host is imported once, with the places listed and the highest severity any
+of them had (0.44.2):
 
 - **Nmap XML** (`nmap -oX scan.xml`, or the `.xml` from `-oA`): a section per
   host with something open, named by address and hostname, a section under

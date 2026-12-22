@@ -41,8 +41,10 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
       folder): the thumbnail frame and arrow keys, Burp, Nuclei and OpenVAS
       imports, a FreeTSA timestamp that `openssl ts -verify` accepts, and the
       level meter with "silent?".
-- [ ] Burp, Nuclei and OpenVAS imports from real scans (the pass above
-      used sample files).
+- [x] Burp, Nuclei and OpenVAS imports from genuine reports (22 Dec 2026):
+      21 public ones from DefectDojo's test suite, checked against a
+      separate count of each file. It found the faults fixed in 0.44.2.
+- [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.
 - [ ] Signing the .exe decided: signed, or the SmartScreen warning explained

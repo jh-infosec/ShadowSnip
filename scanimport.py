@@ -90,6 +90,43 @@ def read_file(path: Path) -> ET.Element:
         raise ScanError(f"{path.name} could not be read ({exc}).") from exc
 
 
+SEVERITY_RANK = {"Low": 1, "Medium": 2, "High": 3, "Critical": 4}
+MAX_CVES = 30
+
+
+def _cve_line(cves: list[str]) -> str:
+    """The CVE list for a description. 0.44.2: a long one says how many it leaves out."""
+    cves = list(dict.fromkeys(c.strip().upper() for c in cves if c and c.strip()))
+    if not cves:
+        return ""
+    more = len(cves) - MAX_CVES
+    return "CVE: " + ", ".join(cves[:MAX_CVES]) + (f", and {more} more in the scan file" if more > 0 else "")
+
+
+def _merge(finding: dict, severity: str, where: str, cvss: str = "") -> None:
+    """The same finding seen again on the host: note the place, and keep the highest severity.
+
+    0.44.2: scanners do rate one issue differently from place to place (seen
+    in a real Burp report), and the first one used to win, understating it.
+    The CVSS vector goes with the severity it belongs to.
+    """
+    differs = severity != finding["severity"]
+    if where:
+        line = f"{where} ({severity})." if differs else f"{where}."
+        if line not in finding["description"].split("\n"):
+            finding["description"] += f"\n\n{line}"
+    if SEVERITY_RANK.get(severity, 0) > SEVERITY_RANK.get(finding["severity"], 0):
+        finding["severity"] = severity
+        finding.pop("cvss", None)
+        if cvss:
+            finding["cvss"] = cvss
+
+
+def _unwrap(text: str) -> str:
+    """OpenVAS wraps its texts with an indent; join those lines, keep paragraphs and list items."""
+    return re.sub(r"(?<=\S)[ \t]*\r?\n[ \t]+(?![-*\u2022] )(?=\S)", " ", str(text or "")).strip()
+
+
 def kind_of(root: ET.Element) -> str:
     if root.tag == "nmaprun":
         return "nmap"
@@ -97,7 +134,7 @@ def kind_of(root: ET.Element) -> str:
         return "nessus"
     if root.tag == "issues":
         return "burp"
-    if root.tag in ("report", "get_reports_response") and root.find(".//results/result") is not None:
+    if root.tag in ("report", "get_reports_response") and root.find(".//results") is not None:
         return "openvas"
     raise ScanError("This is not a scan file ShadowSnip reads: Nmap XML, Nessus, Burp Suite XML, "
                     "Nuclei JSON or OpenVAS XML.")
@@ -200,7 +237,7 @@ def plan_nessus(root: ET.Element, source_name: str = "") -> dict:
                 description += f"\n\nNessus output ({proto} {port}):\n{evidence[:4000]}"
             refs = [x.text.strip() for x in item.findall("cve") if x.text]
             if refs:
-                description += "\n\nCVE: " + ", ".join(refs[:30])
+                description += "\n\n" + _cve_line(refs)
             data = {"severity": severity, "host": label, "description": description,
                     "impact": _text(item, "synopsis"), "remediation": _text(item, "solution")}
             vector = _text(item, "cvss3_vector")
@@ -208,7 +245,7 @@ def plan_nessus(root: ET.Element, source_name: str = "") -> dict:
                 data["cvss"] = vector if vector.startswith("CVSS:") else f"CVSS:3.1/{vector}"
             if where in findings:
                 # The same plugin on another port: one finding, the ports listed.
-                findings[where]["description"] += f"\n\nAlso on {proto} {port}."
+                _merge(findings[where], severity, f"Also on {proto} {port}", data.get("cvss", ""))
             else:
                 findings[where] = data
             results += 1
@@ -282,7 +319,7 @@ def plan_burp(root: ET.Element, source_name: str = "") -> dict:
         remediation = "\n\n".join(x for x in (plain(_text(issue, "remediationBackground")),
                                                plain(_text(issue, "remediationDetail"))) if x)
         if where in findings:
-            findings[where]["description"] += f"\n\nAlso at {location}." if location else ""
+            _merge(findings[where], severity, f"Also at {location}" if location else "")
             continue
         findings[where] = {"severity": severity, "host": label, "description": f"{description}\n\n{note}".strip(),
                            "impact": "", "remediation": remediation}
@@ -322,17 +359,33 @@ def read_nuclei(data: bytes) -> list[dict]:
     return rows
 
 
+def _nuclei_host(row: dict) -> str:
+    """Where a result was found: its host, or the one in its URL when there is no host (0.44.2)."""
+    for key in ("host", "matched-at", "matched", "url"):
+        value = str(row.get(key) or "").strip().lstrip("/")
+        if value:
+            # Only the scheme and host: the path differs from row to row.
+            found = re.match(r"([a-z][a-z0-9+.-]*://[^/?#]+)", value, re.I)
+            return found.group(1) if found else value
+    return str(row.get("ip") or "")
+
+
 def plan_nuclei(rows: list[dict], source_name: str = "") -> dict:
     planned, findings, hosts, skipped = [], {}, set(), 0
+    # Some rows (javascript templates) leave the address out: take it from the file's other rows.
+    ips = {_nuclei_host(r): str(r["ip"]) for r in rows if r.get("ip")}
     for row in rows:
         info = row.get("info") if isinstance(row.get("info"), dict) else {}
-        host = str(row.get("host") or row.get("ip") or "unknown host")
-        label = _host_label(host, str(row.get("ip") or ""))
+        host = _nuclei_host(row)
+        severity = NUCLEI_SEVERITY.get(str(info.get("severity", "")).lower())
+        if not host and severity is None:
+            skipped += 1        # nothing to file, and no host to file it under
+            continue
+        label = _host_label(host, str(row.get("ip") or ips.get(host, ""))) if host else "unknown host"
         host_part = _part(label)
         if host_part not in hosts:
             hosts.add(host_part)
             planned.append(host_part)
-        severity = NUCLEI_SEVERITY.get(str(info.get("severity", "")).lower())
         if severity is None:
             skipped += 1
             continue
@@ -343,19 +396,19 @@ def plan_nuclei(rows: list[dict], source_name: str = "") -> dict:
         classification = info.get("classification") if isinstance(info.get("classification"), dict) else {}
         cves = classification.get("cve-id") or []
         cves = [cves] if isinstance(cves, str) else [str(c) for c in cves]
+        vector = str(classification.get("cvss-metrics") or "")
         if where in findings:
-            findings[where]["description"] += f"\n\nAlso matched at {matched}."
+            _merge(findings[where], severity, f"Also matched at {matched}", vector)
             continue
         description = str(info.get("description") or "").strip()
         extra = [f"Matched at {matched} (Nuclei template {template})."]
         if row.get("extracted-results"):
             extra.append("Extracted: " + ", ".join(str(x) for x in row["extracted-results"][:10]))
         if cves:
-            extra.append("CVE: " + ", ".join(c.upper() for c in cves[:30]))
+            extra.append(_cve_line(cves))
         data = {"severity": severity, "host": label, "description": "\n\n".join([description] + extra).strip(),
                 "impact": str(info.get("impact") or "").strip(),
                 "remediation": str(info.get("remediation") or "").strip()}
-        vector = str(classification.get("cvss-metrics") or "")
         if vector.startswith("CVSS:"):
             data["cvss"] = vector
         findings[where] = data
@@ -421,22 +474,22 @@ def plan_openvas(root: ET.Element, source_name: str = "") -> dict:
             skipped += 1
             continue
         tags = _openvas_tags(_text(nvt, "tags"))
+        vector = tags.get("cvss_base_vector", "")
         name = _part(_text(result, "name") or _text(nvt, "name"))
         where = f"{host_part}/{name}"
         if where in findings:
-            findings[where]["description"] += f"\n\nAlso on {port}."
+            _merge(findings[where], severity, f"Also on {port}", vector if vector.startswith("CVSS:") else "")
             continue
         detail = _text(result, "description")
-        parts = [tags.get("summary", ""), tags.get("insight", "")]
+        parts = [_unwrap(tags.get("summary", "")), _unwrap(tags.get("insight", ""))]
         if detail:
             parts.append(f"Detection result ({port}):\n{detail[:4000]}")
         cves = [ref.get("id", "") for ref in nvt.iter("ref") if ref.get("type", "").lower() == "cve"]
         if cves:
-            parts.append("CVE: " + ", ".join(c for c in cves[:30] if c))
+            parts.append(_cve_line(cves))
         solution = _text(nvt, "solution") or tags.get("solution", "")
         data = {"severity": severity, "host": label, "description": "\n\n".join(p for p in parts if p).strip(),
-                "impact": tags.get("impact", ""), "remediation": solution}
-        vector = tags.get("cvss_base_vector", "")
+                "impact": _unwrap(tags.get("impact", "")), "remediation": _unwrap(solution)}
         if vector.startswith("CVSS:"):
             data["cvss"] = vector
         findings[where] = data
@@ -471,6 +524,8 @@ def import_file(cfg: dict, path: Path) -> str:
         root = read_file(path)
         kind = kind_of(root)
         laid = plan(root, path.name)
+    if not laid["hosts"] and kind in ("burp", "nuclei", "openvas"):
+        raise ScanError(f"{path.name} ({KIND_NAMES[kind]}) has no results in it: there is nothing to import.")
     if not laid["hosts"]:
         raise ScanError(f"{path.name} has no hosts with anything open to import.")
     try:
@@ -486,7 +541,7 @@ def import_file(cfg: dict, path: Path) -> str:
         if counts["kept"]:
             bits.append(f"{counts['kept']} already written up, left alone")
         if laid["skipped"]:
-            bits.append(f"{laid['skipped']} informational results left out")
+            bits.append(f"{laid['skipped']} informational result{'s' if laid['skipped'] != 1 else ''} left out")
     if laid["empty"]:
         bits.append(f"{laid['empty']} host{'s' if laid['empty'] != 1 else ''} with nothing open left out")
     return f"Imported {path.name} ({KIND_NAMES[kind]}): " + ", ".join(bits) + "."

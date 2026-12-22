@@ -119,6 +119,7 @@ Chrome or Edge, VS Code, Burp Suite, a terminal, Notepad and Word.
 | **Import a scan** with a Burp Suite XML issues report (0.44.0) | A finding per issue type, plain text (no HTML tags); Information left out |
 | **Import a scan** with `nuclei -jsonl` output (0.44.0) | A finding per matched template with its CVE and CVSS; `info` left out |
 | **Import a scan** with an OpenVAS / Greenbone XML report (0.44.0) | Sections per host and port; findings Low to Critical with solutions |
+| **Import a scan** that found nothing (0.44.2) | "has no results in it", not "not a scan file" |
 | Verify evidence, **Timestamp now**, say Yes (0.44.0) | "Timestamped by freetsa.org at ..."; Verify then shows it |
 | **Save token...**, then run the command on the clipboard with FreeTSA's `cacert.pem` and `tsa.crt` | `Verification: OK` |
 | Snip once more, Verify | "1 later event not yet covered" |
