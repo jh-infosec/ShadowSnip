@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "0.44.4"
+APP_VERSION = "0.44.6"
 
 
 def config_dir() -> Path:
@@ -286,8 +287,14 @@ def load() -> dict:
                 # has something to show; switching it off again is kept.
                 cfg["keep_history"] = True
                 cfg["history_reviewed"] = True
-    except (OSError, ValueError):
+    except OSError:
         pass
+    except ValueError:
+        # 0.44.5: damaged. The defaults are used, and would soon be saved over it.
+        try:
+            shutil.copyfile(CONFIG_PATH, CONFIG_PATH.with_name("config-damaged.json"))
+        except OSError:
+            pass
     return _sanitise(cfg)
 
 
@@ -324,7 +331,7 @@ def save(cfg: dict) -> None:
 def _clamp(value, low, high, fallback):
     try:
         value = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return fallback
     return max(low, min(high, value))
 
@@ -459,7 +466,8 @@ def _sanitise(cfg: dict) -> dict:
     for key in ("hotkey", "note_hotkey", "output_hotkey", "record_hotkey"):
         if not str(cfg.get(key) or "").strip():
             cfg[key] = DEFAULTS[key]
-    if not str(cfg.get("save_dir") or "").strip():
+    where = cfg.get("save_dir")
+    if not isinstance(where, str) or not where.strip() or "\x00" in where or len(where) > 1000:
         cfg["save_dir"] = DEFAULTS["save_dir"]
     name = str(cfg.get("latest_name") or "").strip() or DEFAULTS["latest_name"]
     cfg["latest_name"] = Path(name).stem or DEFAULTS["latest_name"]
@@ -478,31 +486,31 @@ def _sanitise(cfg: dict) -> dict:
     # Clip settings (0.14.0), kept to what recorder.py offers.
     try:
         fps = int(cfg.get("clip_fps", 15))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         fps = 15
     cfg["clip_fps"] = fps if fps in (10, 15, 30) else 15
     try:
         minutes = int(cfg.get("clip_max_minutes", 10))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         minutes = 10
     cfg["clip_max_minutes"] = min(60, max(1, minutes))
     try:
         cfg["update_last_check"] = max(0.0, float(cfg.get("update_last_check") or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         cfg["update_last_check"] = 0.0
     try:
         idle = int(cfg.get("lab_autolock_minutes", 15))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         idle = 15
     cfg["lab_autolock_minutes"] = min(240, max(0, idle))
     try:
         stop_hours = int(cfg.get("lab_autostop_hours", 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         stop_hours = 0
     cfg["lab_autostop_hours"] = min(168, max(0, stop_hours))
     try:
         held = int(cfg.get("clip_memory_limit_mb", 512))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         held = 512
     cfg["clip_memory_limit_mb"] = 0 if held <= 0 else min(8192, max(64, held))
     if cfg.get("clip_player") not in ("app", "external"):

@@ -49,6 +49,14 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
       four faults fixed in 0.44.3.
 - [x] The 0.44.3 fixes confirmed on that PC (22 Dec 2026): the PDF readable in
       dark mode, Enter unlocking, no snip filed twice or into the next lab.
+- [x] Attacked in a sandbox (22 Dec 2026): killed 65 times while saving,
+      bit flips and cuts to encrypted files, tampered custody chains, 6,000
+      garbled scans, 30,000 garbled timestamp replies, 1,583 broken settings
+      files and random clicking. It found the faults fixed in 0.44.5.
+- [x] Timed for speed (22 Dec 2026): hovering over the preview, the mouse hook
+      while saving a 4K snip, idle use. It led to 0.44.6.
+- [ ] The pointer confirmed smooth over ShadowSnip on Windows, with Copy on
+      select on and off (0.44.6).
 - [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.

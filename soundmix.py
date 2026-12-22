@@ -407,7 +407,7 @@ def level(value) -> float:
     """A level setting in percent as a gain (100% is 1.0), kept within LEVEL_RANGE."""
     try:
         percent = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         percent = 100
     return min(LEVEL_RANGE[1], max(LEVEL_RANGE[0], percent)) / 100
 

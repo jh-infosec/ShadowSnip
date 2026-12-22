@@ -289,11 +289,15 @@ def plain(html: str) -> str:
 def _host_label(url: str, ip: str = "") -> str:
     from urllib.parse import urlparse
 
-    parsed = urlparse(url if "://" in url else f"//{url}")
-    host = parsed.hostname or url
-    if parsed.port:
-        host = f"{host}:{parsed.port}"
-    return f"{ip} ({host})" if ip and ip != parsed.hostname else host
+    try:
+        parsed = urlparse(url if "://" in url else f"//{url}")
+        name, port = parsed.hostname, parsed.port
+    except ValueError:   # "[::1", or a port that is no number: keep the text as it is
+        name, port = None, None
+    host = name or url
+    if port:
+        host = f"{host}:{port}"
+    return f"{ip} ({host})" if ip and ip != name else host
 
 
 def plan_burp(root: ET.Element, source_name: str = "") -> dict:
@@ -398,15 +402,17 @@ def plan_nuclei(rows: list[dict], source_name: str = "") -> dict:
         matched = str(row.get("matched-at") or row.get("matched") or host)
         classification = info.get("classification") if isinstance(info.get("classification"), dict) else {}
         cves = classification.get("cve-id") or []
-        cves = [cves] if isinstance(cves, str) else [str(c) for c in cves]
+        cves = [str(c) for c in cves] if isinstance(cves, list) else [str(cves)] if cves else []
         vector = str(classification.get("cvss-metrics") or "")
         if where in findings:
             _merge(findings[where], severity, f"Also matched at {matched}", vector)
             continue
         description = str(info.get("description") or "").strip()
         extra = [f"Matched at {matched} (Nuclei template {template})."]
-        if row.get("extracted-results"):
-            extra.append("Extracted: " + ", ".join(str(x) for x in row["extracted-results"][:10]))
+        found = row.get("extracted-results")
+        if found:
+            found = found if isinstance(found, list) else [found]
+            extra.append("Extracted: " + ", ".join(str(x) for x in found[:10]))
         if cves:
             extra.append(_cve_line(cves))
         data = {"severity": severity, "host": label, "description": "\n\n".join([description] + extra).strip(),
@@ -522,11 +528,16 @@ def import_file(cfg: dict, path: Path) -> str:
         if len(raw) > MAX_BYTES:
             raise ScanError(f"{path.name} is over {MAX_BYTES // (1024 * 1024)} MB; split the scan.")
         kind = "nuclei"
-        laid = plan_nuclei(read_nuclei(raw), path.name)
+        read = lambda: plan_nuclei(read_nuclei(raw), path.name)  # noqa: E731
     else:
         root = read_file(path)
         kind = kind_of(root)
-        laid = plan(root, path.name)
+        read = lambda: plan(root, path.name)  # noqa: E731
+    try:
+        laid = read()
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        raise ScanError(f"{path.name} looks like {KIND_NAMES[kind]} but something in it is not as expected "
+                        f"({type(exc).__name__}: {exc}). Nothing was imported.") from exc
     if not laid["hosts"] and kind in ("burp", "nuclei", "openvas"):
         raise ScanError(f"{path.name} ({KIND_NAMES[kind]}) has no results in it: there is nothing to import.")
     if not laid["hosts"]:

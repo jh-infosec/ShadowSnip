@@ -168,7 +168,7 @@ def test_pausing_cancels_a_pending_click_copy():
 def test_switching_format_keeps_the_old_file_if_the_new_write_fails(cfg, monkeypatch):
     old = storage.save_latest(b"old png", "png", cfg)
 
-    def fail(path, data):
+    def fail(path, data, **_kw):
         raise OSError("disk full")
 
     monkeypatch.setattr(storage, "write_atomic", fail)

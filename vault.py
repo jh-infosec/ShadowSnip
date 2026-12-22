@@ -356,8 +356,10 @@ def decode(path, blob: bytes) -> bytes:
 
 def read(path) -> bytes:
     """A file's contents, decrypted if it is encrypted. Raises OSError (Locked, Damaged)."""
+    import storage
+
     path = Path(path)
-    return decode(path, path.read_bytes())
+    return decode(path, storage.read_with_retry(path))
 
 
 def read_text(path, encoding: str = "utf-8") -> str:
@@ -699,7 +701,9 @@ def _read_names(folder: Path, found: Vault) -> dict:
     if not path.is_file():
         return {}
     try:
-        data = json.loads(found.decrypt(path.read_bytes(), NAMES_NAME))
+        import storage
+
+        data = json.loads(found.decrypt(storage.read_with_retry(path), NAMES_NAME))
         names = data.get("names", {})
     except (OSError, ValueError, AttributeError):
         return {}

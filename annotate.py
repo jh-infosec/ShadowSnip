@@ -1354,6 +1354,8 @@ class AnnotCanvas(QWidget):
             self._erase_at(pos)
         elif self._drag_from is not None:
             self._drag_to = self._clamp(self.to_image(pos))
+        elif self.tool not in DRAWN_CURSOR_TOOLS and self.tool != "text":
+            return   # 0.44.6: only hovering, with nothing drawn at the pointer: nothing to repaint
         self.update()
 
     def mouseReleaseEvent(self, event):
@@ -2335,10 +2337,14 @@ class AnnotCanvas(QWidget):
         if scale < 1.0:
             # Smaller than life: scale once, smoothly, and reuse while only
             # the position changes.
-            if self._pixmap is None or self._pixmap.size() != target.size().toSize():
+            # 0.44.6: to exactly the size asked for. Keeping the aspect ratio here
+            # could come out a pixel off, which never matched, so the whole snip
+            # was scaled again on every mouse move. target has the ratio already.
+            size = target.size().toSize().expandedTo(QSize(1, 1))
+            if self._pixmap is None or self._pixmap.size() != size:
                 self._pixmap = QPixmap.fromImage(self._rendered).scaled(
-                    target.size().toSize(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
+                    size,
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
                     Qt.TransformationMode.SmoothTransformation,
                 )
             painter.drawPixmap(target.topLeft(), self._pixmap)

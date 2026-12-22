@@ -26,6 +26,13 @@ anywhere. A mouse hook sees coordinates and button states, which is a much
 smaller thing to be trusted with, and it is the only way this feature works at
 all. It stays off by default and is engaged deliberately.
 
+**It has a thread of its own (0.44.6).** Windows holds the pointer still until
+the hook has answered, for every movement, and asks the thread that installed
+it. That used to be the thread that also draws ShadowSnip's window, so the
+pointer of the whole computer dragged whenever ShadowSnip was busy. `_HookThread`
+does nothing but answer: movements are passed on at once, and a button press is
+handed to the window's thread as a signal, to be thought about there.
+
 Synthesising Ctrl+C into an arbitrary window is the part that can actually do
 damage, so it is fenced in:
 
@@ -83,10 +90,11 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import threading
 import time
 from ctypes import wintypes
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 import uiaselect
 from config import without_exe
@@ -103,6 +111,16 @@ if sys.platform == "win32":
     ]
     _user32.CallNextHookEx.restype = ctypes.c_ssize_t
     _user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    # The hook's thread (0.44.6).
+    _user32.GetMessageW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    _user32.GetMessageW.restype = ctypes.c_int
+    _user32.PeekMessageW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+    _user32.PeekMessageW.restype = wintypes.BOOL
+    _user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _user32.PostThreadMessageW.restype = wintypes.BOOL
+    _kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+    _kernel32.GetCurrentThread.restype = wintypes.HANDLE
+    _kernel32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
     _user32.GetForegroundWindow.restype = wintypes.HWND
     _user32.GetClipboardOwner.restype = wintypes.HWND
     _user32.GetClipboardSequenceNumber.restype = wintypes.DWORD
@@ -158,6 +176,10 @@ WH_MOUSE_LL = 14
 GW_HWNDNEXT = 2
 GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080
+WM_QUIT = 0x0012
+WM_MOUSEMOVE = 0x0200
+PM_NOREMOVE = 0
+THREAD_PRIORITY_HIGHEST = 2
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 WM_MBUTTONDOWN = 0x0207
@@ -296,6 +318,7 @@ def sync_trusted(process, remote: bool) -> bool:
 
 # 0.41.0: the UI Automation text box for middle-click paste.
 BOX_POLL_MS = 400
+BOX_POLL_SLOWEST_MS = 3000
 BOX_FRESH_SECONDS = 1.5
 BOX_CLASS = "UIAutomation text box"
 
@@ -427,17 +450,73 @@ class _ClickRun:
         return abs(x - last_x) <= self.slop[0] and abs(y - last_y) <= self.slop[1]
 
 
+class _HookThread:
+    """Installs the mouse hook on a thread that only waits for it, and removes it there too."""
+
+    START_SECONDS = 3.0
+
+    def __init__(self, proc):
+        self._proc = proc
+        self._ready = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="shadowsnip-mouse", daemon=True)
+        self._id = 0
+        self.hook = None
+        self.error = 0
+
+    def start(self) -> bool:
+        self._thread.start()
+        self._ready.wait(self.START_SECONDS)
+        return self.hook is not None
+
+    def _run(self) -> None:
+        message = wintypes.MSG()
+        self._id = _kernel32.GetCurrentThreadId()
+        # Asking for a message makes the queue stop() posts to.
+        _user32.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_NOREMOVE)
+        _kernel32.SetThreadPriority(_kernel32.GetCurrentThread(), THREAD_PRIORITY_HIGHEST)
+        hook = _user32.SetWindowsHookExW(WH_MOUSE_LL, self._proc, None, 0)
+        if not hook:
+            # GetLastError, not ctypes.get_last_error: the latter reads the copy
+            # ctypes saves only for libraries built with use_last_error=True,
+            # which ctypes.windll is not, so it would always report 0.
+            self.error = ctypes.GetLastError()
+            self._ready.set()
+            return
+        self.hook = hook
+        self._ready.set()
+        try:
+            while _user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+                pass   # the hook is called from inside GetMessage
+        finally:
+            _user32.UnhookWindowsHookEx(hook)
+
+    def stop(self) -> None:
+        if self._id:
+            _user32.PostThreadMessageW(self._id, WM_QUIT, 0, 0)
+        self._thread.join(self.START_SECONDS)
+
+
 class AutoCopy(QObject):
     """Engages the hook and reports text that reached the clipboard."""
 
     # (text, kind) where kind is "selection", "word" or "line".
     copied = Signal(str, str)
+    # From the hook's thread to this one (0.44.6): x, y, time; x, y; paste.
+    _left_down = Signal(int, int, object)
+    _left_up = Signal(int, int)
+    _paste_due = Signal()
 
     def __init__(self, cfg: dict, parent=None):
         super().__init__(parent)
         self._cfg = cfg
         self._hook = None
         self._proc = None  # kept alive; a collected callback crashes the hook
+        self._thread: _HookThread | None = None
+        self._box_every = BOX_POLL_MS
+        queued = Qt.ConnectionType.QueuedConnection
+        self._left_down.connect(self._pressed, queued)
+        self._left_up.connect(self._released, queued)
+        self._paste_due.connect(self._paste, queued)
         self._paused = False
         self._eat_middle_up = False
         self._down: tuple[int, int] | None = None
@@ -496,16 +575,13 @@ class AutoCopy(QObject):
             ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
         )
         self._proc = proc_type(self._on_mouse_event)
-        hook = _user32.SetWindowsHookExW(WH_MOUSE_LL, self._proc, None, 0)
-        if not hook:
+        thread = _HookThread(self._proc)
+        if not thread.start():
+            thread.stop()
             self._proc = None
-            # GetLastError, not ctypes.get_last_error: the latter reads the copy
-            # ctypes saves only for libraries built with use_last_error=True,
-            # which ctypes.windll is not, so it would always report 0.
-            raise AutoCopyError(
-                f"the mouse hook was refused (error {ctypes.GetLastError()})"
-            )
-        self._hook = hook
+            raise AutoCopyError(f"the mouse hook was refused (error {thread.error})")
+        self._thread = thread
+        self._hook = thread.hook
         self._box_timer.start()
 
     def _refresh_text_box(self) -> None:
@@ -521,25 +597,31 @@ class AutoCopy(QObject):
         found = uiaselect.backend()
         if found is None:
             return
+        began = time.monotonic()
         rect = uiaselect.text_box(found, _window_pid(foreground))
+        # 0.44.6: some programs take long to answer. Ask those less often, so
+        # that asking never takes more than about a twentieth of the time.
+        took = (time.monotonic() - began) * 1000
+        self._box_every = int(min(BOX_POLL_SLOWEST_MS, max(BOX_POLL_MS, took * 20)))
+        self._box_timer.setInterval(self._box_every)
         if rect is not None:
             self._box = (foreground, rect, time.monotonic())
 
     def _box_caret(self, foreground):
         """The noted text box as a caret for paste_here, while it is fresh and still in front."""
-        if self._box is None:
+        box = self._box   # once: this runs on the hook's thread, and the timer may clear it
+        if box is None:
             return None
-        window, rect, when = self._box
-        if window != foreground or time.monotonic() - when > BOX_FRESH_SECONDS:
+        window, rect, when = box
+        fresh = max(BOX_FRESH_SECONDS, self._box_every * 2 / 1000)
+        if window != foreground or time.monotonic() - when > fresh:
             return None
         return (window, BOX_CLASS, rect, rect)
 
     def release(self) -> None:
-        if self._hook is not None and self.supported:
-            try:
-                _user32.UnhookWindowsHookEx(self._hook)
-            except OSError:
-                pass
+        if self._thread is not None:
+            self._thread.stop()   # unhooks on the thread that hooked
+        self._thread = None
         self._hook = None
         self._proc = None
         self._click_timer.stop()
@@ -568,12 +650,14 @@ class AutoCopy(QObject):
 
     # -- the hook ----------------------------------------------------------
     def _on_mouse_event(self, code, wparam, lparam):
-        """Runs on every mouse event. Records state and returns immediately.
+        """Runs on every mouse event, on the hook's own thread. Passes it on at once.
 
         Anything that raises here is swallowed: an exception escaping a
         low-level hook makes Windows throttle then silently drop it, so a bug
         in our own logic must never reach the CallNextHookEx at the end.
         """
+        if wparam == WM_MOUSEMOVE:   # nearly all of them
+            return _user32.CallNextHookEx(self._hook or 0, code, wparam, lparam)
         try:
             if code >= 0 and not self._paused:
                 if wparam == WM_MBUTTONDOWN and self._cfg.get("auto_copy_middle_paste", False):
@@ -582,23 +666,28 @@ class AutoCopy(QObject):
                         # Swallowed, with its button up, so the program never
                         # sees a middle-click it would act on as well.
                         self._eat_middle_up = True
-                        QTimer.singleShot(0, self._paste)
+                        self._paste_due.emit()
                         return 1
                 elif wparam == WM_MBUTTONUP and self._eat_middle_up:
                     self._eat_middle_up = False
                     return 1
                 if wparam == WM_LBUTTONDOWN:
-                    x, y, when = _event(lparam)
-                    self._on_press(x, y, when)
+                    self._left_down.emit(*_event(lparam))
                 elif wparam == WM_LBUTTONUP:
-                    start, self._down = self._down, None
-                    if start is not None:
-                        x, y, _ = _event(lparam)
-                        self._on_release(start, (x, y))
+                    x, y, _ = _event(lparam)
+                    self._left_up.emit(x, y)
         except Exception:  # noqa: BLE001 - never let a raise reach the chain
-            self._down = None
-            self._clicks = 0
+            pass
         return _user32.CallNextHookEx(self._hook or 0, code, wparam, lparam)
+
+    def _pressed(self, x: int, y: int, when) -> None:
+        if not self._paused and self.engaged:
+            self._on_press(x, y, when)
+
+    def _released(self, x: int, y: int) -> None:
+        start, self._down = self._down, None
+        if start is not None and not self._paused and self.engaged:
+            self._on_release(start, (x, y))
 
     def _on_press(self, x: int, y: int, when: int) -> None:
         self._down = (x, y)

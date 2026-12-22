@@ -369,7 +369,13 @@ class ShadowSnipApp(QObject):
         self.tray.setContextMenu(menu)
         self._refresh_menu_text()
 
+    def _tell_notices(self) -> None:
+        """Say what lab.py put right on its own (0.44.5), after the click that led to it."""
+        for note in lab.take_notices():
+            QTimer.singleShot(0, lambda text=note: self._warn(text))
+
     def _refresh_menu_text(self) -> None:
+        self._tell_notices()
         label = hotkey_mod.describe(self.cfg["hotkey"])
         self.action_new.setText(f"New snip\t{label}")
         self.action_note.setText(
@@ -3276,7 +3282,7 @@ class ShadowSnipApp(QObject):
 
         result = custody.verify(folder)
         box = QMessageBox(QMessageBox.Icon.Information if result["chain_ok"] and not any(
-            r["status"] in ("changed", "missing") for r in result["rows"]) else QMessageBox.Icon.Warning,
+            r["status"] in ("changed", "missing", "gone", "not in the lab") for r in result["rows"]) else QMessageBox.Icon.Warning,
             "ShadowSnip", f"Evidence in lab '{folder.name}': {custody.summary_line(result)}.")
         lines = [f"{r['status']:>12}  {r['file']}  {r['sha256'] or ''}" for r in result["rows"]]
         lines += ["", f"Custody chain: {result['events']} events, last hash {result['last_hash'] or '-'}"]
@@ -3286,7 +3292,8 @@ class ShadowSnipApp(QObject):
         lines += ["", tsa.summary(folder)]
         if latest is not None:
             lines += ["To check its signature, save the token and run:", tsa.openssl_command(latest)]
-        box.setInformativeText("Changed means the file differs from what ShadowSnip last wrote; not "
+        box.setInformativeText("Gone means the chain has a file that is neither in the lab's list nor on disk. "
+                               "Changed means the file differs from what ShadowSnip last wrote; not "
                                "recorded means it is from before 0.43.0 or was added by hand. The last "
                                "hash, kept somewhere else, pins the chain as it is now.\n\n"
                                + tsa.summary(folder))

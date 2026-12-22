@@ -1140,6 +1140,15 @@ strip always agree, and `set_rows` re-marks after every refresh. With focus
 (ClickFocus) the arrow keys emit `select_requested`, which selects in the
 list and comes back as a mark, without copying; Enter copies the marked file.
 
+**A record that cannot be read** (0.44.5): `lab._load_state` tells apart a
+record that is not there (`{}`), one that is busy (`_Unread`, which shows as
+empty but which `_save_state` refuses) and one that is damaged
+(`_recover_state`: set aside, `lab.json.bak` put back, a notice for
+`app._tell_notices`). `custody` and `tsa` likewise only start a file when it
+is missing, never when it is unreadable. `storage.read_with_retry` waits out
+an antivirus. `custody.verify` also reports files the chain has and the lab
+does not.
+
 **The main button** (`dialogs.py`, 0.44.3): a dialog calls
 `enter_presses(self, button)` after its layout is complete. setDefault(True)
 before that is lost, and Qt gives Enter to the first button instead.
@@ -1470,8 +1479,14 @@ the rule can be tested without either.
 
 **The hook callback records, the event loop acts.** Windows silently unhooks a
 low-level hook whose callback overruns `LowLevelHooksTimeout`, so
-`_on_mouse_event` stores two coordinates and returns. Everything else happens
-from `QTimer.singleShot`, after the callback has already returned. The
+`_on_mouse_event` emits a queued signal with the coordinates and returns, and
+everything else happens on the GUI thread. The hook is installed by
+`_HookThread`, which only waits for it (0.44.6): Windows calls a low-level
+hook on the thread that installed it and holds the pointer until it answers,
+so a hook on the GUI thread slowed the pointer everywhere while ShadowSnip
+painted or saved. The one decision made inside the callback is whether a
+middle-click is swallowed, so `_middle_pastes` touches Win32 and plain
+attributes, never Qt. The
 callback object is kept on the instance as well, since a garbage-collected
 ctypes callback takes the process with it.
 

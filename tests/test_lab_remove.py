@@ -218,7 +218,7 @@ def _fail_writes_to(monkeypatch, name):
 
     real = storage.write_atomic
 
-    def write(path, data):
+    def write(path, data, **_k):
         if Path(path).name == name:
             raise OSError("disk full")
         return real(path, data)

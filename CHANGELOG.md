@@ -1,6 +1,62 @@
 # Changelog
 
-## Latest: 0.44.4
+## Latest: 0.44.6
+
+Speed: the pointer could slow down over ShadowSnip, and at times everywhere.
+
+**Fixed**: the preview scaled the whole snip again on nearly every movement of
+the pointer over it, because of a one-pixel rounding difference. It is now
+scaled once, and with Select, the arrows and shapes, or no tool, moving over
+the snip repaints nothing at all.
+
+**Fixed**: with Copy on select on, Windows asks ShadowSnip about every mouse
+movement on the computer and holds the pointer until it answers. That was
+done by the same thread that draws the window and saves snips, so the pointer
+waited for those. It now has a thread of its own.
+
+**Changed**: with middle-click paste on, a program that is slow to say where
+its text box is gets asked less often.
+
+**Changed**: `lab.md`, `lab.json.bak` and the latest-snip file no longer wait
+for the disk on each snip, as they can be made again. Evidence, `lab.json` and
+the chain of custody still do.
+
+## 0.44.5
+
+Fixes from attacking ShadowSnip in a sandbox: files busy or damaged at the
+wrong moment, the app killed while saving, evidence tampered with, hostile
+and garbled scan files, and random clicking.
+
+**Fixed: a lab could lose its notes, captions, sections and findings.** If
+`lab.json` could not be read for an instant (an antivirus or a sync client
+such as OneDrive holding it), ShadowSnip took the lab for an empty one, and
+the next snip, note, or just starting the lab, wrote a blank record over it.
+The pictures were never touched. Reading now waits for the file as writing
+has since 0.14.0, and a record that still cannot be read is never written
+over: the change is refused with "Try again in a moment".
+
+**Added**: `lab.json.bak`, the record before the last change (encrypted in an
+encrypted lab). If `lab.json` is damaged it is put back from there, the
+damaged file is kept beside it, and a message says so.
+
+**Fixed**: the chain of custody and the kept timestamps could be started
+over in the same way. They now never are.
+
+**Fixed**: Verify evidence said nothing when a snip was deleted from the
+folder together with its line in `lab.json`. It now reports it as **gone**
+(or **not in the lab** if the file is still there), and a missing
+`custody.jsonl` is a broken chain rather than an intact one.
+
+**Fixed**: files are flushed to the disk before they replace the old one, so
+a power cut cannot leave an empty file. Temp files a crash leaves behind are
+cleared when the lab starts.
+
+**Fixed**: odd ports, addresses and value types in Nuclei files, garbled
+timestamp replies and impossible numbers in the settings file gave an error
+or stopped ShadowSnip starting. A damaged settings file is kept as
+`config-damaged.json`.
+
+## 0.44.4
 
 **Fixed**: tables in the Word export had columns of equal width, so finding
 names broke mid-word while the number column stood half empty. Every table

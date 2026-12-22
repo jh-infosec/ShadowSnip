@@ -83,6 +83,7 @@ Chrome or Edge, VS Code, Burp Suite, a terminal, Notepad and Word.
 
 | Do | What should happen |
 | --- | --- |
+| Windows, Copy on select on: move the pointer in circles over the preview, and again while snipping a full screen (0.44.6) | The pointer never slows or sticks |
 | Select a command in a terminal, Notepad and Chrome | It is on the clipboard and in the Copied list; nothing typed into the program |
 | Select text in a password manager | Nothing copied |
 | Windows, **Read selections with** set to UI Automation only | Programs Diagnostics says it can read still copy; others do not, and nothing is typed |

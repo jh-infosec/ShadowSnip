@@ -76,7 +76,7 @@ def test_start_trims_surrounding_whitespace(cfg):
 
 
 def test_start_reports_when_the_protective_gitignore_cannot_be_written(cfg, monkeypatch):
-    def fail(path, data):
+    def fail(path, data, **_k):
         if path.name == lab.GITIGNORE_NAME:
             raise OSError("disk full")
         return path
@@ -198,7 +198,7 @@ def test_a_caption_write_failure_is_reported(cfg, monkeypatch):
     _start(cfg)
     path = lab.save(b"image", "png", cfg)
 
-    def fail(path, data):
+    def fail(path, data, **_k):
         raise OSError("disk full")
 
     monkeypatch.setattr(lab.storage, "write_atomic", fail)

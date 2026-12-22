@@ -81,19 +81,28 @@ def _raw(folder) -> str:
 
     try:
         return vault.read_text(Path(folder) / NAME)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return ""
+
+
+def unreadable(folder) -> str:
+    """Why the chain is there but cannot be read, or "" (0.44.5)."""
+    try:
+        _raw(folder)
+        return ""
+    except (OSError, ValueError) as exc:
+        return str(exc) or type(exc).__name__
 
 
 def read(folder) -> list[dict]:
     """The chain's records, in order ([] when there is none, or the lab is locked)."""
-    import vault
-
-    path = Path(folder) / NAME
     try:
-        text = vault.read_text(path)
+        return _parse(_raw(folder))
     except (OSError, ValueError):
         return []
+
+
+def _parse(text: str) -> list[dict]:
     out = []
     for line in text.splitlines():
         line = line.strip()
@@ -140,7 +149,11 @@ def record(folder, filename: str, event: str, data: bytes | None = None, path: P
             size = target.stat().st_size if digest else None
         except OSError:
             size = None
-    chain = read(folder)
+    try:
+        existing = _raw(folder)
+    except (OSError, ValueError):
+        return None   # 0.44.5: busy or damaged is not empty: starting over would destroy the chain
+    chain = _parse(existing)
     previous = next((r.get("hash") for r in reversed(chain) if r.get("hash")), GENESIS)
     host, user = _who()
     when = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -151,7 +164,6 @@ def record(folder, filename: str, event: str, data: bytes | None = None, path: P
         entry["note"] = note[:300]
     entry["hash"] = _line_hash(entry)
     # The lines already there are kept exactly as they are, broken ones too.
-    existing = _raw(folder)
     if existing and not existing.endswith("\n"):
         existing += "\n"
     try:
@@ -206,9 +218,13 @@ def verify(folder, files=None) -> dict:
     folder = Path(folder)
     chain = read(folder)
     problems = chain_problems(chain)
+    why = unreadable(folder)
+    if why:
+        problems = [f"the chain cannot be read ({why})"]
     latest = latest_by_file(chain)
     first = first_by_file(chain)
-    if files is None:
+    whole = files is None
+    if whole:
         state = lab._load_state(folder)
         files = []
         for entry in state.get("entries", []):
@@ -240,6 +256,18 @@ def verify(folder, files=None) -> dict:
             status = "changed"
         rows.append({"file": name, "status": status, "sha256": last.get("sha256") or "",
                      "captured": first[name].get("utc", ""), "event": last.get("event", "")})
+    if whole:
+        # 0.44.5: evidence the chain knows and the lab's list does not. Deleting a
+        # snip and its line in lab.json used to pass without a word.
+        listed = set(files)
+        for name, last in latest.items():
+            if name and name not in listed and last.get("event") != "removed":
+                path = folder / name
+                rows.append({"file": name, "status": "not in the lab" if path.exists() else "gone",
+                             "sha256": last.get("sha256") or "", "captured": first[name].get("utc", ""),
+                             "event": last.get("event", "")})
+    if rows and not chain and not why:
+        problems = ["there is no chain: custody.jsonl is missing or empty"]
     return {
         "chain_ok": not problems,
         "problems": problems,
@@ -253,7 +281,7 @@ def summary_line(result: dict) -> str:
     counts: dict[str, int] = {}
     for row in result["rows"]:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
-    order = ("unchanged", "changed", "missing", "not recorded", "removed")
+    order = ("unchanged", "changed", "missing", "gone", "not in the lab", "not recorded", "removed")
     parts = [f"{counts[k]} {k}" for k in order if counts.get(k)]
     chain = "chain intact" if result["chain_ok"] else "CHAIN BROKEN: " + "; ".join(result["problems"][:3])
     return f"{', '.join(parts) or 'no evidence'}; {chain}"

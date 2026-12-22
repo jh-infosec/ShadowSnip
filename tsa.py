@@ -204,7 +204,10 @@ def _generalized(body: bytes) -> str:
 
 def check(reply: bytes, digest: bytes, nonce: int) -> dict:
     """The parsed reply, or TsaError if it does not grant a timestamp of exactly this digest and nonce."""
-    parsed = parse_reply(reply)
+    try:
+        parsed = parse_reply(reply)
+    except (ValueError, IndexError) as exc:   # 0.44.5: cut or garbled in a way read_tlv does not see
+        raise TsaError("the reply is not a timestamp ShadowSnip can read") from exc
     if parsed["status"] not in (0, 1):
         raise TsaError(f"the TSA refused: {parsed['status_text']}" + (f" ({parsed['why']})" if parsed["why"] else ""))
     tst = parsed["tst"]
@@ -289,8 +292,10 @@ def timestamp_chain(folder, url: str = DEFAULT_URL, opener=None) -> dict:
         import vault
 
         existing = vault.read_text(folder / NAME)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         existing = ""
+    except (OSError, ValueError) as exc:
+        raise TsaError(f"the timestamps already kept could not be read ({exc}), so none was added") from exc
     if existing and not existing.endswith("\n"):
         existing += "\n"
     storage.write_atomic(folder / NAME, (existing + json.dumps(entry, sort_keys=True) + "\n").encode("utf-8"))

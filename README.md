@@ -1584,6 +1584,11 @@ It is tamper-evident, not tamper-proof. In an encrypted lab the chain is
 encrypted too, and the hashes are of the pictures, so they match a copy made
 after unlocking. **Keep a chain of custody** in Settings > Labs turns it off.
 
+Verify also lists files the chain knows but the lab does not (0.44.5): **gone**
+if the file was deleted outside ShadowSnip along with its entry, **not in the
+lab** if only the entry was. Someone who can edit `custody.jsonl` can still cut
+lines off its end; a trusted timestamp shows that, so take one when it matters.
+
 ### Trusted timestamps (0.44.0)
 
 The chain's times come from your computer's clock, which its owner can set.

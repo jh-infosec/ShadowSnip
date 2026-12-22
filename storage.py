@@ -51,12 +51,48 @@ def replace_with_retry(source, target, attempts: int = REPLACE_ATTEMPTS, wait: f
             sleep(wait * (attempt + 1))
 
 
-def write_atomic(path: Path, data: bytes, plain: bool = False) -> Path:
+def read_with_retry(path, attempts: int = REPLACE_ATTEMPTS, wait: float = REPLACE_WAIT, sleep=None) -> bytes:
+    """A file's bytes, tried again for a moment when Windows says it is in use (0.44.5).
+
+    The writing side has done this since 0.14.0. The reading side did not, and
+    a record that could not be read for an instant was taken for an empty one.
+    """
+    import time
+
+    sleep = sleep or time.sleep
+    for attempt in range(attempts):
+        try:
+            return Path(path).read_bytes()
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            sleep(wait * (attempt + 1))
+    raise OSError(f"{path} could not be read")  # not reached
+
+
+def clean_leftovers(folder, older_than: float = 60.0) -> int:
+    """Delete write_atomic's temp files that a crash or a power cut left in `folder` (0.44.5)."""
+    import time
+
+    count = 0
+    for path in Path(folder).glob("tmp*.tmp"):
+        try:
+            if path.is_file() and time.time() - path.stat().st_mtime > older_than:
+                path.unlink()
+                count += 1
+        except OSError:
+            pass
+    return count
+
+
+def write_atomic(path: Path, data: bytes, plain: bool = False, durable: bool = True) -> Path:
     """Write a whole file at once: a temp file beside it, then a rename.
 
     Inside an encrypted lab (0.16.0) the bytes are encrypted first, and a
     locked one refuses the write (vault.guard). `plain=True` is for a file
     the user asked to have readable, such as an export, and skips that.
+    `durable=False` is for a file that can be made again (0.44.6): it is not
+    pushed to the disk before the rename, which takes most of a save's time.
     """
     path = Path(path)
     if not plain:
@@ -68,6 +104,9 @@ def write_atomic(path: Path, data: bytes, plain: bool = False) -> Path:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
+            fh.flush()
+            if durable:
+                os.fsync(fh.fileno())   # 0.44.5: on the disk before the rename, or a power cut leaves it empty
         replace_with_retry(tmp, path)
     except OSError:
         if os.path.exists(tmp):
@@ -82,7 +121,7 @@ def save_latest(data: bytes, ext: str, cfg: dict) -> Path:
     target = folder / f"{cfg['latest_name']}.{ext}"
     # Write first. If this fails, the previous latest file, whatever its
     # format, is still there; removing it beforehand would leave neither.
-    path = write_atomic(target, data)
+    path = write_atomic(target, data, durable=False)
     # Only now drop stale siblings, so switching format does not leave two
     # 'latest' files.
     for other in folder.glob(f"{cfg['latest_name']}.*"):

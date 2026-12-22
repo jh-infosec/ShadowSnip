@@ -91,6 +91,7 @@ from pathlib import Path
 import storage
 
 STATE_NAME = "lab.json"
+BACKUP_NAME = "lab.json.bak"   # the record before the last change (0.44.5)
 INDEX_NAME = "lab.md"
 GITIGNORE_NAME = ".gitignore"
 # Where a removed snip goes. Inside the lab, so it travels with it and is
@@ -257,6 +258,7 @@ def start(cfg: dict, name: str) -> Path:
         # Reading it would give nothing, and a blank record must not be
         # written over the encrypted one (the write would be refused anyway).
         raise LabError(f"'{name}' is an encrypted lab: unlock it with its password first.")
+    storage.clean_leftovers(target)
     state = _load_state(target)
     if not state:
         state = _blank_state(name)
@@ -2035,30 +2037,109 @@ def _next_note_id(state: dict) -> str:
     return f"n{highest + 1:03d}"
 
 
+class _Unread(dict):
+    """What `_load_state` gives for a record that is there but could not be read (0.44.5).
+
+    It looks like an empty lab to anything that only shows it, but it is true
+    (so `or _blank_state()` does not swap it for a new one) and `_save_state`
+    refuses it: a lab must never be replaced by a blank one because its record
+    was busy when it was asked for.
+    """
+
+    def __init__(self, name: str, why: str):
+        super().__init__(_blank_state(name))
+        self.why = why
+
+    def __bool__(self) -> bool:
+        return True
+
+
+_notices: list[str] = []
+
+
+def take_notices() -> list[str]:
+    """What was put right on its own since the last call, for the app to tell the user."""
+    found = list(_notices)
+    _notices.clear()
+    return found
+
+
 def _load_state(target: Path) -> dict:
     import vault
 
+    path = target / STATE_NAME
     try:
         # Decrypted when the lab is encrypted (0.16.0). A locked lab reads as
         # empty; writing to it is refused (vault.guard), so that cannot
         # overwrite anything.
-        state = json.loads(vault.read_text(target / STATE_NAME))
-    except (OSError, ValueError):
+        state = json.loads(vault.read_text(path))
+        if not isinstance(state, dict):
+            raise ValueError("not a lab record")
+        return state
+    except (FileNotFoundError, NotADirectoryError, vault.Locked):
         return {}
-    return state if isinstance(state, dict) else {}
+    except (ValueError, vault.Damaged) as exc:
+        return _recover_state(target, exc)
+    except OSError as exc:
+        return _Unread(target.name, str(exc))
+
+
+def _recover_state(target: Path, problem: Exception) -> dict:
+    """lab.json is damaged: keep it aside, and go back to the copy from the save before (0.44.5)."""
+    import vault
+
+    path, kept = target / STATE_NAME, None
+    try:
+        state = json.loads(vault.read_text(target / BACKUP_NAME))
+        if not isinstance(state, dict):
+            state = None
+    except (OSError, ValueError):
+        state = None
+    try:
+        for number in range(1, 1000):
+            aside = target / f"lab-damaged-{number}.json"
+            if not aside.exists():
+                storage.replace_with_retry(path, aside)
+                kept = aside.name
+                break
+        if kept is None:
+            raise OSError("too many damaged copies in the folder")
+        if state is not None:
+            storage.write_atomic(path, json.dumps(state, indent=2).encode("utf-8"))
+    except OSError as exc:
+        return _Unread(target.name, f"it is damaged ({problem}), and could not be put right: {exc}")
+    if state is None:
+        _notices.append(f"The record of lab '{target.name}' was damaged and there is no earlier copy. The snips are "
+                        f"still in its folder; the damaged record is kept there as {kept}.")
+        return {}
+    _notices.append(f"The record of lab '{target.name}' was damaged. It was put back from the copy before the last "
+                    f"change, so check the last thing you did. The damaged one is kept as {kept}.")
+    return state
 
 
 def _save_state(target: Path, state: dict, cfg: dict) -> None:
     """Persist the record and its rendered index, or report the exact failure."""
+    if isinstance(state, _Unread):
+        raise LabError(f"{STATE_NAME} could not be read just now ({state.why}), so nothing was written over it. "
+                       "Try again in a moment.")
+    path = target / STATE_NAME
     try:
-        storage.write_atomic(
-            target / STATE_NAME, json.dumps(state, indent=2).encode("utf-8")
-        )
+        if path.exists():
+            # As it is on disk, so still encrypted in an encrypted lab. guard()
+            # first: a locked one takes no writes, not even of its own bytes.
+            import vault
+
+            vault.guard(target / BACKUP_NAME, b"")
+            storage.write_atomic(target / BACKUP_NAME, storage.read_with_retry(path), plain=True, durable=False)
+    except OSError:
+        pass   # no spare copy this time; the save itself matters more
+    try:
+        storage.write_atomic(path, json.dumps(state, indent=2).encode("utf-8"))
     except OSError as exc:
         raise LabError(f"could not update {STATE_NAME}: {exc}") from exc
     try:
         storage.write_atomic(
-            target / INDEX_NAME, render_index(state).encode("utf-8")
+            target / INDEX_NAME, render_index(state).encode("utf-8"), durable=False
         )
     except OSError as exc:
         raise LabError(
