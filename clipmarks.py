@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from dialogs import enter_presses
 import skins
 from annotate import AnnotationDoc, AnnotCanvas, AnnotToolbar
 
@@ -244,7 +245,6 @@ class ClipMarkupDialog(QDialog):
         self.btn_remove.setVisible(bool(existing))
         self.btn_save = QPushButton("Save marks")
         self.btn_save.setObjectName("Primary")
-        self.btn_save.setDefault(True)
         self.btn_save.clicked.connect(self.accept)
 
         when = QHBoxLayout()
@@ -269,6 +269,7 @@ class ClipMarkupDialog(QDialog):
         layout.addWidget(self.canvas, 1)
         layout.addLayout(when)
         layout.addLayout(row)
+        enter_presses(self, self.btn_save)
         self._sync()
 
     def _on_prefs(self, prefs: dict) -> None:

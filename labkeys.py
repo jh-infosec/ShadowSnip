@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dialogs import enter_presses
 import vault
 
 
@@ -114,7 +115,6 @@ class StartLabDialog(QDialog):
         self.note = _hint("")
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_start = buttons.addButton("Start", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.btn_start.setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
@@ -126,6 +126,7 @@ class StartLabDialog(QDialog):
         layout.addWidget(self.passwords)
         layout.addWidget(self.note)
         layout.addWidget(buttons)
+        enter_presses(self, self.btn_start)
         for signal in (self.name.textChanged, self.encrypt.toggled,
                        self.passwords.password.textChanged, self.passwords.again.textChanged):
             signal.connect(self._sync)
@@ -198,7 +199,6 @@ class UnlockDialog(QDialog):
         self.error = _error()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_unlock = buttons.addButton("Unlock", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.btn_unlock.setDefault(True)
         buttons.accepted.connect(self._attempt)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
@@ -209,6 +209,7 @@ class UnlockDialog(QDialog):
         layout.addWidget(self.use_recovery, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.error)
         layout.addWidget(buttons)
+        enter_presses(self, self.btn_unlock)   # 0.44.3: Enter used to press Use the recovery key
         self.password.setFocus()
 
     def showEvent(self, event):

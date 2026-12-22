@@ -641,8 +641,10 @@ class ShadowSnipApp(QObject):
         if where:
             state += f", filing under {where}"
 
-        # Starting a lab while looking at a snip means that snip belongs in it.
-        if self.preview.isVisible() and self._last_disk is not None:
+        # Starting a lab while looking at a snip means that snip belongs in it,
+        # unless a lab has it already (0.44.3). It used to be filed again: twice
+        # over in a lab that was resumed, and one lab's evidence into another's.
+        if self.preview.isVisible() and self._last_disk is not None and "lab" not in self._snip_paths:
             self._file_current_snip_into_lab()
 
         self.tray.showMessage(
@@ -808,6 +810,8 @@ class ShadowSnipApp(QObject):
         name = lab.active_name(self.cfg)
         total = lab.count(self.cfg)
         folder = lab.active_folder(self.cfg)
+        if self._lab_unlocked_and_encrypted():
+            self.preview.hide_for_lock()   # 0.44.3: as locking does; its snip used to stay on screen
         lab.stop(self.cfg)
         vault.lock(folder)   # an encrypted lab's key is forgotten as it stops
         self._last_lab_file = ""
@@ -2970,6 +2974,7 @@ class ShadowSnipApp(QObject):
         self._last_lab_file = poster_path.name if in_lab else ""
         self._last_history_file = "" if in_lab else poster_path.name
         self._snip_paths = {}
+        self._last_disk = None   # 0.44.3: or starting a lab files the snip before this clip
         if self.cfg["show_preview"]:
             from PySide6.QtGui import QImage
 

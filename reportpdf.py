@@ -43,12 +43,14 @@ import html
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QMarginsF, QRectF, QSizeF, Qt, QUrl
 from PySide6.QtGui import (
+    QAbstractTextDocumentLayout,
     QColor,
     QFont,
     QImage,
     QPageLayout,
     QPageSize,
     QPainter,
+    QPalette,
     QPdfWriter,
     QTextDocument,
 )
@@ -367,6 +369,27 @@ def _document(font: QFont, width: float, page_height: float) -> QTextDocument:
     return document
 
 
+def draw_page(document: QTextDocument, painter: QPainter, clip: QRectF) -> None:
+    """Draw one page's worth of a document in the report's own ink.
+
+    0.44.3: not QTextDocument.drawContents. That takes the colour of any text
+    without one of its own from the application's palette (the style sheet's
+    `body` rule does not reach it), and in Windows' dark mode that is white:
+    the report came out white on white, there but invisible.
+    """
+    context = QAbstractTextDocumentLayout.PaintContext()
+    palette = context.palette
+    for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText):
+        palette.setColor(role, QColor(_INK))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#ffffff"))
+    context.palette = palette
+    context.clip = clip
+    painter.save()
+    painter.setClipRect(clip, Qt.ClipOperation.IntersectClip)
+    document.documentLayout().draw(painter, context)
+    painter.restore()
+
+
 def to_pdf(data: dict) -> bytes:
     """The report as PDF bytes. Needs a running QGuiApplication (ShadowSnip always has one)."""
     payload = QByteArray()
@@ -427,7 +450,7 @@ def to_pdf(data: dict) -> bytes:
                 painter.save()
                 painter.setClipRect(QRectF(0, 0, width, page_height))
                 painter.translate(0, drop - page * page_height)
-                part.drawContents(painter, QRectF(0, page * page_height, width, page_height))
+                draw_page(part, painter, QRectF(0, page * page_height, width, page_height))
                 painter.restore()
                 if not footed:
                     continue

@@ -1,6 +1,30 @@
 # Changelog
 
-## Latest: 0.44.2
+## Latest: 0.44.3
+
+Four faults found by running TESTING.md on Windows 11 in dark mode.
+
+**Fixed: PDF reports came out white on white in dark mode.** Titles, the
+contents, finding names and descriptions were in the file but invisible,
+because the text without a colour of its own took the system theme's. The
+report is now always drawn in its own ink. **Look again at any PDF exported
+from a dark-mode desktop**, and export it again if text is missing. Web page
+and Word exports do not use the theme.
+
+**Fixed: starting a lab filed the snip on screen into it even when another
+lab already had it**, so one lab's evidence could be copied into another's,
+and resuming a lab filed its last snip twice. Only a snip no lab has is filed
+now. A clip on screen no longer lets the snip before it be filed either.
+
+**Fixed: Enter in the Unlock box pressed "Use the recovery key instead"**
+rather than Unlock. Enter now presses the main button there, and the export,
+output, note, clip marks and Quick redact dialogs are set the same way
+(dialogs.py).
+
+**Fixed**: stopping an encrypted lab left its last snip on the screen. It is
+taken off, as it already was when a lab locks.
+
+## 0.44.2
 
 Fixes from importing genuine Burp, Nuclei, OpenVAS and Nmap reports (the
 public ones in DefectDojo's test suite) rather than made-up samples.

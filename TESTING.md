@@ -63,8 +63,12 @@ the buttons and tray menu.
 | Start a lab, set a section, snip three times, add a caption and a note | `lab.md` shows them numbered under the section |
 | Type a note in the box under the picture, change section, send it (0.40.0) | The note lands in the section you started it in |
 | Export as web page, Word and PDF | All three open; snips in order; captions under them |
+| The PDF again, with Windows (or the desktop) in dark mode (0.44.3) | Titles, contents and descriptions all readable, dark on white |
+| Stop a lab with its snip on screen, start another (0.44.3) | The new lab is empty; resuming the first does not file the snip again |
 | Set **Stop a lab after** to 1 hour, leave it (0.40.0) | The lab stops with a tray message; nothing is lost |
-| Encrypt a lab, lock it, unlock it | The folder holds only `.enc` files while locked; everything is back after |
+| Encrypt a lab, lock it, unlock it | The files in the folder cannot be opened while locked; everything is back after |
+| In the Unlock box, a wrong password then Enter; the right one then Enter (0.44.3) | "That password does not open this lab"; then it opens |
+| Stop an encrypted lab (0.44.3) | Its snip leaves the screen |
 | Windows: **Try unlocking** in Diagnostics, then turn on Hello for a lab | The Hello prompt comes to the front; the lab opens with your face, fingerprint or PIN |
 | Linux: keyring unlock for a lab, with and without **Ask for the keyring password at every unlock** (0.41.0, 0.42.0) | Without: opens with no prompt. With: asks each time. Switching the setting offers to move existing labs |
 | Click a thumbnail in the strip under the picture, then move the mouse away (0.44.0) | Its blue frame stays |

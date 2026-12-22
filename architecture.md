@@ -8,6 +8,7 @@ Flat modules at the repo root; every module imports by bare name.
 main.py              entry point, DPI awareness, single-instance guard,
                      --snip / --note / --tray / --show, telling a login start
                      from a start by hand, Wayland note and XWayland
+dialogs.py           which button Enter presses in a dialog (0.44.3)
 profiles.py          --profile <folder>: a separate config, snips and instance lock (0.44.0)
 app.py               tray icon, snip pipeline, settings plumbing
 config.py            defaults, load/save, sanitising
@@ -1138,6 +1139,14 @@ copies; the snip list's `selection_changed` marks the strip too, so list and
 strip always agree, and `set_rows` re-marks after every refresh. With focus
 (ClickFocus) the arrow keys emit `select_requested`, which selects in the
 list and comes back as a mark, without copying; Enter copies the marked file.
+
+**The main button** (`dialogs.py`, 0.44.3): a dialog calls
+`enter_presses(self, button)` after its layout is complete. setDefault(True)
+before that is lost, and Qt gives Enter to the first button instead.
+
+**PDF ink** (0.44.3): `reportpdf.draw_page` draws through the document layout
+with a palette of its own. `QTextDocument.drawContents` uses the
+application's, which is white text in dark mode.
 
 **Merging scan results** (0.44.2): every parser in `scanimport.py` files one
 finding per host and name, and hands a repeat to `_merge`, which lists the

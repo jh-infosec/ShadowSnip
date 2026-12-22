@@ -44,6 +44,9 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [x] Burp, Nuclei and OpenVAS imports from genuine reports (22 Dec 2026):
       21 public ones from DefectDojo's test suite, checked against a
       separate count of each file. It found the faults fixed in 0.44.2.
+- [x] Hand pass on Windows 11 in dark mode, 0.44.2 (22 Dec 2026): imports,
+      markup, redaction, the three exports and an encrypted lab. It found the
+      four faults fixed in 0.44.3.
 - [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.

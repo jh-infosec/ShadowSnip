@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from dialogs import enter_presses
 import ocr
 
 # Matches listed per kind before "and N more".
@@ -80,10 +81,10 @@ class QuickRedactDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_hide = buttons.addButton("Hide them", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.btn_hide.setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        enter_presses(self, self.btn_hide)
         for box in self.checks.values():
             box.toggled.connect(self._sync)
         self._sync()

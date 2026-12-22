@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dialogs import enter_presses
 import cvss
 import lab
 
@@ -452,11 +453,11 @@ class ExportDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_export = buttons.addButton("Export...", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.btn_export.setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addSpacing(6)
         layout.addWidget(buttons)
+        enter_presses(self, self.btn_export)
 
     def values(self) -> tuple[str, str]:
         fmt = next(key for key, button in self.format_buttons.items() if button.isChecked())
@@ -666,7 +667,6 @@ class OutputDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_file = buttons.addButton("File it", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.btn_file.setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         self.output.textChanged.connect(self._sync)
@@ -681,6 +681,7 @@ class OutputDialog(QDialog):
         layout.addWidget(self.attach)
         layout.addWidget(hint)
         layout.addWidget(buttons)
+        enter_presses(self, self.btn_file)
 
     def _sync(self) -> None:
         self.btn_file.setEnabled(bool(self.output.toPlainText().strip()))
@@ -736,7 +737,6 @@ class NoteDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
-        self.btn_save.setDefault(True)
         self.btn_remove = buttons.addButton("Remove note", QDialogButtonBox.ButtonRole.DestructiveRole)
         self.btn_remove.clicked.connect(self._remove)
         buttons.accepted.connect(self.accept)
@@ -754,6 +754,7 @@ class NoteDialog(QDialog):
         layout.addWidget(self.text, 1)
         layout.addWidget(hint)
         layout.addWidget(buttons)
+        enter_presses(self, self.btn_save)
         self.text.setFocus()
 
     def _sync(self) -> None:
