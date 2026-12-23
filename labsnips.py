@@ -187,7 +187,10 @@ class ThumbCache:
         pixmap = QPixmap.fromImage(image) if not image.isNull() else QPixmap()
         if not pixmap.isNull():
             pixmap.setDevicePixelRatio(ratio)
-        self._cache[key] = (stamp, pixmap)
+        if not pixmap.isNull():
+            # 0.44.8: a picture of a locked lab reads as none. Remembering that
+            # left the recent strip blank after the lab was unlocked.
+            self._cache[key] = (stamp, pixmap)
         return pixmap
 
     def keep_only(self, paths) -> None:

@@ -245,7 +245,11 @@ class ShadowSnipApp(QObject):
         # Only when a lab was running at start: a timer left pending on an app
         # with no lab would otherwise ask about whatever lab it has later.
         if lab.active_folder(self.cfg) is not None:
-            QTimer.singleShot(0, self._unlock_active_lab_at_start)
+            # 0.44.8: after the window has come up. The password box used to open
+            # first, and the window then covered it and took no clicks.
+            QTimer.singleShot(self.ASK_AT_START_MS, self._unlock_active_lab_at_start)
+
+    ASK_AT_START_MS = 250
 
     # -- tray --------------------------------------------------------------
     def _build_menu(self) -> None:
@@ -569,6 +573,12 @@ class ShadowSnipApp(QObject):
             return
         self._refresh_snip_list()
         self.preview.open_window()
+        # 0.44.8: a question already open stays on top. Behind the window it
+        # could not be seen, and the window would answer to nothing.
+        waiting = QApplication.activeModalWidget()
+        if waiting is not None:
+            waiting.raise_()
+            waiting.activateWindow()
 
     def _open_save_folder(self) -> None:
         target = lab.active_folder(self.cfg)

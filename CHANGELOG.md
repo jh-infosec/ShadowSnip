@@ -1,6 +1,20 @@
 # Changelog
 
-## Latest: 0.44.7
+## Latest: 0.44.8
+
+Fixes from using the built .exe by hand in a Windows sandbox.
+
+**Fixed: ShadowSnip could seem frozen at start with an encrypted lab
+running.** The password box opened first and the main window then covered it.
+The window now comes up first, with the box on top of it.
+
+**Fixed**: the recent strip stayed blank after unlocking a lab that was
+locked when ShadowSnip started.
+
+**Fixed**: narrow columns in the Word export's tables broke their headings
+mid-word ("Wha t").
+
+## 0.44.7
 
 Speed again, and one bad character. Found by running ShadowSnip on Windows
 code in a sandbox and timing it from another program.

@@ -677,9 +677,10 @@ def summary_title(item: dict) -> str:
 
 def column_shares(columns, rows) -> list[float]:
     """How much of the page each column of a table gets, from its longest text (0.44.4). Adds up to 1."""
-    longest = [max([len(str(name))] + [len(str(row[i])) for row in rows if i < len(row)])
+    # The heading is bold and larger than the text under it, so it counts for more (0.44.8).
+    longest = [max([len(str(name)) + 5] + [len(str(row[i])) for row in rows if i < len(row)])
                for i, name in enumerate(columns)]
-    weights = [min(max(n, 6), 40) for n in longest]
+    weights = [min(max(n, 9), 40) for n in longest]
     return [w / sum(weights) for w in weights]
 
 
