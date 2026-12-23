@@ -136,7 +136,7 @@ def test_the_tray_has_diagnostics(tmp_path, monkeypatch):
     monkeypatch.setattr(platforms.HotkeyManager, "register", lambda *a, **k: None)
     shadow = app_mod.ShadowSnipApp(QApplication.instance())
     try:
-        names = [a.text() for a in shadow.tray.contextMenu().actions()]
+        names = [a.text() for a in shadow.tools_menu.actions()]
         assert "Diagnostics..." in names
         shadow.open_diagnostics()
         assert shadow._diagnostics.isVisible()

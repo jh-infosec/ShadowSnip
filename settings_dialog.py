@@ -475,6 +475,12 @@ class SettingsDialog(QDialog):
 
         self.preview_check = QCheckBox("Show the preview window after a snip")
         self.preview_check.setChecked(cfg["show_preview"])
+        self.simple_check = QCheckBox("Simple view: everyday buttons only, the rest under More")
+        self.simple_check.setChecked(bool(cfg.get("simple_view", False)))
+        self.auto_copy_start = QCheckBox("Turn copy on select on when ShadowSnip starts")
+        self.auto_copy_start.setChecked(bool(cfg.get("auto_copy_at_start", False)))
+        self.auto_copy_start.setToolTip(
+            "Otherwise it is off after every restart, and you switch it on when you want it")
         self.recent_check = QCheckBox("Show the recent strip under the picture")
         self.recent_check.setChecked(bool(cfg.get("recent_strip", True)))
         self.recent_text_check = QCheckBox("Keep the last few copied texts there too")
@@ -640,6 +646,7 @@ class SettingsDialog(QDialog):
         appearance.addRow("Skin", skin_row)
         appearance.addRow("", self.skin_about)
         appearance.addRow("", self.skin_picture)
+        appearance.addRow(self.simple_check)
         appearance.addRow(self.preview_check)
         appearance.addRow(self.recent_check)
         appearance.addRow(self.recent_text_check)
@@ -698,6 +705,7 @@ class SettingsDialog(QDialog):
 
         copying = self._tab("Copy on select")
         copying.addRow(self.auto_copy_check)
+        copying.addRow(self.auto_copy_start)
         copying.addRow(self.auto_copy_double)
         copying.addRow(self.auto_copy_shift)
         copying.addRow(self.auto_copy_sync)
@@ -1219,6 +1227,8 @@ class SettingsDialog(QDialog):
         cfg["staging_clipboard"] = self.staging_clipboard.isChecked()
         cfg["show_preview"] = self.preview_check.isChecked()
         cfg["recent_strip"] = self.recent_check.isChecked()
+        cfg["simple_view"] = self.simple_check.isChecked()
+        cfg["auto_copy_at_start"] = self.auto_copy_start.isChecked()
         cfg["recent_text"] = self.recent_text_check.isChecked()
         cfg["update_check"] = self.update_check.isChecked()
         cfg["dim_opacity"] = self.dim.value()

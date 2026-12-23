@@ -36,6 +36,19 @@ the buttons and tray menu.
       `~/.config/shadowsnip` on Linux) and any lab you care about.
 - [ ] Open **Diagnostics...** and keep it open; the checks below add to it.
 
+## 0. A first start (both, 1.1.0)
+
+Use a new, empty `--profile` folder.
+
+| Do | What should happen |
+| --- | --- |
+| Start it | The simple view, with the Getting started guide in front |
+| **Take a snip** in the guide | The guide is not in the snip, comes back after it, and step 1 is ticked |
+| Click the box and press `Ctrl+V` | The snip appears in it; step 2 is ticked |
+| Start a lab, then export a report | Steps 3 and 4 are ticked |
+| Close it and start ShadowSnip again | No guide. The simple view is kept |
+| **More > Show all buttons**, then **Help > Simple view** | Every button, then the short bar again |
+
 ## 1. Snipping (both)
 
 | Do | What should happen |

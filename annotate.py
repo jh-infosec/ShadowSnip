@@ -3100,6 +3100,18 @@ HINTS = {
     "redact": "Redact: drag over what to hide. Esc or click it again to put it down.",
     "text": "Text: click a word or drag across several, then Ctrl+C. Shift adds more. Right-click to copy all.",
 }
+
+
+class _HintLabel(QLabel):
+    """One line that ends in dots when there is no room, with the rest in its tooltip (1.1.0)."""
+
+    def paintEvent(self, _event):
+        room = self.contentsRect()
+        shown = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, room.width())
+        self.setToolTip(self.text() if shown != self.text() else "")
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(room, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), shown)
 NO_SNIP_HINT = "Take a snip to mark it up."
 
 
@@ -3212,7 +3224,7 @@ class AnnotToolbar(QWidget):
         layout.addWidget(self.btn_redo)
 
         layout.addSpacing(10)
-        self.hint = QLabel(HINTS[None])
+        self.hint = _HintLabel(HINTS[None])
         self.hint.setObjectName("StripHint")
         self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addWidget(self.hint, 1)

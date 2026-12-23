@@ -6,7 +6,19 @@ writeup that follows. The next versions lean into that.
 This file has three parts: **Next**, what is **still open** by area, and
 what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
-## Next: confirming what 1.0 shipped with
+## Next: easier to use (1.2)
+
+1.1.0 brought the simple view, the Getting started guide, a shorter tray menu
+and clearer names. Still to do, in this order:
+
+- [ ] A search box in Settings, with rarely used options folded away.
+- [ ] A shortcuts screen on F1.
+- [ ] Empty screens that say what to do first.
+- [ ] Undo straight after removing a snip.
+- [ ] Watch someone who has never used ShadowSnip take a snip and export a
+      report, and fix wherever they stop.
+
+## Confirming what 1.0 shipped with
 
 1.0.0 came out on 23 December 2026. These work in tests but have not been
 confirmed by hand in every program or system named. Fixes come before

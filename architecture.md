@@ -31,7 +31,7 @@ lab.py               lab sessions: numbering, sections, notes, command output,
                      and moves
 report.py            exporting a lab: one model of the report, written as a
                      self-contained HTML page or a Word document (python-docx)
-report_dialogs.py    the Finding, File command output and Edit note dialogs
+report_dialogs.py    the Finding, Add command output and Edit note dialogs
 staging.py           copy on select clips kept in a lab for the report (0.33.0)
 stagingview.py       the Copied text window: file, copy or discard kept clips
 platforms.py         picks the Windows or Linux module for hotkeys and copy on
@@ -59,6 +59,7 @@ aicaption.py         caption suggestions from Ollama on this computer (0.43.0)
 timeline.py          the lab's events in time order: window, CSV, Markdown, appendix (0.43.0)
 pairs.py             before-and-after pictures from two snips (0.43.0)
 toast.py             the one-second clip confirmation near the cursor
+welcome.py           the Getting started guide, shown on a first start (1.1.0)
 preview.py           post-snip window
 annotate.py          marking up the snip: pen, highlighter, eraser, crop,
                      redaction, the Text tool, undo; the tool strip and its
@@ -1560,3 +1561,22 @@ thumbnails.
 Text is mended where it is written, not where it is typed: `_save_state` runs
 `whole_text` over the record (half surrogate pairs), and `report.model` runs
 `plain_text` (also terminal escapes and control characters, which XML refuses).
+
+## The simple view and the guide (1.1.0)
+
+`PreviewWindow.set_simple` only hides widgets. Every button it hides has an
+action in the **More** menu, which `app._fill_window_menus` fills with the same
+QActions the tray menu uses, so enabling and wording are kept in one place.
+`tests/test_friendly_110.py` fails if a hidden button has no entry there, or if
+an action made in `_build_menu` is in no tray menu.
+
+`main.py` decides what a first start is: no config file. `first_start` then
+sets `simple_view` and `guide_pending`; the defaults for both are off, which is
+how someone upgrading keeps the window they know. The guide opens from
+`show_window`, once, and never over another question.
+
+The guide is not modal and not an overlay. The app calls `mark()` from the
+places a snip, a lab or an export really happens, so it does not matter which
+button was used. `_guide_aside` hides it while a snip or clip is taken and
+looks every 300 ms for that to be over, rather than hooking each of the ways a
+snip can end.

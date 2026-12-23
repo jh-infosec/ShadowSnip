@@ -23,6 +23,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -78,7 +79,7 @@ QPushButton#Primary:hover { background: #1273da; }
 QPushButton#Primary:disabled { background: #1c2533; border-color: #26344a; color: #6c7a8c; }
 QToolButton#Delay {
     background: #2a2a31; color: #e6e6ec; border: 1px solid #3a3a44;
-    border-radius: 6px; padding: 4px 8px; font-size: 14px;
+    border-radius: 4px; padding: 6px 10px;
 }
 QToolButton#Delay:hover { background: #33333b; }
 QToolButton#Delay::menu-indicator { image: none; width: 0; }
@@ -203,7 +204,7 @@ class PreviewWindow(QWidget):
     section_move_under_requested = Signal(str)
     section_reparent_requested = Signal(str, str)
     output_requested = Signal(bool)
-    # 0.23.0: the Terminal sessions window.
+    # 0.23.0: the Terminal recordings window.
     sessions_requested = Signal()
     # The lab's copied text (0.33.0).
     staged_requested = Signal()
@@ -231,6 +232,8 @@ class PreviewWindow(QWidget):
         # after moving on to "Exploit" still lands in "Recon".
         self._note_started_in = None
         self._edit_pending = False
+        self._simple = False
+        self._notes_live = False
         self.setObjectName("Root")
         import profiles
 
@@ -370,7 +373,7 @@ class PreviewWindow(QWidget):
         # up a tooltip, which vanish the moment ShadowSnip is clicked.
         self.btn_delay = QToolButton()
         self.btn_delay.setObjectName("Delay")
-        self.btn_delay.setText("\u23f1")
+        self.btn_delay.setText("Timer")
         self.btn_delay.setToolTip("Snip after a delay, to catch a menu or a tooltip")
         self.btn_delay.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         delay_menu = QMenu(self.btn_delay)
@@ -380,7 +383,7 @@ class PreviewWindow(QWidget):
         self.btn_delay.setMenu(delay_menu)
         self.btn_record = QToolButton()
         self.btn_record.setObjectName("Delay")
-        self.btn_record.setText("\u23fa")
+        self.btn_record.setText("Record")
         self.btn_record.setToolTip("Record a video clip of an area (the clip hotkey stops it)")
         self.btn_record.clicked.connect(self.record_requested.emit)
         self.btn_lab = QPushButton("Start lab")
@@ -407,6 +410,22 @@ class PreviewWindow(QWidget):
         self.btn_settings.setToolTip(
             "Hotkeys, save folder, image quality, copy on select, labs"
         )
+        # 1.1.0. More holds, in the simple view, whatever that view leaves out;
+        # Help is in both. app.py fills both menus with its own actions.
+        self.btn_more = QToolButton()
+        self.btn_more.setObjectName("LabTools")
+        self.btn_more.setText("More")
+        self.btn_more.setToolTip("Everything the simple view leaves out")
+        self.btn_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.btn_more.setMenu(QMenu(self.btn_more))
+        self.btn_help = QToolButton()
+        self.btn_help.setObjectName("LabTools")
+        self.btn_help.setText("Help")
+        self.btn_help.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.btn_help.setMenu(QMenu(self.btn_help))
+        self.btn_report = QPushButton("Export report...")
+        self.btn_report.setToolTip("Everything in this lab as a web page, Word document or PDF")
+        self.btn_report.clicked.connect(self.export_requested.emit)
         self.btn_close = QPushButton("Close")
         self.btn_close.setToolTip(
             "Hide the window. ShadowSnip keeps running in the tray so the snip "
@@ -447,11 +466,14 @@ class PreviewWindow(QWidget):
         bar.addWidget(self.btn_save)
         bar.addWidget(self.btn_copy)
         bar.addWidget(self.btn_folder)
+        bar.addWidget(self.btn_report)
+        bar.addWidget(self.btn_more)
         # Past the stretch, away from the snip actions. The buttons on the left
         # change with what is on screen and whether a lab is running; these two
         # are always in the same place, which is what makes Settings findable
         # without hunting through the tray menu.
         bar.addStretch(1)
+        bar.addWidget(self.btn_help)
         bar.addWidget(self.btn_settings)
         bar.addWidget(self.btn_close)
 
@@ -509,6 +531,7 @@ class PreviewWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+-"), self, lambda: self.canvas.set_zoom(self.canvas.zoom() / 1.2))
         # The brand mark and the glows depend on the skin; set them now.
         self.apply_skin()
+        self.set_simple(False)
 
     def _build_lab_panel(self) -> QWidget:
         """The section breadcrumb and the note box, shown only during a lab."""
@@ -538,7 +561,7 @@ class PreviewWindow(QWidget):
         )
         self.btn_move_snip.clicked.connect(self.snip_move_requested.emit)
 
-        self.btn_finding = QPushButton("Finding...")
+        self.btn_finding = QPushButton("Mark as finding...")
         self.btn_finding.setToolTip(
             "Mark the section above as a finding: severity, affected host, "
             "description, impact and remediation"
@@ -546,7 +569,7 @@ class PreviewWindow(QWidget):
         self.btn_finding.clicked.connect(
             lambda: self.finding_requested.emit(self.section_edit.currentText().strip())
         )
-        self.btn_phases = QPushButton("Phases")
+        self.btn_phases = QPushButton("Pentest sections")
         self.btn_phases.setToolTip(
             "Lay out Recon, Enumeration, Initial access, Privilege escalation and "
             "Post-exploitation as sections, ready to file into"
@@ -591,7 +614,7 @@ class PreviewWindow(QWidget):
             "rather than on its own in the section"
         )
 
-        self.btn_output = QPushButton("Add output")
+        self.btn_output = QPushButton("Add command output")
         self.btn_output.setToolTip(
             "File command output (what you copied or highlighted) as a code "
             "block. You check it before it is filed."
@@ -602,33 +625,30 @@ class PreviewWindow(QWidget):
             )
         )
 
-        self.btn_sessions = QPushButton("Sessions")
+        self.btn_sessions = QPushButton("Terminal recordings")
         self.btn_sessions.setToolTip(
-            "Recorded terminal sessions: search them, and file a command and its output into the "
+            "Terminals you recorded: search them, and file a command and its output into the "
             "report. Record a terminal... starts one."
         )
         self.btn_sessions.clicked.connect(self.sessions_requested.emit)
 
-        self.btn_staged = QPushButton("Copied")
+        self.btn_staged = QPushButton("Copied text")
         self.btn_staged.setToolTip(
             "Text copy on select copied in this lab, kept when Keep copied text is on: "
             "file it as notes or code blocks, or discard it."
         )
         self.btn_staged.clicked.connect(self.staged_requested.emit)
 
-        output_row = QHBoxLayout()
-        output_row.setContentsMargins(0, 0, 0, 0)
-        output_row.setSpacing(6)
-        output_row.addWidget(self.btn_output, 1)
-        output_row.addWidget(self.btn_sessions, 1)
-        output_row.addWidget(self.btn_staged, 1)
-
-        note_buttons = QVBoxLayout()
+        # Two by two, so each name fits in full (1.1.0).
+        note_buttons = QGridLayout()
         note_buttons.setContentsMargins(0, 0, 0, 0)
-        note_buttons.addWidget(self.btn_note)
-        note_buttons.addLayout(output_row)
-        note_buttons.addWidget(self.attach_note)
-        note_buttons.addStretch(1)
+        note_buttons.setSpacing(6)
+        note_buttons.addWidget(self.btn_note, 0, 0)
+        note_buttons.addWidget(self.attach_note, 0, 1)
+        note_buttons.addWidget(self.btn_output, 1, 0)
+        note_buttons.addWidget(self.btn_staged, 1, 1)
+        note_buttons.addWidget(self.btn_sessions, 2, 0, 1, 2)
+        note_buttons.setRowStretch(3, 1)
 
         note_row = QHBoxLayout()
         note_row.setContentsMargins(0, 0, 0, 0)
@@ -638,6 +658,25 @@ class PreviewWindow(QWidget):
         layout.addLayout(section_row)
         layout.addLayout(note_row)
         return panel
+
+    # -- the simple view (1.1.0) ---------------------------------------------
+    def set_simple(self, simple: bool) -> None:
+        """Show the everyday buttons only, with the rest under More; or show them all."""
+        self._simple = bool(simple)
+        for widget in (self.btn_delay, self.btn_record, self.btn_snips, self.btn_folder,
+                       self.btn_move_snip, self.btn_finding, self.btn_phases, self.btn_tools,
+                       self.btn_output, self.btn_sessions, self.btn_staged,
+                       self.btn_copy, self.btn_close):
+            widget.setVisible(not self._simple)
+        self.btn_more.setVisible(self._simple)
+        self._show_report_button()
+
+    def is_simple(self) -> bool:
+        return self._simple
+
+    def _show_report_button(self) -> None:
+        # In the full view the Preview tab's button is enough, and the bar is full.
+        self.btn_report.setVisible(self._simple and self._notes_live)
 
     # -- content -----------------------------------------------------------
     def show_snip(self, image: QImage, disk_bytes: bytes, ext: str,
@@ -865,6 +904,8 @@ class PreviewWindow(QWidget):
     def set_notes_visible(self, visible: bool) -> None:
         """Show the section and note controls. Only meaningful during a lab."""
         self.lab_panel.setVisible(visible)
+        self._notes_live = bool(visible)
+        self._show_report_button()
         if not visible:
             self.note_edit.clear()
 
@@ -927,7 +968,7 @@ class PreviewWindow(QWidget):
 
         Offered all the time since 0.8.0; before, it only existed during a lab.
         """
-        self.btn_snips.setVisible(True)
+        self.btn_snips.setVisible(not self._simple)
         blocked = self.btn_snips.blockSignals(True)
         try:
             self.btn_snips.setChecked(shown)
@@ -943,7 +984,7 @@ class PreviewWindow(QWidget):
         return self.snips_panel.isVisibleTo(self)
 
     def _on_snips_toggled(self, on: bool) -> None:
-        self.snips_panel.setVisible(on and self.btn_snips.isVisibleTo(self))
+        self.snips_panel.setVisible(on)
         self.snip_list_toggled.emit(on)
 
     def set_lab_snips(self, rows, current_file: str = "") -> None:
@@ -1056,11 +1097,15 @@ class PreviewWindow(QWidget):
     # -- skins -------------------------------------------------------------
     def apply_skin(self) -> None:
         """Re-apply every stylesheet in the current skin. See skins.py."""
+        import annotate
+
         self.setStyleSheet(skins.style(STYLE))
         self.caption.setStyleSheet(skins.style(LOCKED_STYLE))
         self.tools.restyle()
         self.player.restyle()
         self.snips_panel.restyle()
+        for button in (self.btn_delay, self.btn_more, self.btn_help, self.btn_tools):
+            button.menu().setStyleSheet(skins.style(annotate.MENU_STYLE))   # 1.1.0: they were the system's
         branded = not skins.is_original()
         self.brand_icon.setVisible(branded and self.brand_icon.pixmap() is not None
                                    and not self.brand_icon.pixmap().isNull())

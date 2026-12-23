@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 
 
 def config_dir() -> Path:
@@ -247,6 +247,13 @@ DEFAULTS = {
     "clip_memory_limit_mb": 512,
     # The recent strip under the picture (0.19.0): the newest snips, a click
     # copies one again.
+    # 1.1.0: fewer buttons. Off for anyone already using ShadowSnip; main.py
+    # turns it on for a first start.
+    "simple_view": False,
+    # The Getting started guide has yet to be shown. Set by a first start only.
+    "guide_pending": False,
+    # Copy on select goes on by itself when ShadowSnip starts. Off: see app.py.
+    "auto_copy_at_start": False,
     "recent_strip": True,
     # 0.20.0: ask GitHub once a day whether a newer release is out. Off
     # unless turned on: see updates.py. When it last asked, as a timestamp.
@@ -424,6 +431,9 @@ def _sanitise(cfg: dict) -> dict:
         "lab_encrypt_default",
         "lab_lock_with_session",
         "recent_strip",
+        "simple_view",
+        "guide_pending",
+        "auto_copy_at_start",
         "update_check",
         "prtsc_snip",
         "snip_magnifier",

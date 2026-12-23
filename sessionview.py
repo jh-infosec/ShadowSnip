@@ -63,7 +63,7 @@ class SessionsDialog(QDialog):
         """`folder` holds `sessions/`; `read_text(path)` reads one (decrypting in an encrypted lab).
         `snips`: the lab's snip rows (lab.snip_rows), to show which were taken while a command ran."""
         super().__init__(parent)
-        self.setWindowTitle("ShadowSnip - terminal sessions")
+        self.setWindowTitle("ShadowSnip - terminal recordings")
         self.resize(1100, 640)
         self._folder = Path(folder) if folder is not None else None
         self._read_text = read_text

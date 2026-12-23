@@ -324,7 +324,7 @@ def _capture(argv: list[str]) -> int:
     answer = _hand_off_to_running_instance(b"session:" + str(raw).encode("utf-8") + b"\n" + name.encode("utf-8"))
     del app
     if answer == "done":
-        print("Session handed to ShadowSnip: Terminal sessions... in the tray menu lists it.")
+        print("Session handed to ShadowSnip: Tools > Terminal recordings... in the tray menu lists it.")
         return 0
     # Nothing running: keep it in the save folder's sessions.
     cfg = config.load()
@@ -409,7 +409,10 @@ def main() -> int:
             "nowhere to live. Start it with --snip for a one-shot capture.",
         )
 
+    fresh = not config.CONFIG_PATH.exists()   # 1.1.0: nobody has used it here before
     shadow = ShadowSnipApp(app)
+    if fresh:
+        shadow.first_start()
     warning = wayland_warning()
     if warning and os.environ.get("DISPLAY") and shadow.cfg.get("wayland_note_shown"):
         warning = ""   # the Wayland note is said once; a missing XWayland every time

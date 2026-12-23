@@ -631,7 +631,7 @@ class OutputDialog(QDialog):
         `text` kept whole, every command at its prompt, rather than split at its first line.
         `commands` (0.32.0): those commands, offered as one block each."""
         super().__init__(parent)
-        self.setWindowTitle("File command output")
+        self.setWindowTitle("Add command output")
         self.setMinimumSize(620, 420)
         command, output = split_command(text) if label is None else (label, text)
 

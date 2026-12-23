@@ -39,6 +39,7 @@ def test_a_snip_is_refused_while_a_modal_dialog_is_open(monkeypatch):
     blocked = []
     paused = []
     state = SimpleNamespace(
+        _guide_aside=lambda: None,
         busy=False,
         autocopy=SimpleNamespace(pause=lambda: paused.append(True)),
         preview=SimpleNamespace(flush_edits=lambda: False),
@@ -59,6 +60,7 @@ def test_a_snip_still_runs_with_no_dialog_open(monkeypatch):
     began = []
     monkeypatch.setattr(app.QTimer, "singleShot", lambda _ms, fn: began.append(fn))
     state = SimpleNamespace(
+        _guide_aside=lambda: None,
         busy=False,
         autocopy=SimpleNamespace(pause=lambda: None),
         toast=SimpleNamespace(hide=lambda: None),
@@ -189,6 +191,7 @@ def test_a_failed_engage_updates_the_toggles_too():
 # -- 0.7.8: the grab waits for the compositor, not a fixed pause, where it can ----------
 def _visible_preview_state(began):
     return SimpleNamespace(
+        _guide_aside=lambda: None,
         busy=False,
         autocopy=SimpleNamespace(pause=lambda: None),
         toast=SimpleNamespace(hide=lambda: None),

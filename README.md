@@ -24,16 +24,17 @@ the background.
 
 ## Quick start
 
-1. Install it (see [Install](#install)) and start it. The window opens, and closing it leaves
-   ShadowSnip in the tray.
+1. Install it (see [Install](#install)) and start it. The first time, a short
+   guide opens with four things to try. Closing the window leaves ShadowSnip
+   in the tray.
 2. `Ctrl+Shift+S` snips. The picture is on the clipboard when you let go.
-3. For a box or an engagement, **Start lab** in the tray menu, name it, and
+3. For a box or an engagement, **Start lab**, name it, and
    set a section (a host, a service, a finding) before you snip. Snips,
    captions and notes now go into that lab's `lab.md`, in order.
 4. When you are done, **Export report** (web page, Word or PDF), or paste
    `lab.md` into your writeup.
-5. If something does not work as described, **Diagnostics...** in the tray
-   menu makes a report to send with it, and [TESTING.md](TESTING.md) is the
+5. If something does not work as described, **Tools > Diagnostics...** in
+   the tray menu makes a report to send with it, and [TESTING.md](TESTING.md) is the
    full checklist.
 
 ## Why it exists
@@ -247,23 +248,45 @@ grab, so the snipping screen opens a fraction of a second later.
 Everything else (snipping, labs, sections, notes, the outline and preview,
 removal, the viewer) is the same code on both.
 
+## Simple view and full view
+
+New in 1.1.0. The **simple view** shows the buttons used every day: New snip,
+Start lab, Copy on select, Save as, Export report, notes and the mark-up
+tools. Everything else is one click away under **More**, and nothing is
+switched off. The **full view** shows every button.
+
+A first start on a computer uses the simple view; if you were using
+ShadowSnip before 1.1.0 it stays as it was. Change it with **Help > Simple
+view**, **More > Show all buttons**, or on the Appearance tab of Settings.
+Parts of this manual that name a button beside the Section box or the note
+box describe the full view.
+
+**Help > Getting started...** opens the guide again: take a snip, paste it,
+start a lab, export the report. Each step ticks itself off when it is done,
+from the guide or anywhere else.
+
+The tray menu keeps the everyday items at the top. The rest are under **Lab**
+(sections, findings, scans, export, encryption) and **Tools** (delayed snips,
+timeline, evidence checks, terminal recordings, diagnostics). **Lock lab** is
+at the top while an encrypted lab is running.
+
 ## Using it
 
 | Action | Key |
 | --- | --- |
-| Record a video clip | `Ctrl+Alt+R` (again to stop), the record button beside **New snip**, the tray menu, or `python main.py --record` |
+| Record a video clip | `Ctrl+Alt+R` (again to stop), **Record** beside **New snip**, the tray menu, or `python main.py --record` |
 | Start a snip | `Ctrl+Shift+S`, the tray menu, or `python main.py --snip`; `Alt+N` in any ShadowSnip window; `Print Screen` if you turn it on in Settings |
 | Jot a note into the lab | `Ctrl+Shift+N`, or **Add note...** in the tray menu |
-| File command output into the lab | `Ctrl+Alt+O`, **Add output** in the window, or **File command output...** in the tray menu |
-| Mark a section as a finding | **Finding...** beside the Section box, or right-click it in the Outline |
-| Export the report | **Export report...** on the Preview tab, or in the tray menu |
+| File command output into the lab | `Ctrl+Alt+O`, **Add command output** in the window, or **Lab > Add command output...** in the tray menu |
+| Mark a section as a finding | **Mark as finding...** beside the Section box, or right-click it in the Outline |
+| Export the report | **Export report...** in the bar (simple view), on the Preview tab, or under **Lab** in the tray menu |
 | Open the window | starting ShadowSnip yourself opens it (a start by Windows at login stays in the tray); afterwards click the tray icon, or start it again (the taskbar pin) |
 | Hide the window | **Close**, or the window's X. ShadowSnip keeps running in the tray, so the hotkey still works; the first time, a note says so |
 | Quit | Right-click the tray icon > **Quit ShadowSnip**, or **Ctrl+Q** in the window (asks first, Enter quits, Esc keeps it running). Started from a terminal, **Ctrl+C** there quits too |
 | Start hidden in the tray | `ShadowSnip.exe --tray` on Windows, `shadowsnip --tray` on Linux (for the login shortcut) |
 | Always open the window | `ShadowSnip.exe --show` |
 | Start or stop a lab | **Start lab** in the preview window, or the tray menu |
-| Snip after a delay (to catch a menu or tooltip) | The clock button beside **New snip**, **Snip after a delay** in the tray menu, or `--snip --delay 5`. The window steps aside at once; a countdown sits in the bottom right corner. The snip hotkey during the countdown snips straight away; **Cancel the countdown** is in the tray menu |
+| Snip after a delay (to catch a menu or tooltip) | **Timer** beside **New snip**, **Tools > Snip after a delay** in the tray menu, or `--snip --delay 5`. The window steps aside at once; a countdown sits in the bottom right corner. The snip hotkey during the countdown snips straight away; **Cancel the countdown** is in the tray menu |
 | Magnifier while snipping | Shown beside the pointer in Rectangle and Freeform, with the position in screen pixels; `M` hides it for this snip, Settings turns it off |
 | Snap to edges (0.29.0) | In Rectangle mode each side of the selection jumps onto a straight edge it comes within 8 pixels of: a window frame, a panel, a button's outline. The snip takes the thing exactly, not two pixels of its neighbour. Hold `Alt` while dragging to go freely; Settings turns it off. The edges are found in the frozen picture itself, so it works the same on Windows, X11 and Wayland, inside windows as well as around them |
 | Pick how to snip | The bar at the top: **Rectangle** `R`, **Window** `W`, **Freeform** `L`, **Full screen** `F` or `Space`. The last one used is remembered |
@@ -731,8 +754,7 @@ set to Ctrl+C only leaves this out.
 
 The hashes, tokens, hostnames and paths you highlight during a test are
 evidence too, and the next copy replaces them. A lab can keep them: open
-**Copied text** (tray menu, or **Copied** beside **Sessions** under the
-picture) and tick **Keep text copied on select in this lab**. From then on
+**Copied text** (under the picture, or **Tools** in the tray menu) and tick **Keep text copied on select in this lab**. From then on
 every copy on select clip in that lab is added to the list.
 
 Nothing reaches the report by itself. In the window, pick clips and:
@@ -860,7 +882,7 @@ first.
 
 A finding is a section of the report: the snips, notes and output filed in it
 are its evidence. Set the **Section** box (`10.10.10.3 / SMB`, say) and press
-**Finding...**, or right-click the section in the **Outline**. Fill in:
+**Mark as finding...**, or right-click the section in the **Outline**. Fill in:
 
 | Field | |
 | --- | --- |
@@ -884,13 +906,13 @@ first. 3.1 stays the default: it is what OSCP, CPTS and most CVE records use.
 a finding block straight under the section's heading, above its evidence. In
 the Outline a finding section shows its severity, in colour. Open it again to
 edit, or press **Not a finding** to unmark it; the section and its evidence
-stay. The tray menu has **Finding for this section...** too.
+stay. The tray menu has **Mark as finding...** too.
 
 ### Command output
 
 Commands and their output belong in a report as text people can copy, not
 only as screenshots. Copy the output (on Linux, just highlight it), then press
-**Ctrl+Alt+O**, **Add output** under the note box, or the tray menu's **File
+**Ctrl+Alt+O**, **Add command output** under the note box, or the tray menu's **File
 command output...**. A window shows what is about to be filed:
 
 - When the first line is a prompt and a command (`$ id`, `root@lame:~# id`,
@@ -909,7 +931,7 @@ full of secrets into the report.
 ### Exam mode
 
 For a certification exam (OSCP+, HTB CPTS, or your own), 0.21.0. With a lab
-running, **Exam mode...** in the tray menu starts one: pick the exam, type
+running, **Tools > Exam mode...** in the tray menu starts one: pick the exam, type
 your candidate ID (your OSID for OSCP+), check the start time, and fill in
 each target's IP as you learn it. The lab is the exam's evidence, as usual;
 exam mode adds:
@@ -943,13 +965,13 @@ changed in **Exam settings...**, and your exam guide is the authority.
 **End exam mode** there stops the clock and hides the tab; the snips, notes
 and the record of what was found stay in the lab.
 
-### Terminal sessions
+### Terminal recordings
 
 A whole terminal session, recorded as text and kept with the lab (0.23.0), so
 every command you ran and what it printed can be found again, copied, or put
 in the report without retyping it from a screenshot.
 
-- **Record a terminal...** (tray menu, or **Sessions** beside **Add output**)
+- **Record a terminal...** (**Tools** in the tray menu, or **Terminal recordings** in the window)
   opens a new terminal window that ShadowSnip records: PowerShell with its
   own transcript on Windows; on Linux your terminal program (xfce4-terminal,
   qterminal, gnome-terminal, konsole or xterm) running `script`, which every
@@ -965,7 +987,7 @@ listings and the clock on the right are dropped) and saved in the lab's
 `sessions` in the save folder; without ShadowSnip running, `--capture` saves
 it there itself and says where.
 
-**Sessions** lists them, newest first, and splits each into commands (it
+**Terminal recordings** lists them, newest first, and splits each into commands (it
 knows bash, zsh, Kali's two-line prompt, PowerShell, cmd.exe, and learns
 any prompt a session repeats). The search box finds a command or anything in
 its output. **File into the report...** (or a double-click) opens the usual
@@ -1002,7 +1024,7 @@ come out as whatever text they left; the commands around them are fine.
 
 ### Methodology sections
 
-**Phases** beside the Section box lays out **Recon**, **Enumeration**,
+**Pentest sections** beside the Section box lays out **Recon**, **Enumeration**,
 **Initial access**, **Privilege escalation** and **Post-exploitation** as
 sections, in that order, before anything is filed in them, and points the
 Section box at Recon if nothing else was chosen. Sub-sections go under them as
@@ -1300,7 +1322,7 @@ folder a sync client uploads, in a backup.
   quit asks as ShadowSnip starts; cancel, and the lab is stopped, still locked.
   Opened with the recovery key, you are asked for a new password straight
   away, and get a new recovery key with it.
-- **Change lab password...** and **Decrypt this lab...** are in the tray menu
+- **Change lab password...** and **Lab > Decrypt this lab...** are in the tray menu
   while the lab runs. Changing the password does not rewrite any file; it
   issues a new recovery key, and the old one stops working.
 - **Stop lab** locks it: the key is forgotten until the password is typed again.
@@ -1327,7 +1349,7 @@ It also locks by itself (**Settings > Labs**):
 
 #### Hiding file names
 
-**Hide file names while locked** (a box when encrypting, or in the tray menu
+**Lab > Hide file names while locked** (a box when encrypting, or in the tray menu
 while it runs) gives every file a random name each time the lab locks, so a
 locked lab's folder shows neither how many snips there are nor when they were
 taken. The real names are kept, encrypted, in `lab.names`, written before
@@ -1337,7 +1359,7 @@ stay. A sync client sees every file renamed at each lock and unlock.
 
 #### Windows Hello
 
-**Unlock with Windows Hello on this PC** (tray menu, while the lab is
+**Lab > Unlock with Windows Hello on this PC** (tray menu, while the lab is
 unlocked) lets face, fingerprint or PIN open the lab on this PC: the unlock
 window asks Hello first, with the password underneath. Hello keeps a private
 key in the TPM; ShadowSnip has it sign a random challenge and turns the
@@ -1353,7 +1375,7 @@ setups it used to open behind the unlock window, and look like a hang.
 
 #### The keyring on Linux (0.35.0)
 
-**Unlock with the keyring on this computer** (tray menu, while the lab is
+**Lab > Unlock with the keyring on this computer** (tray menu, while the lab is
 unlocked) is the Linux counterpart. The lab's key is kept in your desktop's
 keyring (GNOME Keyring, KWallet, KeePassXC with its Secret Service on,
 anything that speaks the freedesktop Secret Service), as an item called
@@ -1483,8 +1505,8 @@ keeps them.
 
 ## Settings
 
-**Settings** in the preview window, on the right next to Close, or right-click
-the tray icon → **Settings**.
+**Settings** in the preview window, on the right, or right-click
+the tray icon > **Settings**.
 
 Settings opens on **Appearance** and is split into six tabs: **Appearance**
 (skin, windows, start at sign-in, updates), **Snipping** (hotkeys, clips, save
@@ -1513,10 +1535,12 @@ window is never taller than the screen it opens on.
 | Only if it saves | How much smaller the palette version has to be before it is kept |
 | PNG effort | zlib level 0 to 9, 6 by default. 9 takes about 2.6 times as long for files under 1% smaller |
 | Also copy a plain bitmap for older programs | Adds `CF_DIB` for apps that cannot read PNG from the clipboard |
+| Simple view | Everyday buttons only, the rest under **More**; see [Simple view and full view](#simple-view-and-full-view) |
 | Show the preview window after a snip | Off means a tray notification instead |
 | Show the recent strip under the picture | The last few snips as thumbnails; **Keep the last few copied texts there too** adds a menu of recent copied text |
 | Start ShadowSnip in the tray when I sign in, Check for a new version once a day | See [Install](#install) |
-| Copy highlighted text as soon as the drag ends | Copy on select, as above. Always starts off after a restart |
+| Copy highlighted text as soon as the drag ends | Copy on select, as above. Off after a restart, unless the next setting is on |
+| Turn copy on select on when ShadowSnip starts | Off by default: it watches the mouse in every program, so it is your choice whether it always runs |
 | Also copy on double-click and triple-click | Word on a double-click, line on a triple-click, as well as drags |
 | Skip consoles, Explorer, the desktop, and VM/RDP/SSH windows | Leave the windows where a synthetic Ctrl+C would misfire |
 | Also copy on Shift+click | Which extends a selection |
@@ -1605,7 +1629,7 @@ the hash of the entry before it. Edits made in ShadowSnip, removing and
 restoring a snip, and before-and-after pictures are entered too, so the
 chain says what happened to each piece of evidence.
 
-**Verify evidence...** in the tray menu (or **Lab tools** in the window,
+**Tools > Verify evidence...** in the tray menu (or **Lab tools** in the window,
 0.44.1) hashes every file again and reports
 each as **unchanged**, **changed** (different from what ShadowSnip last
 wrote, so edited elsewhere or replaced), **missing**, or **not recorded**
@@ -1668,8 +1692,8 @@ Labs turns it off.
 
 ### Importing a scan
 
-**Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...** in the tray menu,
-or **Lab tools** beside Phases in the window (0.44.1), lays a scan's
+**Lab > Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...** in the tray menu,
+or **Lab tools** beside the Section box (0.44.1), lays a scan's
 structure into the running lab before the first snip. Pick several files at
 once if you have them (0.44.1); the picker opens where the last import was,
 and a message says what each file added. A finding seen in several places on
@@ -1727,7 +1751,7 @@ as well, unless **Send the picture to vision models** is off.
 
 ### The timeline
 
-**Timeline...** in the tray menu lists every snip, clip and note in the
+**Tools > Timeline...** in the tray menu lists every snip, clip and note in the
 order it happened, with the time since the start, and saves it as CSV
 (cells that a spreadsheet would run as formulas are defused) or Markdown.
 Export report can add it as an appendix: useful for an incident write-up,
@@ -1735,7 +1759,7 @@ or showing how long initial access took.
 
 ### Before and after
 
-**Before and after...** in the tray menu picks two snips (a vulnerable
+**Tools > Before and after...** in the tray menu picks two snips (a vulnerable
 response and the fixed one, say) and files a new snip with both side by
 side, or one above the other when they are wide, under red **BEFORE** and
 green **AFTER** bands with their numbers. It is captioned "Before 003, after
@@ -1744,7 +1768,7 @@ custody as made from those two. The originals stay as they were.
 
 ## Diagnostics (0.41.0)
 
-**Diagnostics...** in the tray menu runs checks that only your own desktop
+**Tools > Diagnostics...** in the tray menu runs checks that only your own desktop
 can answer, and builds them into a plain-text report to copy or save and
 send with a bug report:
 
@@ -1775,6 +1799,10 @@ Settings, the snip history and every lab (encrypted or not) are kept, and a
 setting from an older version is carried into its newer form when it loads.
 A few changes worth knowing when coming from older versions:
 
+- **1.1.0**: the tray menu is shorter, with most lab items now under **Lab**
+  and **Tools**, and some buttons have clearer names: Phases is **Pentest
+  sections**, Sessions is **Terminal recordings**, Copied is **Copied text**,
+  Add output is **Add command output**, Finding is **Mark as finding**.
 - **0.44.7**: copy on select no longer uses UI Automation in browsers and
   Electron apps, and only uses a mouse hook for middle-click paste. If a
   browser or VS Code felt slow before, restart it once after upgrading.

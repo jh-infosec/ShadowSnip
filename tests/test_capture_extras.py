@@ -138,7 +138,7 @@ def test_the_snip_hotkey_during_a_countdown_snips_now(monkeypatch):
         toast=SimpleNamespace(hide=lambda: None),
         preview=SimpleNamespace(isVisible=lambda: False, hide=lambda: None, hide_viewer=lambda: None,
                                 flush_edits=lambda: False),
-        _blocked_by_dialog=lambda: None, _begin_snip=lambda: None,
+        _blocked_by_dialog=lambda: None, _begin_snip=lambda: None, _guide_aside=lambda: None,
     )
     app_mod.ShadowSnipApp.request_snip(state)
     assert stopped == [True, "hidden"] and state.busy

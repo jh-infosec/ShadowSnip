@@ -235,11 +235,16 @@ class ShadowSnipApp(QObject):
         # days later because it was left on once -- and a feature that is
         # quietly running while every toggle in the app reads "off" is worse
         # than one that needs a click.
+        # 1.1.0: it can be asked for at every start, in Settings. That is a
+        # choice made once and in words, and the toggles still say what is on.
         self.cfg["auto_copy"] = False
         import vault
 
         vault.clean_stale_temp()   # decrypted copies left by a crash (0.18.0)
         self._refresh_menu_text()
+        self._show_view()
+        if self.cfg.get("auto_copy_at_start"):
+            QTimer.singleShot(0, lambda: self._engage_auto_copy(announce=False))
         # A lab left running at the last quit may be encrypted (0.16.0): ask
         # for its password once the event loop is up.
         # Only when a lab was running at start: a timer left pending on an app
@@ -253,10 +258,14 @@ class ShadowSnipApp(QObject):
 
     # -- tray --------------------------------------------------------------
     def _build_menu(self) -> None:
+        """The tray menu: what is used every day, and the rest under Lab and Tools (1.1.0).
+
+        The actions are made first and laid out at the end, since the window's
+        More, Help and Lab tools menus show the same ones.
+        """
         menu = QMenu()
         self.action_new = QAction("New snip", self)
         self.action_new.triggered.connect(self.request_snip)
-        menu.addAction(self.action_new)
 
         # 0.13.0: a snip after a few seconds, for menus and tooltips.
         self.delay_menu = QMenu("Snip after a delay", menu)
@@ -267,111 +276,246 @@ class ShadowSnipApp(QObject):
         self.action_cancel_delay = self.delay_menu.addAction("Cancel the countdown")
         self.action_cancel_delay.triggered.connect(self.cancel_delayed_snip)
         self.action_cancel_delay.setEnabled(False)
-        menu.addMenu(self.delay_menu)
         self.action_record = QAction(self._record_label(), menu)
         self.action_record.triggered.connect(self.request_record)
-        menu.addAction(self.action_record)
 
         self.action_folder = QAction("Open save folder", self)
         self.action_folder.triggered.connect(self._open_save_folder)
-        menu.addAction(self.action_folder)
 
-        menu.addSeparator()
         self.action_lab = QAction("Start lab...", self)
         self.action_lab.triggered.connect(self.toggle_lab)
-        menu.addAction(self.action_lab)
 
         self.action_note = QAction("Add note...", self)
         self.action_note.triggered.connect(self.quick_note)
-        menu.addAction(self.action_note)
 
         self.action_section = QAction("Set section...", self)
         self.action_section.triggered.connect(self.ask_section)
-        menu.addAction(self.action_section)
 
-        self.action_output = QAction("File command output...", self)
+        self.action_output = QAction("Add command output...", self)
         self.action_output.triggered.connect(lambda: self.file_output())
-        menu.addAction(self.action_output)
 
-        self.action_finding = QAction("Finding for this section...", self)
+        self.action_finding = QAction("Mark as finding...", self)
         self.action_finding.triggered.connect(lambda: self.edit_finding(None))
-        menu.addAction(self.action_finding)
 
         self.action_export = QAction("Export report...", self)
         self.action_export.triggered.connect(self.export_report)
-        menu.addAction(self.action_export)
         # 0.43.0: scans in, the order things happened, before and after, proof nothing changed.
         self.action_import_scan = QAction("Import a scan (Nmap, Nessus, Burp, Nuclei, OpenVAS)...", self)
         self.action_import_scan.triggered.connect(self.import_scan)
-        menu.addAction(self.action_import_scan)
         self.action_timeline = QAction("Timeline...", self)
         self.action_timeline.triggered.connect(self.open_timeline)
-        menu.addAction(self.action_timeline)
         self.action_pair = QAction("Before and after...", self)
         self.action_pair.triggered.connect(self.make_before_after)
-        menu.addAction(self.action_pair)
         self.action_verify = QAction("Verify evidence...", self)
         self.action_verify.triggered.connect(self.verify_evidence)
-        menu.addAction(self.action_verify)
         self.action_exam = QAction("Exam mode...", self)
         self.action_exam.triggered.connect(self.open_exam_setup)
-        menu.addAction(self.action_exam)
         self.action_record_terminal = QAction("Record a terminal...", self)
         self.action_record_terminal.triggered.connect(self.record_terminal)
-        menu.addAction(self.action_record_terminal)
-        self.action_sessions = QAction("Terminal sessions...", self)
+        self.action_sessions = QAction("Terminal recordings...", self)
         self.action_sessions.triggered.connect(self.open_sessions)
-        menu.addAction(self.action_sessions)
         self.action_staged = QAction("Copied text...", self)
         self.action_staged.triggered.connect(self.open_staged)
-        menu.addAction(self.action_staged)
         # 0.38.0: where this lab's snips upload, when an upload target is set.
         self.action_remote_dir = QAction("Upload folder for this lab...", self)
         self.action_remote_dir.triggered.connect(self.set_lab_remote_dir)
-        menu.addAction(self.action_remote_dir)
 
         self.action_encrypt = QAction("Encrypt this lab...", self)
         self.action_encrypt.triggered.connect(self.toggle_lab_encryption)
-        menu.addAction(self.action_encrypt)
         self.action_password = QAction("Change lab password...", self)
         self.action_password.triggered.connect(self.change_lab_password)
-        menu.addAction(self.action_password)
         self.action_lock = QAction("Lock lab", self)
         self.action_lock.triggered.connect(self.toggle_lab_lock)
-        menu.addAction(self.action_lock)
         self.action_hide_names = QAction("Hide file names while locked", self)
         self.action_hide_names.setCheckable(True)
         self.action_hide_names.toggled.connect(self.set_hide_lab_names)
-        menu.addAction(self.action_hide_names)
         self.action_hello = QAction("Unlock with Windows Hello on this PC", self)
         self.action_hello.setCheckable(True)
         self.action_hello.toggled.connect(self.set_lab_hello)
-        menu.addAction(self.action_hello)
 
         self.action_auto = QAction("Copy on select", self)
         self.action_auto.setCheckable(True)
         self.action_auto.triggered.connect(self.toggle_auto_copy)
-        menu.addAction(self.action_auto)
 
         self.labs_menu = QMenu("Open a lab", menu)
         self.labs_menu.aboutToShow.connect(self._fill_labs_menu)
-        menu.addMenu(self.labs_menu)
 
-        menu.addSeparator()
         action_settings = QAction("Settings...", self)
         action_settings.triggered.connect(self.open_settings)
-        menu.addAction(action_settings)
         # 0.41.0: checks only a real desktop can answer, as a report to send.
         action_diagnostics = self.action_diagnostics = QAction("Diagnostics...", self)
         action_diagnostics.triggered.connect(self.open_diagnostics)
-        menu.addAction(action_diagnostics)
 
         action_quit = QAction("Quit ShadowSnip", self)
         action_quit.triggered.connect(self.quit)
+
+
+        self.lab_menu = QMenu("Lab", menu)
+        self.lab_menu.addMenu(self.labs_menu)
+        self.lab_menu.addSeparator()
+        self.lab_menu.addActions([self.action_section, self.action_output, self.action_finding,
+                                  self.action_import_scan, self.action_export])
+        self.lab_menu.addSeparator()
+        self.lab_menu.addActions([self.action_encrypt, self.action_password, self.action_hide_names,
+                                  self.action_hello, self.action_remote_dir])
+
+        self.tools_menu = QMenu("Tools", menu)
+        self.tools_menu.addMenu(self.delay_menu)
+        self.tools_menu.addAction(self.action_folder)
+        self.tools_menu.addSeparator()
+        self.tools_menu.addActions([self.action_timeline, self.action_pair, self.action_verify, self.action_exam])
+        self.tools_menu.addSeparator()
+        self.tools_menu.addActions([self.action_record_terminal, self.action_sessions, self.action_staged])
+        self.tools_menu.addSeparator()
+        self.tools_menu.addAction(action_diagnostics)
+
+        self.action_guide = QAction("Getting started...", self)
+        self.action_guide.triggered.connect(self.open_guide)
+        self.action_manual = QAction("Read the manual", self)
+        self.action_manual.triggered.connect(lambda: self._open_page("#readme"))
+        self.action_problem = QAction("Report a problem", self)
+        self.action_problem.triggered.connect(lambda: self._open_page("/issues"))
+        self.action_simple = QAction("Simple view", self)
+        self.action_simple.setCheckable(True)
+        self.action_simple.triggered.connect(self.set_simple_view)
+        self.help_menu = QMenu("Help", menu)
+        self.help_menu.addActions([self.action_guide, self.action_manual, self.action_problem])
+
+        menu.addActions([self.action_new, self.action_record])
+        menu.addSeparator()
+        # Lock lab shows only while an encrypted lab runs, and is wanted in a hurry.
+        menu.addActions([self.action_lab, self.action_note, self.action_lock, self.action_auto])
+        menu.addSeparator()
+        menu.addMenu(self.lab_menu)
+        menu.addMenu(self.tools_menu)
+        menu.addMenu(self.help_menu)
+        menu.addAction(action_settings)
+        menu.addSeparator()
         menu.addAction(action_quit)
+        self._fill_window_menus()
 
         self.tray.setContextMenu(menu)
         self._refresh_menu_text()
+
+    def _fill_window_menus(self) -> None:
+        """Help, and what the simple view leaves out (1.1.0)."""
+        window = self.preview
+        help_menu = window.btn_help.menu()
+        help_menu.addActions([self.action_guide, self.action_manual, self.action_problem])
+        help_menu.addSeparator()
+        help_menu.addAction(self.action_simple)
+
+        more = window.btn_more.menu()
+        self.action_list = QAction("Snip list", self)
+        self.action_list.setCheckable(True)
+        self.action_list.triggered.connect(lambda on: window.btn_snips.setChecked(on))
+        self.action_move = QAction("Move this snip to the section below", self)
+        self.action_move.triggered.connect(self.move_current_snip)
+        self.action_phases = QAction("Add the pentest sections", self)
+        self.action_phases.triggered.connect(self.add_methodology)
+        self.action_copy_again = QAction("Copy again", self)
+        self.action_copy_again.triggered.connect(window.copy_image)
+        delays = window.btn_delay.menu()   # the window's own, so it is drawn like the rest
+        delays.setTitle("Snip after a delay")
+        more.addAction(self.action_copy_again)
+        more.addMenu(delays)
+        more.addActions([self.action_record, self.action_folder, self.action_list])
+        more.addSeparator()
+        more.addActions([self.action_finding, self.action_output, self.action_move, self.action_phases])
+        more.addSeparator()
+        more.addActions([self.action_import_scan, self.action_timeline, self.action_pair, self.action_verify])
+        more.addSeparator()
+        more.addActions([self.action_record_terminal, self.action_sessions, self.action_staged])
+        more.addSeparator()
+        self.action_full = QAction("Show all buttons", self)
+        self.action_full.triggered.connect(lambda: self.set_simple_view(False))
+        more.addAction(self.action_full)
+        more.aboutToShow.connect(self._refresh_more)
+
+    def _refresh_more(self) -> None:
+        self.action_copy_again.setText(self.preview.btn_copy.text())   # or "Copy clip"
+        self.action_list.setChecked(self.preview.btn_snips.isChecked())
+        live = self.action_section.isEnabled()
+        self.action_phases.setEnabled(live)
+        self.action_move.setEnabled(live and bool(self._last_lab_file))
+
+    def set_simple_view(self, on: bool) -> None:
+        self.cfg["simple_view"] = bool(on)
+        self._persist()
+        self._show_view()
+
+    def _show_view(self) -> None:
+        simple = bool(self.cfg.get("simple_view", False))
+        self.preview.set_simple(simple)
+        self.action_simple.setChecked(simple)
+
+    # -- getting started (1.1.0) -------------------------------------------------------
+    guide = None   # the Getting started window, once opened
+    PAGE = "https://github.com/jh-infosec/ShadowSnip"
+
+    def _open_page(self, rest: str) -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl(self.PAGE + rest))
+
+    def first_start(self) -> None:
+        """Nobody has used ShadowSnip here before: the simple view, and the guide with the window."""
+        self.cfg["simple_view"] = True
+        self.cfg["guide_pending"] = True
+        self._persist()
+        self._show_view()
+
+    def open_guide(self) -> None:
+        import welcome
+
+        if self.guide is None:
+            self.guide = welcome.GuideWindow(hotkey_mod.describe(self.cfg["hotkey"]))
+            self.guide.setWindowIcon(build_icon())
+            self.guide.snip_requested.connect(self.request_snip)
+            self.guide.lab_requested.connect(lambda: self._from_guide(self.start_lab))
+            self.guide.report_requested.connect(lambda: self._from_guide(self.export_report))
+        self.guide.set_hotkey(hotkey_mod.describe(self.cfg["hotkey"]))
+        self.guide.set_lab_running(lab.is_active(self.cfg))
+        self.guide.restyle()
+        self.guide.show()
+        self.guide.raise_()
+        self.guide.activateWindow()
+
+    def _guide_done(self, step: str) -> None:
+        if self.guide is not None:
+            self.guide.mark(step)
+
+    def _from_guide(self, action) -> None:
+        """Run a step that asks something. The guide hides first: the question belongs to
+        the main window and would open behind it, with every button looking dead."""
+        self.guide.hide()
+        try:
+            self.show_window()
+            action()
+        finally:
+            self.guide.show()
+            self.guide.raise_()
+
+    def _guide_aside(self) -> None:
+        """Out of the picture while a snip or a clip is taken; back when it is over."""
+        if self.guide is None or not self.guide.isVisible():
+            return
+        self.guide.hide()
+        back = QTimer(self)
+        back.setInterval(300)
+
+        def look():
+            waiting = getattr(self, "_delay_timer", None)
+            if self.busy or getattr(self, "recorder", None) is not None or (
+                    waiting is not None and waiting.isActive()):
+                return
+            back.stop()
+            back.deleteLater()
+            self.guide.show()
+            self.guide.raise_()
+        back.timeout.connect(look)
+        back.start()
 
     def _tell_notices(self) -> None:
         """Say what lab.py put right on its own (0.44.5), after the click that led to it."""
@@ -423,6 +567,10 @@ class ShadowSnipApp(QObject):
             self._set_tray_tip(f"ShadowSnip - press {label} to snip")
         self.tray.setIcon(build_icon(active=bool(name)))
         self.preview.set_lab_name(name)
+        if self.guide is not None:
+            self.guide.set_lab_running(bool(name))
+            if name:
+                self.guide.mark("lab")
 
         # Notes and sections live in the lab record, so they are only offered
         # when there is a lab and a record is being kept.
@@ -447,7 +595,7 @@ class ShadowSnipApp(QObject):
         self.action_remote_dir.setEnabled(notes_live)
         self.action_staged.setText(self._staged_label() if notes_live else "Copied text...")
         self.action_output.setText(
-            f"File command output...\t{hotkey_mod.describe(self.cfg['output_hotkey'])}"
+            f"Add command output...\t{hotkey_mod.describe(self.cfg['output_hotkey'])}"
         )
         self.preview.set_notes_visible(notes_live)
         if notes_live:
@@ -579,6 +727,10 @@ class ShadowSnipApp(QObject):
         if waiting is not None:
             waiting.raise_()
             waiting.activateWindow()
+        elif self.cfg.get("guide_pending"):
+            self.cfg["guide_pending"] = False
+            self._persist()
+            self.open_guide()
 
     def _open_save_folder(self) -> None:
         target = lab.active_folder(self.cfg)
@@ -1858,6 +2010,7 @@ class ShadowSnipApp(QObject):
         except report.ExportError as exc:
             self._warn(str(exc))
             return
+        self._guide_done("report")
         self.preview.set_status(f"Report exported to {written}" + (
             f" ({self._stamp_note})" if getattr(self, "_stamp_note", "") else ""))
         self._stamp_note = ""
@@ -1951,7 +2104,7 @@ class ShadowSnipApp(QObject):
         count = len(termcapture.commands(text))
         where = f"the lab {lab.active_name(self.cfg)}" if lab.is_active(self.cfg) else "the save folder"
         self.tray.showMessage("ShadowSnip", f"Terminal session filed in {where}: {count} command"
-                              f"{'s' if count != 1 else ''}. Open Terminal sessions... to file any into "
+                              f"{'s' if count != 1 else ''}. Open Tools > Terminal recordings... to file any into "
                               "the report.", build_icon(), 8000)
         self._last_session = target
         dialog = getattr(self, "_sessions_dialog", None)
@@ -2382,7 +2535,7 @@ class ShadowSnipApp(QObject):
     HOTKEYS = (
         ("snip", "hotkey", "Snip from the tray icon"),
         ("note", "note_hotkey", "Add notes from the tray menu"),
-        ("output", "output_hotkey", "File command output from the tray menu"),
+        ("output", "output_hotkey", "Add command output from the tray menu"),
         ("record", "record_hotkey", "Record a video clip from the tray menu"),
     )
 
@@ -2536,6 +2689,7 @@ class ShadowSnipApp(QObject):
             # instead of starting something that cannot finish.
             self._blocked_by_dialog()
             return
+        self._guide_aside()
         # The hotkey during a countdown means now: the countdown goes.
         timer = getattr(self, "_delay_timer", None)
         if timer is not None and timer.isActive():
@@ -2586,6 +2740,7 @@ class ShadowSnipApp(QObject):
         if self.busy:
             return
         self.cancel_delayed_snip()
+        self._guide_aside()
         self.preview.flush_edits()
         self.preview.hide_viewer()
         if self.preview.isVisible() and not self.preview.isMinimized():
@@ -3141,6 +3296,7 @@ class ShadowSnipApp(QObject):
         self._last_png = result.png
         self._last_image = result.image
         self._last_disk = (result.disk.data, result.disk.ext)
+        self._guide_done("snip")
 
         notes = []
         try:
@@ -3601,6 +3757,9 @@ class ShadowSnipApp(QObject):
         self.autocopy.configure(self.cfg)
         self.preview.snips_panel.clip_play_mode = self.cfg.get("clip_player", "app")
         self.preview.set_recent_strip(self.cfg.get("recent_strip", True))
+        self._show_view()
+        if self.guide is not None:
+            self.guide.restyle()
         self.preview.recent.set_texts_wanted(self.cfg.get("recent_text", True))
         self.preview.set_suggest_wanted(self.cfg.get("ai_caption", False))
         if self.cfg["auto_copy"] and not self.autocopy.engaged:

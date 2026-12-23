@@ -1,6 +1,34 @@
 # Changelog
 
-## Latest: 1.0.1
+## Latest: 1.1.0
+
+Easier to pick up. Nothing was taken away, and if you already use ShadowSnip
+the window keeps every button.
+
+**Added: a Getting started guide.** The first start on a computer opens four
+things to try: take a snip, paste it, start a lab, export the report. Each
+ticks itself off when done. It is under **Help** afterwards.
+
+**Added: a simple view.** The everyday buttons only, with the rest under
+**More** and **Export report** in the bar while a lab runs. New users start in
+it; switch with **Help > Simple view**.
+
+**Changed: the tray menu is ten items long**, from nearly thirty. The rest are
+under **Lab** and **Tools**.
+
+**Changed: clearer names.** Phases is now Pentest sections, Sessions is
+Terminal recordings, Copied is Copied text, Add output is Add command output,
+Finding is Mark as finding, and the clock and dot buttons say Timer and Record.
+
+**Added**: Settings can turn copy on select on at every start. It is still off
+after a restart unless you ask for that.
+
+**Added**: a **Help** button, with the manual and a way to report a problem.
+
+**Fixed**: the hint beside the mark-up tools was cut off mid-word; the menus
+in the window did not match its colours.
+
+## 1.0.1
 
 **Fixed**: the **Lab tools** button could be drawn white on the dark window.
 It now looks like the buttons beside it.
