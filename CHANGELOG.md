@@ -1,6 +1,18 @@
 # Changelog
 
-## Latest: 0.44.8
+## Latest: 0.44.9
+
+**Fixed: the Linux downloads did not start on Ubuntu 22.04, Debian 12 or
+Mint 21.** The .deb installed and then nothing opened. They were built on a
+system newer than those (glibc 2.38), and now are built inside Ubuntu 22.04
+(`build_linux.sh`), so one download starts on 22.04 and everything newer.
+
+**Changed**: the .deb asks for three more of Qt's window libraries, which a
+bare system may not have.
+
+**Docs**: README says which Linux versions work.
+
+## 0.44.8
 
 Fixes from using the built .exe by hand in a Windows sandbox.
 

@@ -77,6 +77,16 @@ outside your home folder and nothing needs sudo; it only tells you which
 system packages are missing. `bash install.sh --uninstall` removes it again and
 leaves your snips and labs alone.
 
+## A Linux build that runs on other people's systems (0.44.9)
+
+`pyinstaller ShadowSnip.spec` makes a program for your own system and newer
+ones. For one that starts on Ubuntu 22.04, Debian 12 and up, build it inside
+Ubuntu 22.04, which is what the release workflow does:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src ubuntu:22.04 bash build_linux.sh
+```
+
 ## The .deb package (0.20.0)
 
 Every release has `shadowsnip_<version>_amd64.deb`, built from the

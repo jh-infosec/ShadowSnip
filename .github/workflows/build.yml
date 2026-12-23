@@ -85,19 +85,20 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Qt's video libraries (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libpulse0 libva2 libva-drm2
       - name: Install
         run: pip install -r requirements.txt pyinstaller
       - name: Icons
         # shadowsnip.ico for the Windows .exe, shadowsnip.png for the Linux
         # launcher entry that install.sh writes.
         run: python make_icon.py
-      - name: Build
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
         run: pyinstaller ShadowSnip.spec
+      - name: Build (Linux)
+        # Inside Ubuntu 22.04, so it starts on older systems too: see
+        # build_linux.sh.
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD":/src -w /src ubuntu:22.04 bash build_linux.sh
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: bash

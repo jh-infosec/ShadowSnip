@@ -86,6 +86,19 @@ GitHub has a download for each:
 | Any Linux | `ShadowSnip-<version>-x86_64.AppImage` | `chmod +x` it and run it. Nothing to install (0.24.0) |
 | Other Linux | `ShadowSnip-<version>-linux.tar.gz` | Unpack it and run `./install.sh` (add `--autostart` to start in the tray at login) |
 
+**Which Linux versions:** from 0.44.9 the downloads start on Ubuntu 22.04,
+Debian 12, Linux Mint 21, Fedora 36 and anything newer, and on rolling
+systems such as Kali and Arch, on 64-bit Intel or AMD (glibc 2.35 or later).
+Releases before that needed Ubuntu 24.04 or as new. Kali is where it is used
+and tested by hand; Ubuntu 22.04, 24.04 and 26.04 are tested with the built
+package; the others follow from the same system library and have not been
+tried one by one. On an older system, or on ARM, run it
+[from source](#from-source-linux).
+
+**The tray** is missing from GNOME on Debian and Fedora until you add the
+AppIndicator extension; Ubuntu, Kali, Mint and KDE have one. Without it the
+window still works, but closing it leaves nothing to click.
+
 Each release page lists what changed, which file is for which system, and
 the SHA-256 of every download (also in `SHA256SUMS.txt`): check one with
 `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <file>` in PowerShell.
@@ -110,7 +123,7 @@ its fingerprint against the one on the
 `gpg --show-keys /usr/share/keyrings/shadowsnip.gpg`. To stop using it,
 delete `/etc/apt/sources.list.d/shadowsnip.list` and the keyring file.
 
-**The AppImage** runs on any x86_64 Linux with X11. Start at sign-in and the
+**The AppImage** runs on the same versions, without installing anything. Start at sign-in and the
 Xfce hotkeys point at the AppImage file itself, so keep it where it is (or
 turn the setting off and on again after moving it). It carries its own
 FUSE library and only needs the `fusermount` program, which desktop installs

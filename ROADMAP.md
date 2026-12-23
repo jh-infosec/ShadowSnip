@@ -62,6 +62,8 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [x] The built 0.44.7 .exe used by hand in a Windows sandbox (23 Dec 2026):
       copy on select, snips, mark-up, notes, hover previews, Word and PDF
       export, an encrypted lab, two hard kills. It led to 0.44.8.
+- [x] The .deb installed on clean Ubuntu 22.04, 24.04 and 26.04 and a snip
+      taken on each (23 Dec 2026). It led to 0.44.9.
 - [ ] Two copies of ShadowSnip writing to one lab at the same moment (only
       possible with `--profile` pointed at the same labs folder) can overwrite
       each other's snips. One copy at a time per labs folder.

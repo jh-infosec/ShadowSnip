@@ -94,6 +94,7 @@ settings_dialog.py   tabbed settings form (fits the screen) and hotkey recorder
 skins.py             the Original, Steel, Split and Console looks: recoloured stylesheets,
                      the painted window background, colours for painted parts
 install.sh           Linux installer: launcher, menu entry, autostart
+build_linux.sh       the Linux program, built inside Ubuntu 22.04 so it starts on older systems (0.44.9)
 build_deb.sh         the .deb, from the PyInstaller binary (0.20.0)
 build_appimage.sh    the AppImage, from the same binary (0.24.0)
 aptrepo.py           the signed apt repository published on GitHub Pages (0.24.0)

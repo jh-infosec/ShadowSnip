@@ -345,7 +345,9 @@ def test_the_workflow_and_the_deb_bring_libva():
     workflow = HERE.parent / ".github" / "workflows" / "build.yml"
     if workflow.is_file():
         text = workflow.read_text()
-        assert text.count("libva2 libva-drm2") == 2           # the tests, and the build
+        assert "libva2 libva-drm2" in text                    # the tests
+        assert "ubuntu:22.04 bash build_linux.sh" in text     # the build (0.44.9): old enough for old systems
+    assert "libva2 libva-drm2" in (HERE.parent / "build_linux.sh").read_text()
     deb = (HERE.parent / "build_deb.sh").read_text()
     assert "libva2, libva-drm2" in deb
     assert "libva-drm.so.2" in (HERE.parent / "install.sh").read_text()
