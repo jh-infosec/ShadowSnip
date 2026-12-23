@@ -1374,8 +1374,8 @@ rendered at the highest scale involved so no detail is discarded.
 compressed bytes; `CF_DIB` is the uncompressed fallback for apps that only
 understand bitmaps. Formats are offered in that order because some apps walk
 the list and take the first they recognise. There is no way to put a
-*compressed* bitmap on the clipboard — `CF_DIB` is uncompressed by
-specification — so the fallback is the one thing that stays large, and it can
+*compressed* bitmap on the clipboard (`CF_DIB` is uncompressed by
+specification), so the fallback is the one thing that stays large, and it can
 be switched off.
 
 **Quantise only when it wins, and only where it is safe.** Screenshots are
@@ -1421,7 +1421,7 @@ silently create a folder they did not ask for. The catch is what stops it
 being a silent failure.
 
 **The section is state, not a field on each entry the user fills in.** A lab
-already has one piece of quiet routing state — which lab is engaged — and the
+already has one piece of quiet routing state, which lab is engaged, and the
 current section is the second. Everything captured while it is set inherits it,
 which means the tree is recorded as a side effect of doing the work rather than
 assembled from a pile of screenshots at the end. The alternative, tagging each
@@ -1435,7 +1435,7 @@ should not share a breadcrumb.
 **Notes are entries in the same list as snips.** One ordered record, one
 rendering pass, one source of truth. A separate notes file would have needed
 its own ordering, its own numbering, and a merge step at render time to
-interleave the two — three things to get wrong for no gain.
+interleave the two: three things to get wrong for no gain.
 
 **An attached note renders under its snip, but only within a section.** The
 useful arrangement in a report is evidence then commentary, so a note attached
@@ -1462,8 +1462,8 @@ modifier is held. `GetClipboardSequenceNumber` is read before and after, so a
 drag that selected nothing is detected as such rather than assumed.
 
 **Two block lists, for opposite reasons.** The window-class list above is about
-a copy that misfires. The process list — password managers, by executable name
-— is about a copy that works: double-clicking an entry in KeePass copies the
+a copy that misfires. The process list (password managers, by executable
+name) is about a copy that works: double-clicking an entry in KeePass copies the
 password, so the check happens before the keystroke is sent rather than after,
 and an unreadable process name is never treated as an allowed one. Failing
 open is the wrong direction when the question is "should this window's
@@ -1473,8 +1473,8 @@ clipboard be read".
 hook receives only `WM_LBUTTONDOWN` and `WM_LBUTTONUP`; `WM_LBUTTONDBLCLK` is
 synthesised when an event is dispatched to a window with `CS_DBLCLKS`, and so
 exists only inside the target application. `_ClickRun` applies the same rule
-Windows applies — two presses inside `GetDoubleClickTime()` and inside the
-`SM_CXDOUBLECLK` rectangle — and is deliberately free of both Win32 and Qt, so
+Windows applies (two presses inside `GetDoubleClickTime()` and inside the
+`SM_CXDOUBLECLK` rectangle) and is deliberately free of both Win32 and Qt, so
 the rule can be tested without either.
 
 **The hook callback records, the event loop acts.** Windows silently unhooks a

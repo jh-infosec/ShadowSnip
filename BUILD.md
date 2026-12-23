@@ -221,7 +221,7 @@ decision, plus the Linux hotkey and primary-selection logic against a faked
 Xfce and X11. It needs no display and runs on Windows and Linux alike; on a
 headless machine set `QT_QPA_PLATFORM=offscreen` first. CI runs it on both.
 
-Nothing that needs a real desktop is covered — the tray icon, the overlay, the
+Nothing that needs a real desktop is covered: the tray icon, the overlay, the
 clipboard writer and the mouse hook are still tested by using the application.
 
 ## Notes

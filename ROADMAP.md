@@ -32,8 +32,8 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [ ] The GitHub Actions runs are green on Windows and Ubuntu for the
       release tag, and the release builds (.exe, .deb, AppImage) install and
       start.
-- [ ] README's Quick start and Upgrading match the release; the four docs
-      and TESTING.md are current.
+- [x] README's Quick start, Settings and Upgrading match the app (23 Dec
+      2026): every setting, link and shortcut checked against 0.44.8.
 - [ ] The 0.43.0 tools tried for real: an Nmap and a Nessus import, Verify
       evidence after editing a snip outside ShadowSnip, a Suggest with
       Ollama, a before-and-after, the timeline export.
@@ -65,8 +65,8 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
 - [ ] Two copies of ShadowSnip writing to one lab at the same moment (only
       possible with `--profile` pointed at the same labs folder) can overwrite
       each other's snips. One copy at a time per labs folder.
-- [ ] The pointer confirmed smooth over ShadowSnip on Windows, with Copy on
-      select on and off (0.44.6).
+- [x] The pointer confirmed smooth on the Windows 11 PC that lagged, with
+      0.44.7 and 0.44.8 (23 Dec 2026).
 - [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.

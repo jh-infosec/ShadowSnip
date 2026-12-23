@@ -408,7 +408,7 @@ def move_snip(cfg: dict, filename: str, path) -> str | None:
     The common repair: a snip taken before the breadcrumb was set is filed at
     the root, which separates it from the notes written about it a minute
     later. Snipping first and labelling after is the natural rhythm, so this
-    has to be fixable — explicitly, by asking, rather than by the application
+    has to be fixable, explicitly, by asking, rather than by the application
     guessing which section a snip "really" belonged to.
 
     Returns the new section, or None when there is no lab, no record, or no

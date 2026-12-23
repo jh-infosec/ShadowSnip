@@ -24,7 +24,8 @@ the background.
 
 ## Quick start
 
-1. Install it (see [Install](#install)) and start it: it sits in the tray.
+1. Install it (see [Install](#install)) and start it. The window opens, and closing it leaves
+   ShadowSnip in the tray.
 2. `Ctrl+Shift+S` snips. The picture is on the clipboard when you let go.
 3. For a box or an engagement, **Start lab** in the tray menu, name it, and
    set a section (a host, a service, a finding) before you snip. Snips,
@@ -69,7 +70,7 @@ data: lab folders are only encrypted if you choose to
 | Each save asks for a filename | One standing file, replaced each time; **Save as...** is there when you want to keep one |
 
 A 3840×2160 grab is about 24 MB as a raw bitmap. As a PNG from the same
-pipeline it is typically 200–900 KB, so pasting into Slack, Teams, Discord,
+pipeline it is typically 200 to 900 KB, so pasting into Slack, Teams, Discord,
 Word or a browser moves far less data.
 
 ## Install
@@ -622,7 +623,7 @@ contents before reading them. If anything is uncertain, it leaves the
 clipboard alone and reports nothing.
 
 Double-click takes a slightly different route. A low-level mouse hook never
-receives `WM_LBUTTONDBLCLK` — that message is made further up the stack, when
+receives `WM_LBUTTONDBLCLK`: that message is made further up the stack, when
 an event is dispatched to a window, so it only exists inside the application
 being clicked. ShadowSnip applies the same rule Windows does, two presses
 inside your double-click speed and inside the double-click rectangle, and
@@ -640,7 +641,7 @@ Because a stray Ctrl+C can do real damage, some windows are left alone:
 | Consoles | Ctrl+C with nothing selected is a break, and cancelling a running scan by accident is not a good trade. Windows Terminal has `copyOnSelect` built in, which is the better answer there |
 | VM consoles, RDP and SSH clients | The same reason, one level down. A Kali terminal inside VMware is a shell where Ctrl+C is SIGINT, but the window Windows sees is an ordinary VMware window, so the class list above cannot spot it. VMware, VirtualBox, `mstsc`, VNC, PuTTY and MobaXterm are skipped by executable name instead |
 | Explorer and the desktop | A rubber-band drag selects files, and Ctrl+C would put those files on the clipboard |
-| Password managers | Not a misfire risk — the opposite. Double-clicking an entry in KeePass copies the password, and a feature that reads the clipboard back automatically has no business near that |
+| Password managers | Not a misfire risk but the opposite. Double-clicking an entry in KeePass copies the password, and a feature that reads the clipboard back automatically has no business near that |
 | ShadowSnip itself | The selection overlay is dragged with the same button |
 
 KeePass, KeePassXC, 1Password, Bitwarden, Dashlane, Enpass, NordPass, Keeper,
@@ -743,7 +744,7 @@ other things in browsers and IDEs, and nothing fires for a drag shorter than
 8 pixels unless it was part of a double-click.
 
 One thing to expect: double-click means "open this" in plenty of in-app list
-and tree views — a file tree, a message list — and in those the Ctrl+C is
+and tree views (a file tree, a message list), and in those the Ctrl+C is
 harmless but may put something uninteresting on the clipboard. Turn
 **Also copy on double-click** off if it gets in the way; drag-to-copy carries
 on working.
@@ -1069,7 +1070,7 @@ A lab carries a **current section**: a breadcrumb you set as you work.
 10.10.10.3 / SMB / anonymous share
 ```
 
-Everything captured while it is set — snips and notes alike — is filed under
+Everything captured while it is set, snips and notes alike, is filed under
 it, and `lab.md` renders those paths as nested headings. That is where the
 structure comes from, and it costs nothing at the end: there is no pile of
 screenshots to sort into an order the night the report is due, because setting
@@ -1082,19 +1083,19 @@ things are filed at the root of the lab. The section lives in `lab.json` rather
 than the config, so it belongs to the lab: resuming one puts you back where you
 were.
 
-The box is a **picker** as well as a text field — it lists every breadcrumb the
+The box is a **picker** as well as a text field: it lists every breadcrumb the
 lab already uses, parents included. Returning to `10.0.0.3/SMB` after an hour on
 HTTP is one click rather than retyping it from memory, which is how you end up
 with `SCAN` and `SCANvv2` as two branches of the same tree and only notice in
 the writeup.
 
 **Move snip here** re-files the snip on screen under the current section. The
-natural rhythm is snip first, name the section a moment later — which leaves
+natural rhythm is snip first, name the section a moment later, which leaves
 the snip at the root while the notes about it are filed under the breadcrumb.
 This is the one-click repair, and it is a button rather than a guess.
 
 Sections appear in `lab.md` in the order you first used them, not
-alphabetically — the work happened in an order and the writeup should follow it.
+alphabetically: the work happened in an order and the writeup should follow it.
 
 ### Notes
 
@@ -1134,7 +1135,7 @@ Anonymous login allowed on tmp.
 > tmp is world-writable, so we can drop a payload
 ```
 
-Sections and notes both need the lab record switched on — that is the
+Sections and notes both need the lab record switched on: that is the
 **Keep a lab record** setting, which is on by default.
 
 ### Recent snips (no lab running)
@@ -1472,10 +1473,10 @@ keeps them.
 **Settings** in the preview window, on the right next to Close, or right-click
 the tray icon → **Settings**.
 
-Settings opens on **Appearance** and is split into five tabs: **Appearance**
-(skin, preview window, overlay dimming), **Snipping** (hotkeys, save folder,
-history), **Image** (format, size, palette, PNG effort), **Copy on select**
-and **Labs**. Save and Cancel stay at the bottom whichever tab is open, and the
+Settings opens on **Appearance** and is split into six tabs: **Appearance**
+(skin, windows, start at sign-in, updates), **Snipping** (hotkeys, clips, save
+folder, history), **Image** (format, size, palette, PNG effort), **Copy on
+select**, **Labs** and **Folders and upload**. Save and Cancel stay at the bottom whichever tab is open, and the
 window is never taller than the screen it opens on.
 
 | Setting | Effect |
@@ -1485,28 +1486,45 @@ window is never taller than the screen it opens on.
 | Also snip with the Print Screen key | Print Screen starts a snip too. On Windows 11, Windows keeps that key for its own screen capture until **Use the Print screen key to open screen capture** is turned off (Settings > Accessibility > Keyboard); the button under the checkbox opens that page, and ShadowSnip takes the key over within a few seconds of it being freed. On Xfce, remove the screenshot tool's Print shortcut first |
 | Quick note hotkey | The same, for the one-line note box |
 | Command output hotkey | The same, for filing command output as a code block |
+| Video clip hotkey | The same, for recording a clip. Its sound, length and player are here too; see [Video clips](#video-clips) |
+| Show a magnifier while snipping | A close-up of the pixels under the pointer. `M` hides it |
+| Snap the selection to edges while dragging | Hold `Alt` to drag freely |
 | Save folder / replaced file name | Where the standing snip lives |
-| Keep a timestamped copy | The `history` folder, pruned to a fixed count. Outside a lab it is the Recent snips list. On by default |
+| Keep a timestamped copy of every snip | The `history` folder, pruned to a fixed count. Outside a lab it is the Recent snips list. On by default |
 | Keep marks editable | Keep each edited snip's marks, and its original, in a hidden `.edits` folder so they can be erased or undone later. On by default; see "Coming back to a snip later". **Delete edit history...** removes what is kept |
 | File format | What goes to disk: PNG, WebP or JPEG. The clipboard always gets PNG |
+| Lossy quality | For WebP and JPEG, 90 by default |
 | Longest edge | Downscale anything larger, in pixels. `Full size` disables it |
-| Reduce the colour palette | Palette-quantise when it produces a much smaller PNG; the truecolour version wins if it does not |
+| Reduce the colour palette when it saves space | Palette-quantise when it produces a much smaller PNG; the truecolour version wins if it does not |
 | Skip above | Colour count past which palette reduction is skipped. Keeps small text sharp. `Never skip` disables the check |
 | Only if it saves | How much smaller the palette version has to be before it is kept |
 | PNG effort | zlib level 0 to 9, 6 by default. 9 takes about 2.6 times as long for files under 1% smaller |
-| Also copy a plain bitmap | Adds `CF_DIB` for apps that cannot read PNG from the clipboard |
-| Show the preview window | Off means a tray notification instead |
-| Copy highlighted text | Copy on select, as above. Always starts off after a restart |
-| Also copy on double-click | Word on a double-click, line on a triple-click, as well as drags |
+| Also copy a plain bitmap for older programs | Adds `CF_DIB` for apps that cannot read PNG from the clipboard |
+| Show the preview window after a snip | Off means a tray notification instead |
+| Show the recent strip under the picture | The last few snips as thumbnails; **Keep the last few copied texts there too** adds a menu of recent copied text |
+| Start ShadowSnip in the tray when I sign in, Check for a new version once a day | See [Install](#install) |
+| Copy highlighted text as soon as the drag ends | Copy on select, as above. Always starts off after a restart |
+| Also copy on double-click and triple-click | Word on a double-click, line on a triple-click, as well as drags |
 | Skip consoles, Explorer, the desktop, and VM/RDP/SSH windows | Leave the windows where a synthetic Ctrl+C would misfire |
-| Ignore a repeated clip | Say nothing when a clip is identical to the one before it |
+| Also copy on Shift+click | Which extends a selection |
+| Work inside RDP sessions and VMs | Trusts their clipboard sync; see [Known limits](#known-limits) |
+| Read selections with, Middle-click pastes | See [Copy on select](#copy-on-select) |
+| Ignore a clip identical to the one before it | Say nothing when a clip is identical to the one before it |
 | Show a confirmation near the cursor | The one-second label that says what was copied |
 | Shortest drag that counts | Below this, a drag is treated as a click |
+| Keep text copied with Ctrl+C too | In a lab that keeps copied text; see [Keeping copied text for the report](#keeping-copied-text-for-the-report-0330) |
+| Only copy in | Copy on select works in these programs and nowhere else |
 | Never copy from | Extra executable names to leave alone, on top of the built-in password managers. Two buttons fill it in for you |
 | Labs folder | Where labs live. Blank means a `labs` folder inside the save folder; stop an active lab before changing this or the save folder |
-| Keep a lab record | Keeps `lab.json` and the rendered `lab.md` up to date. Sections and notes need it |
-| Offer a caption box | Shows a caption field under the snip in the preview window during a lab |
+| Keep a lab record and lab.md index | Keeps `lab.json` and the rendered `lab.md` up to date. Sections and notes need it |
+| Offer a caption box after each snip in a lab | Shows a caption field under the snip in the preview window during a lab |
 | Start new labs with the methodology sections | A new lab starts with Recon, Enumeration, Initial access, Privilege escalation and Post-exploitation laid out. Off by default; **Phases** does it for one lab |
+| Encrypt new labs, Lock encrypted labs after, Lock when the computer locks or sleeps | See [Encrypted labs](#encrypted-labs) |
+| Stop a lab after | Stops a lab nothing has been added to for a while |
+| Keep a chain of custody, Timestamp the chain, Record where each snip was taken | See [Evidence and engagement tools](#evidence-and-engagement-tools-0430) |
+| Suggest captions with an AI model on this computer | See [Caption suggestions](#caption-suggestions-from-a-local-ai-model) |
+| A note written about a snip goes in that snip's section | Rather than the section you are in now |
+| Folder hotkeys, Upload to | See [Uploading and folder hotkeys](#uploading-and-folder-hotkeys-0380) |
 
 Every copy-on-select setting, **Never copy from** included, can be filled in
 whether or not **Copy highlighted text** is ticked. Building the exclusion
@@ -1514,7 +1532,7 @@ list first and turning the feature on afterwards is the sensible order, and
 the list is the thing you reach for when the feature is misbehaving.
 
 Names in **Never copy from** are executable names, comma- or space-separated,
-matched case-insensitively — `lightroom.exe` covers Lightroom. The `.exe` is
+matched case-insensitively: `lightroom.exe` covers Lightroom. The `.exe` is
 optional, and matching is on the whole name, so `code` does not catch
 `vscode.exe`. The built-in password-manager list always applies on top of
 yours.
@@ -1528,8 +1546,8 @@ it in:
 | **Pick an app (5s)** | Anything else. Click it, then click into the program you want excluded; whatever has focus when the countdown ends is added |
 
 Either way the name is appended to the field, and a line underneath says what
-happened — added, already listed, or nothing found. Nothing is saved until you
-press OK.
+happened: added, already listed, or nothing found. Nothing is saved until you
+press **Save**.
 
 The snip hotkey does nothing while Settings or another ShadowSnip dialog is
 open: the selection overlay cannot take a drag from behind a modal window, so
@@ -1744,6 +1762,12 @@ Settings, the snip history and every lab (encrypted or not) are kept, and a
 setting from an older version is carried into its newer form when it loads.
 A few changes worth knowing when coming from older versions:
 
+- **0.44.7**: copy on select no longer uses UI Automation in browsers and
+  Electron apps, and only uses a mouse hook for middle-click paste. If a
+  browser or VS Code felt slow before, restart it once after upgrading.
+- **0.44.5**: a lab keeps the record before the last change in
+  `lab.json.bak`, and **Verify evidence** reports evidence deleted from a lab,
+  which it did not before.
 - **0.41.0**: **Record the microphone** became **Sound in clips**; a ticked
   box becomes **The microphone**. System sound needs the `soundcard` and
   `numpy` packages (in requirements.txt and the release builds).
@@ -1838,7 +1862,7 @@ your computer.
   want the smaller files back.
 - **PNG on the clipboard is not universal.** Chrome, Edge, Firefox, Word,
   Outlook, Slack, Teams, Discord, GIMP and Paint.NET all read it. A few older
-  programs only understand `CF_DIB`, which is uncompressed by definition —
+  programs only understand `CF_DIB`, which is uncompressed by definition;
   that is what the bitmap fallback is for. Turning the fallback off makes the
   clipboard smaller but will break pasting in those apps.
 - `Print Screen` can be claimed by the Windows Snipping Tool itself. If the

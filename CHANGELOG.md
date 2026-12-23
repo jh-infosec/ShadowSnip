@@ -2544,7 +2544,7 @@ positioned around pentest writeups.
 - **Never copy from** has two buttons under it, so a program can be excluded
   without knowing its executable name. **Block the app I was just in** walks
   the window z-order and names the frontmost window that is not ShadowSnip's
-  own — the one Alt+Tab would return to. **Pick an app (5s)** counts down
+  own, the one Alt+Tab would return to. **Pick an app (5s)** counts down
   while you click into the program you want, then names whatever has focus.
   Both append to the field and report what happened; neither saves anything
   until OK is pressed.
@@ -2553,7 +2553,7 @@ positioned around pentest writeups.
 - Copy on select engaged at startup without refreshing the tray menu or the
   preview button, so after a restart with the setting stored on, the hook was
   running while both toggles read "off". The first click then appeared to do
-  nothing — it released a hook the button already claimed was released — and
+  nothing (it released a hook the button already claimed was released), and
   only the second click visibly changed anything, which is why it took several
   presses to settle. Every path in and out of the hook now updates the
   toggles, including the failure path, which previously left the menu claiming
@@ -2566,7 +2566,7 @@ positioned around pentest writeups.
 - Copy on select no longer synthesises Ctrl+C into a VM console, an RDP
   session or an SSH client. The existing guard matched window *class*, and a
   VMware, VirtualBox, `mstsc`, VNC, PuTTY or MobaXterm window is an ordinary
-  application window to Windows — so a Kali terminal inside VMware, where
+  application window to Windows, so a Kali terminal inside VMware, where
   Ctrl+C is SIGINT, got none of the protection a local console gets, and every
   drag-select was interrupting whatever was running. Those programs are now
   skipped by executable name, under the same switchable setting as the console
@@ -2576,13 +2576,13 @@ positioned around pentest writeups.
 - A snip requested while Settings, or any other ShadowSnip dialog, was open
   left the screen dimmed with an overlay that could not be dragged or
   cancelled. `QDialog.exec()` is application-modal, so the overlay received no
-  mouse or key events, and the busy flag it set was never cleared — every
+  mouse or key events, and the busy flag it set was never cleared: every
   later snip was silently refused and copy on select stayed paused until
   restart. The hotkey now declines the snip before anything is created, says
   why in a tray message, and raises the dialog that is waiting for an answer.
 - Every copy-on-select setting was disabled while **Copy highlighted text**
   was off. That included **Never copy from**, which is the setting you reach
-  for precisely because copy on select is misbehaving in some program — it
+  for precisely because copy on select is misbehaving in some program: it
   could not be filled in until the misbehaving feature was switched back on.
   The coupling is gone; none of those settings do anything while the feature
   is off, so there was nothing to protect.
@@ -2655,13 +2655,13 @@ The two things the first real lab session tripped over.
 ### Added
 - The section box is a **picker** as well as a text field, listing every
   breadcrumb the lab already uses, ancestors included. Retyping `10.0.0.3/SMB`
-  from memory an hour later is how one section quietly becomes two — the first
+  from memory an hour later is how one section quietly becomes two: the first
   session with 0.4.0 produced a `SCAN` and a `SCANvv2` within five minutes, and
   a near-miss like that is invisible until the writeup.
 - **Move snip here** in the preview window re-files the snip on screen under the
   current section. Snipping first and naming the section a moment later is the
   natural order, and it left the snip at the root while the notes about it were
-  filed under the breadcrumb — so they rendered as an `_Evidence:_` reference
+  filed under the breadcrumb, so they rendered as an `_Evidence:_` reference
   instead of sitting under the image. A button rather than a guess: the
   application has no business deciding which section a snip "really" belonged
   to.
@@ -2669,8 +2669,8 @@ The two things the first real lab session tripped over.
 
 ### Changed
 - The pixel-equality tests compare `tobytes()` rather than `getdata()`, which
-  Pillow deprecated for removal in Pillow 14. Same comparison — a mode change
-  still fails it, because the buffers differ in length — and the suite now runs
+  Pillow deprecated for removal in Pillow 14. Same comparison: a mode change
+  still fails it, because the buffers differ in length, and the suite now runs
   without warnings.
 
 ## [0.4.0] - 2026-08-29
@@ -2678,7 +2678,7 @@ The two things the first real lab session tripped over.
 Pentest notes, and copy on select that catches a double-click.
 
 ### Added
-- **Sections.** A lab now carries a current breadcrumb — `10.10.10.3/SMB` —
+- **Sections.** A lab now carries a current breadcrumb, `10.10.10.3/SMB`,
   and everything captured while it is set is filed under it. `lab.md` renders
   those paths as nested headings, in the order the sections were first used
   rather than alphabetically, because that is the order the work happened in.
@@ -2690,13 +2690,13 @@ Pentest notes, and copy on select that catches a double-click.
   multi-line box in the preview window (**Ctrl+Enter** files it) for writing
   about the snip on screen, and a global **Ctrl+Shift+N** for catching one line
   without breaking stride. A note typed against a snip attaches to it and
-  renders as a quote directly beneath that image — evidence, then the sentence
+  renders as a quote directly beneath that image: evidence, then the sentence
   about the evidence. A note attached to a snip filed in another section stays
   where it was written and carries an `_Evidence:_` reference instead, so a
   note never silently moves out of its own section.
 - Copy on select now fires on a **double-click** (the word) and a
   **triple-click** (the line), not only on a drag. A low-level mouse hook never
-  receives `WM_LBUTTONDBLCLK` — it is synthesised further up the stack, when an
+  receives `WM_LBUTTONDBLCLK`: it is synthesised further up the stack, when an
   event is dispatched to a window with `CS_DBLCLKS`, so it only ever exists
   inside the target application. `_ClickRun` applies the same rule Windows
   does, two presses inside `GetDoubleClickTime()` and inside the
@@ -2729,13 +2729,13 @@ Pentest notes, and copy on select that catches a double-click.
   have neither: they read as snips at the root of the tree, so old labs open
   and render without being migrated.
 - `HotkeyManager` registers named hotkeys and emits `triggered(name)` instead
-  of managing exactly one. They share a single native event filter — that
+  of managing exactly one. They share a single native event filter: that
   filter runs for every message the process receives, and a second Python
   callback on every mouse move is a poor price for a dictionary lookup.
 - **Write a lab.md index** is now **Keep a lab record**, which is what it
   always did. Sections and notes need it, and the label now says so.
-- `AutoCopy.copied` carries the kind of clip alongside the text — `selection`,
-  `word` or `line` — so the confirmation and the status line can say which
+- `AutoCopy.copied` carries the kind of clip alongside the text (`selection`,
+  `word` or `line`), so the confirmation and the status line can say which
   gesture produced it.
 
 ## [0.3.4] - 2026-08-21
@@ -2759,7 +2759,7 @@ Bug fixes, and a test suite to catch the next ones.
 - A `null` in `config.json` sanitised to the string `"None"` and was accepted
   as a real value. A null `save_dir` then reached `Path()` as `None` and raised
   `TypeError`, which is not an `OSError` and so was not caught where the writes
-  happen — the snip was lost with a traceback. Null string settings now fall
+  happen: the snip was lost with a traceback. Null string settings now fall
   back to their defaults.
 
 ### Added
