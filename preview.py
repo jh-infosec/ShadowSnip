@@ -82,6 +82,14 @@ QToolButton#Delay {
 }
 QToolButton#Delay:hover { background: #33333b; }
 QToolButton#Delay::menu-indicator { image: none; width: 0; }
+/* 1.0.1: a tool button for its menu, but it sits among push buttons. Without
+   this the system drew it, white on the dark window. */
+QToolButton#LabTools {
+    background: #2a2a31; color: #e6e6ec; border: 1px solid #3a3a44;
+    border-radius: 4px; padding: 6px 14px;
+}
+QToolButton#LabTools:hover { background: #34343d; }
+QToolButton#LabTools::menu-indicator { image: none; width: 0; }
 /* Settings is not one of the snip actions, so it does not look like one.
    A muted violet reads as a different kind of control while staying quieter
    than the blue on New snip -- it should be findable, not competing. */

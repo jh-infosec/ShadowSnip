@@ -1,6 +1,11 @@
 # Changelog
 
-## Latest: 1.0.0
+## Latest: 1.0.1
+
+**Fixed**: the **Lab tools** button could be drawn white on the dark window.
+It now looks like the buttons beside it.
+
+## 1.0.0
 
 ShadowSnip 1.0: evidence capture for penetration testing, and the report
 that comes out of it. For Windows 10 and 11, and Linux.
