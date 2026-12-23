@@ -91,7 +91,7 @@ def test_moving_between_snips_changes_the_thumbnail(panel):
 
 
 def test_hover_shows_a_bigger_preview(panel):
-    tip = panel.list.topLevelItem(0).toolTip(0)
+    tip = panel.list.hover_for(panel.list.file_of(panel.list.topLevelItem(0)))
     assert "<img " in tip and "003_snip.png" in tip
     assert "caption 3" in tip
 

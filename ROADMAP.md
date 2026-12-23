@@ -55,6 +55,13 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
       files and random clicking. It found the faults fixed in 0.44.5.
 - [x] Timed for speed (22 Dec 2026): hovering over the preview, the mouse hook
       while saving a 4K snip, idle use. It led to 0.44.6.
+- [x] Run on Windows code in a sandbox (23 Dec 2026): the pointer timed from
+      another program, copy on select into a real window, the app with an
+      encrypted lab. With 48 disk-full points, 120 exports of hostile text
+      and 1,200 checked repaints, it led to 0.44.7.
+- [ ] Two copies of ShadowSnip writing to one lab at the same moment (only
+      possible with `--profile` pointed at the same labs folder) can overwrite
+      each other's snips. One copy at a time per labs folder.
 - [ ] The pointer confirmed smooth over ShadowSnip on Windows, with Copy on
       select on and off (0.44.6).
 - [ ] One import of your own from a current Burp, Nuclei or OpenVAS.

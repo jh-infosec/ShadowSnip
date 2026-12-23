@@ -122,6 +122,7 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
             block["section"] = section
 
     def _entries(here):
+        attached = lab.notes_by_file(here)
         for entry in here:
             if lab.entry_kind(entry) == "note":
                 if str(entry.get("id", "")) in consumed:
@@ -145,12 +146,11 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
                 # 0.43.0: the program and window it was taken from (context.py).
                 "source": _source_text(entry),
             })
-            for note in here:
-                if lab.entry_kind(note) == "note" and filename and filename in note.get("attach", ()):
-                    block = _note_block(note)
-                    block["evidence"] = []  # it sits right under its evidence
-                    block["under_snip"] = True
-                    blocks.append(block)
+            for note in attached.get(filename, ()) if filename else ():
+                block = _note_block(note)
+                block["evidence"] = []  # it sits right under its evidence
+                block["under_snip"] = True
+                blocks.append(block)
 
     entries(grouped.get("", []))
     for path, depth in lab._walk_sections(grouped):
@@ -181,7 +181,7 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
             return f"{number:03d}" if isinstance(number, int) else filename
 
         proof = exam_mod.proof_rows(record, label_of) if record else []
-    return {
+    data = {
         "name": str(state.get("name", folder.name)),
         "started": str(state.get("started", "")).replace("T", " ")[:19],
         "scope": scope,
@@ -191,6 +191,14 @@ def model(folder: Path, scope: str = "full", meta: dict | None = None) -> dict:
         "summary": lab.clean_summary(state.get("summary", "")),
         "blocks": blocks,
     }
+    pictures = [(block, block["path"]) for block in blocks if block["type"] == "snip"]
+    for block, _path in pictures:
+        block["path"] = ""
+    data = lab.each_text(data, lab.plain_text)
+    shown = [block for block in data["blocks"] if block["type"] == "snip"]
+    for block, (_old, path) in zip(shown, pictures):
+        block["path"] = path   # a file's name is left exactly as it is
+    return data
 
 
 def _within(section: str, path: str) -> bool:
@@ -273,7 +281,7 @@ def appendices(folder: Path, integrity: bool = False, timeline: bool = False) ->
 
         stamped = tsa.summary(folder) if tsa.read(folder) else ""
         out.append(custody.appendix(custody.verify(folder), labels, stamped=stamped))
-    return out
+    return lab.each_text(out, lab.plain_text)
 
 
 def default_path(folder: Path, fmt: str, scope: str = "full") -> Path:

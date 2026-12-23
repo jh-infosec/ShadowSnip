@@ -37,7 +37,7 @@ import html
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
     QStyleFactory,
     QTabWidget,
     QTextBrowser,
+    QToolTip,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -152,6 +153,8 @@ class ThumbCache:
     it is shown, keeps it flat.
     """
 
+    MOST = 300   # 0.44.7: about 60 MB; the ones not looked at longest go first
+
     def __init__(self):
         self._cache: dict[tuple[str, int, int], tuple[int, QPixmap]] = {}
 
@@ -166,7 +169,10 @@ class ThumbCache:
         key = (path, width, height)
         hit = self._cache.get(key)
         if hit is not None and hit[0] == stamp:
+            self._cache[key] = self._cache.pop(key)
             return hit[1]
+        while len(self._cache) >= self.MOST:
+            del self._cache[next(iter(self._cache))]
 
         reader, _buffer = vault.image_reader(path)   # decrypting an encrypted lab's snip
         reader.setAutoTransform(True)
@@ -370,6 +376,26 @@ class OutlinedTree(QTreeWidget):
     the Fusion style, which honours the stylesheet, and its highlight colour is
     pinned to the same blue so no platform colour can leak through.
     """
+
+    hover_for = None   # filename -> hover html, asked only when the pointer rests on a snip
+
+    def viewportEvent(self, event):
+        # 0.44.7: made when it is about to show. Making them all on every
+        # refresh read every picture in the lab, and in an encrypted lab
+        # decrypted each one too: seconds for each new snip.
+        if event.type() == QEvent.Type.ToolTip and self.hover_for is not None:
+            item = self.itemAt(event.pos())
+            filename = self.file_of(item) if item is not None else ""
+            if filename:
+                text = self.hover_for(filename)
+                if text:
+                    QToolTip.showText(event.globalPos(), text, self.viewport())
+                    return True
+        return super().viewportEvent(event)
+
+    def file_of(self, item) -> str:
+        """The snip a row stands for, or "" for a row with a tooltip of its own."""
+        return str(item.data(0, Qt.ItemDataRole.UserRole) or "")
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -933,6 +959,11 @@ class OutlineTree(OutlinedTree):
     section_move_under_requested = Signal(str)
     section_reparent_requested = Signal(str, str)
 
+    def file_of(self, item) -> str:
+        """A snip's own row: headings and notes have tooltips of their own."""
+        key = str(item.data(0, KEY_ROLE) or "")
+        return str(item.data(0, Qt.ItemDataRole.UserRole + 2) or "") if key.startswith("snip:") else ""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setHeaderHidden(True)
@@ -954,7 +985,6 @@ class OutlineTree(OutlinedTree):
         self.itemExpanded.connect(lambda item: self._collapsed.discard(item.data(0, KEY_ROLE)))
         self.itemClicked.connect(self._on_clicked)
         self.itemDoubleClicked.connect(self._on_double_clicked)
-        self.tooltip_for = None  # set by the panel: filename -> hover html
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._context_menu)
 
@@ -1028,8 +1058,6 @@ class OutlineTree(OutlinedTree):
         if entry["kind"] == "snip":
             text = f"{entry['label']}   {entry['caption'] or '(no caption)'}"
             item = QTreeWidgetItem([text])
-            if self.tooltip_for is not None:
-                item.setToolTip(0, self.tooltip_for(entry["file"]))
             item.setData(0, Qt.ItemDataRole.UserRole + 2, entry["file"])
             for note in entry.get("notes", []):
                 child = self._note_item(note, section, attached=True)
@@ -1551,7 +1579,7 @@ class LabSnipsPanel(QWidget):
 
         # The report outline: lab.md as a tree you can drag things around in.
         self.outline = OutlineTree()
-        self.outline.tooltip_for = self._tooltip_for_file
+        self.outline.hover_for = self.list.hover_for = self._tooltip_for_file
         self.outline.move_requested.connect(self.move_requested.emit)
         self.outline.snip_chosen.connect(self.select)
         self.outline.finding_requested.connect(self.finding_requested.emit)
@@ -1953,9 +1981,6 @@ class LabSnipsPanel(QWidget):
         for column in CENTRED:
             item.setTextAlignment(column, Qt.AlignmentFlag.AlignCenter)
 
-        tooltip = self._hover_html(row, label, section, when, notes, on_screen)
-        for column in range(item.columnCount()):
-            item.setToolTip(column, tooltip)
         if on_screen:
             font = item.font(0)
             font.setBold(True)

@@ -1486,7 +1486,16 @@ hook on the thread that installed it and holds the pointer until it answers,
 so a hook on the GUI thread slowed the pointer everywhere while ShadowSnip
 painted or saved. The one decision made inside the callback is whether a
 middle-click is swallowed, so `_middle_pastes` touches Win32 and plain
-attributes, never Qt. The
+attributes, never Qt.
+
+Since 0.44.7 the hook is only installed while middle-click paste is on. Plain
+copy on select uses `_RawThread`: a message-only window registered for raw
+mouse input (`RIDEV_INPUTSINK`), read in a loop with no callback from Windows
+at all. Events are copies sent after the fact, so nothing waits for them, and
+each message carries its own time and pointer position. `configure()` swaps
+between the two, and a refused registration falls back to the hook. With
+`auto_copy_method` "auto", `slowed_by_uia` keeps UI Automation away from
+Chromium, Electron and Firefox windows. The hook's
 callback object is kept on the instance as well, since a garbage-collected
 ctypes callback takes the process with it.
 
@@ -1537,3 +1546,16 @@ combination, needs no elevation, and fails loudly if the combination is taken.
 Run at login, upload targets, freeform and window-mode capture, delayed
 capture, and encryption at rest for lab folders. See
 `ROADMAP.md`.
+
+## Labs that stay fast (0.44.7)
+
+A refresh runs after every snip, so nothing in it may cost more than one pass
+over the entries, or open a picture. `lab.notes_by_file` works out once per
+section which notes sit under which snip (`render_index`, `outline`,
+`report.model`). Hover previews are made in `OutlinedTree.viewportEvent` when
+the tooltip is about to show, through `hover_for`. `ThumbCache.MOST` caps the
+thumbnails.
+
+Text is mended where it is written, not where it is typed: `_save_state` runs
+`whole_text` over the record (half surrogate pairs), and `report.model` runs
+`plain_text` (also terminal escapes and control characters, which XML refuses).

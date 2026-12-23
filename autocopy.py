@@ -33,6 +33,12 @@ pointer of the whole computer dragged whenever ShadowSnip was busy. `_HookThread
 does nothing but answer: movements are passed on at once, and a button press is
 handed to the window's thread as a signal, to be thought about there.
 
+**And it is only there for middle-click paste (0.44.7).** That needs a hook,
+to keep the click from the program. Plain copy on select only needs to be
+told that the button went down and up, which `_RawThread` gets from Windows'
+raw input: a copy of each event, sent after the fact. Nothing waits for it,
+so it cannot slow the pointer whatever ShadowSnip, or the PC, is doing.
+
 Synthesising Ctrl+C into an arbitrary window is the part that can actually do
 damage, so it is fenced in:
 
@@ -118,6 +124,18 @@ if sys.platform == "win32":
     _user32.PeekMessageW.restype = wintypes.BOOL
     _user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     _user32.PostThreadMessageW.restype = wintypes.BOOL
+    _user32.DispatchMessageW.argtypes = [ctypes.c_void_p]
+    _user32.DispatchMessageW.restype = ctypes.c_ssize_t
+    _user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    _user32.CreateWindowExW.restype = ctypes.c_void_p
+    _user32.DestroyWindow.argtypes = [ctypes.c_void_p]
+    _user32.RegisterRawInputDevices.argtypes = [ctypes.c_void_p, wintypes.UINT, wintypes.UINT]
+    _user32.RegisterRawInputDevices.restype = wintypes.BOOL
+    _user32.GetRawInputData.argtypes = [
+        ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
+    _user32.GetRawInputData.restype = wintypes.UINT
     _kernel32.GetCurrentThreadId.restype = wintypes.DWORD
     _kernel32.GetCurrentThread.restype = wintypes.HANDLE
     _kernel32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
@@ -177,6 +195,13 @@ GW_HWNDNEXT = 2
 GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080
 WM_QUIT = 0x0012
+WM_INPUT = 0x00FF
+HWND_MESSAGE = -3
+RID_INPUT = 0x10000003
+RIDEV_INPUTSINK = 0x100   # wherever the pointer is, not only over our own windows
+RIDEV_REMOVE = 0x1
+SM_SWAPBUTTON = 23
+RAW_BATCH_SECONDS = 0.012
 WM_MOUSEMOVE = 0x0200
 PM_NOREMOVE = 0
 THREAD_PRIORITY_HIGHEST = 2
@@ -354,6 +379,17 @@ class AutoCopyError(RuntimeError):
     pass
 
 
+def slowed_by_uia(window_class) -> bool:
+    """Whether asking this window anything through UI Automation makes it slower (0.44.7).
+
+    Browsers and Electron apps (VS Code, Slack, Discord) build a second copy
+    of the whole page for screen readers as soon as anything asks, and keep it
+    up to date from then on. Ctrl+C costs them nothing, so "auto" uses that.
+    """
+    name = str(window_class or "")
+    return name.startswith("Chrome_WidgetWin") or name.startswith("Mozilla")
+
+
 def allowed(process, cfg: dict) -> bool:
     """The allow-list (0.39.0): with "Only in these programs" filled in, only those.
 
@@ -496,6 +532,88 @@ class _HookThread:
         self._thread.join(self.START_SECONDS)
 
 
+class _RAWINPUTDEVICE(ctypes.Structure):
+    _fields_ = [("usUsagePage", ctypes.c_uint16), ("usUsage", ctypes.c_uint16),
+                ("dwFlags", ctypes.c_uint32), ("hwndTarget", ctypes.c_void_p)]
+
+
+class _RAWMOUSE(ctypes.Structure):
+    """RAWINPUT as it comes for a mouse: the 24-byte header (64-bit), then RAWMOUSE."""
+
+    _fields_ = [("dwType", ctypes.c_uint32), ("dwSize", ctypes.c_uint32),
+                ("hDevice", ctypes.c_void_p), ("wParam", ctypes.c_size_t),
+                ("usFlags", ctypes.c_uint16), ("_pad", ctypes.c_uint16),
+                ("usButtonFlags", ctypes.c_uint16), ("usButtonData", ctypes.c_uint16),
+                ("ulRawButtons", ctypes.c_uint32), ("lLastX", ctypes.c_int32),
+                ("lLastY", ctypes.c_int32), ("ulExtraInformation", ctypes.c_uint32)]
+
+
+RAW_HEADER_SIZE = _RAWMOUSE.usFlags.offset
+
+
+def raw_button(flags: int, swapped: bool) -> str:
+    """"down", "up", "both" or "" for the main button, from raw input's button flags.
+
+    Raw input names the physical buttons, so with the buttons swapped in
+    Windows the main one is its right button.
+    """
+    down, up = (0x4, 0x8) if swapped else (0x1, 0x2)
+    if flags & down and flags & up:
+        return "both"
+    return "down" if flags & down else "up" if flags & up else ""
+
+
+class _RawThread(_HookThread):
+    """The main button's presses and releases from raw input, for copy on select alone (0.44.7)."""
+
+    def __init__(self, pressed, released):
+        super().__init__(None)
+        self._pressed, self._released = pressed, released
+
+    def _run(self) -> None:
+        message = wintypes.MSG()
+        self._id = _kernel32.GetCurrentThreadId()
+        _user32.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_NOREMOVE)
+        # A window nobody sees, for Windows to address the events to.
+        window = _user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None)
+        device = _RAWINPUTDEVICE(1, 2, RIDEV_INPUTSINK, window)   # generic desktop, mouse
+        if not window or not _user32.RegisterRawInputDevices(ctypes.byref(device), 1, ctypes.sizeof(device)):
+            self.error = ctypes.GetLastError()
+            if window:
+                _user32.DestroyWindow(window)
+            self._ready.set()
+            return
+        self.hook = window
+        self._ready.set()
+        data, size, waiting = _RAWMOUSE(), wintypes.UINT(), wintypes.MSG()
+        try:
+            while _user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+                if message.message == WM_INPUT:
+                    size.value = ctypes.sizeof(data)
+                    got = _user32.GetRawInputData(message.lParam, RID_INPUT, ctypes.byref(data),
+                                                  ctypes.byref(size), RAW_HEADER_SIZE)
+                    if got == ctypes.sizeof(data) and data.dwType == 0 and data.usButtonFlags:
+                        self._button(data.usButtonFlags, message)
+                _user32.DispatchMessageW(ctypes.byref(message))   # lets Windows free the event
+                if not _user32.PeekMessageW(ctypes.byref(waiting), None, 0, 0, PM_NOREMOVE):
+                    # A fast mouse sends a thousand events a second. Take them a
+                    # handful at a time: each keeps its own time and place.
+                    time.sleep(RAW_BATCH_SECONDS)
+        finally:
+            gone = _RAWINPUTDEVICE(1, 2, RIDEV_REMOVE, None)
+            _user32.RegisterRawInputDevices(ctypes.byref(gone), 1, ctypes.sizeof(gone))
+            _user32.DestroyWindow(window)
+
+    def _button(self, flags: int, message) -> None:
+        what = raw_button(flags, bool(_user32.GetSystemMetrics(SM_SWAPBUTTON)))
+        # Where the pointer was when it happened, not where it has got to since.
+        x, y = message.pt.x, message.pt.y
+        if what in ("down", "both"):
+            self._pressed(x, y, int(message.time))
+        if what in ("up", "both"):
+            self._released(x, y)
+
+
 class AutoCopy(QObject):
     """Engages the hook and reports text that reached the clipboard."""
 
@@ -558,6 +676,12 @@ class AutoCopy(QObject):
     def configure(self, cfg: dict) -> None:
         """Point at the current config dict after a settings save."""
         self._cfg = cfg
+        if self._thread is not None and isinstance(self._thread, _RawThread) == self._wants_hook():
+            self.release()   # middle-click paste went on or off: the other way of listening
+            self.engage()
+
+    def _wants_hook(self) -> bool:
+        return bool(self._cfg.get("auto_copy_middle_paste", False))
 
     def engage(self) -> None:
         if self._hook is not None:
@@ -570,6 +694,13 @@ class AutoCopy(QObject):
         # toggle instead of the next restart.
         interval, slop = _double_click_metrics()
         self._run = _ClickRun(interval, slop)
+
+        if not self._wants_hook():
+            thread = _RawThread(self._left_down.emit, self._left_up.emit)
+            if thread.start():
+                self._thread, self._hook = thread, thread.hook
+                return
+            thread.stop()   # refused: the hook does the same job
 
         proc_type = ctypes.WINFUNCTYPE(
             ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
@@ -594,7 +725,7 @@ class AutoCopy(QObject):
         foreground = _user32.GetForegroundWindow()
         if not foreground or _is_own_window(foreground) or _caret_of(foreground) is not None:
             return
-        found = uiaselect.backend()
+        found = None if slowed_by_uia(_class_name(foreground)) else uiaselect.backend()
         if found is None:
             return
         began = time.monotonic()
@@ -798,7 +929,7 @@ class AutoCopy(QObject):
         # 0.40.0: read the selection through UI Automation where it can be,
         # so no keystroke is typed at all (uiaselect.py).
         method = uiaselect.normalise_method(self._cfg.get("auto_copy_method"))
-        if method != "keystroke":
+        if method == "uia" or (method == "auto" and not slowed_by_uia(_class_name(window))):
             reading = self._read_uia(window)
             if reading.status == "text":
                 self._deliver_uia(reading.text, kind)

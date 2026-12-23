@@ -1,6 +1,37 @@
 # Changelog
 
-## Latest: 0.44.6
+## Latest: 0.44.7
+
+Speed again, and one bad character. Found by running ShadowSnip on Windows
+code in a sandbox and timing it from another program.
+
+**Fixed: Copy on select no longer sits between the mouse and Windows.** It
+used a mouse hook, which Windows waits for on every movement. It now listens
+to raw input, which nothing waits for: the pointer moves the same with
+ShadowSnip frozen as with it closed. Only middle-click paste still needs the
+hook, and its setting says so.
+
+**Fixed: browsers and Electron apps could get slower after a selection.**
+Reading a selection through UI Automation makes Chrome, Edge, Firefox, VS Code
+and others keep a second copy of every page for screen readers. With the
+default setting they are now copied from with Ctrl+C, and not asked.
+
+**Fixed: encrypted labs got slower with every snip**: about 2.8 seconds for
+one snip with 150 in the lab, now under 0.1. Every picture was decrypted on
+each refresh to prepare its hover preview. Previews are made when you hover.
+
+**Fixed**: other labs slowed down as they filled too (each snip was compared
+with every other). Thumbnails kept in memory are capped.
+
+**Fixed: half an emoji could stop a lab saving.** A caption, note, section or
+window title cut in the middle of one made every later save in that lab fail
+part way, and the web and Word exports with it. It is now replaced, and a lab
+that already has one is mended by its next save.
+
+**Fixed**: the Word export failed on terminal colour codes and other control
+characters. Reports leave them out.
+
+## 0.44.6
 
 Speed: the pointer could slow down over ShadowSnip, and at times everywhere.
 

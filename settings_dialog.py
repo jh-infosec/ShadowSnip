@@ -398,14 +398,17 @@ class SettingsDialog(QDialog):
             max(0, self.auto_copy_method.findData(cfg.get("auto_copy_method", "auto"))))
         self.auto_copy_method.setToolTip(
             "UI Automation reads the selection straight from the program, so nothing is typed into it. "
-            "Office, Notepad and most native apps support it; browsers and Electron apps partly; "
-            "terminals not at all. Password boxes are never read.")
+            "Office, Notepad and most native apps support it; terminals do not. Browsers, VS Code and other "
+            "Electron apps get slower once anything asks them, so the first choice uses Ctrl+C there; "
+            "\"UI Automation only\" still asks. Password boxes are never read.")
         # 0.37.0: Windows only; Linux pastes on middle-click by itself.
         self.auto_copy_middle = QCheckBox("Middle-click pastes into the text box you are typing in")
         self.auto_copy_middle.setToolTip(
             "As on Linux. Only where a text cursor is showing and the pointer is on that box "
             "(in a browser, near the cursor); anywhere else middle-click does what it always did. "
-            "Never into password managers, consoles, VMs or remote sessions.")
+            "Never into password managers, consoles, VMs or remote sessions. "
+            "To catch the click, Windows checks every mouse movement with ShadowSnip while this is on; "
+            "if the pointer ever drags, turn this off first.")
         self.auto_copy_middle.setChecked(cfg.get("auto_copy_middle_paste", False))
         self.auto_copy_middle.setVisible(sys.platform == "win32")
         self.auto_copy_drag = QSpinBox()

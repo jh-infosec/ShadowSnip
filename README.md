@@ -613,7 +613,8 @@ process name, and if the program in front cannot be identified the selection
 is not copied.
 
 Windows has no API for "the user just highlighted something", so what happens
-underneath is a mouse hook watching for a finished left-button drag, a
+underneath is a watch on the mouse button for a finished drag (raw input, or a
+mouse hook while middle-click paste is on), a
 synthesised Ctrl+C into the focused window, and a check of the clipboard
 sequence number to see whether anything actually moved. It also verifies that
 focus stayed in that window and that the same process owns the new clipboard
@@ -678,14 +679,15 @@ interface screen readers use, so in most programs nothing is typed at all.
 
 | Choice | What happens |
 | --- | --- |
-| UI Automation, then Ctrl+C (default) | Read through UI Automation where the program supports it; elsewhere Ctrl+C as before |
+| UI Automation, then Ctrl+C (default) | Read through UI Automation where the program supports it; elsewhere Ctrl+C as before. Browsers, VS Code and other Electron apps always get Ctrl+C, because being asked makes them slower (0.44.7) |
 | UI Automation only | Never types anything; selections in programs that do not support it are not copied |
 | Ctrl+C only | As every version before 0.40.0 |
 
 Support is good in Office, Notepad, WordPad and most native and WPF apps,
 partial in Chrome, Edge and Electron apps (VS Code, Teams), and absent in
 terminals and custom-drawn programs. A password box is never read, and does
-not get a Ctrl+C either. Every guard above still applies first. A program
+not get a Ctrl+C either; in a browser it can get one, and browsers do not copy
+from a password box. Every guard above still applies first. A program
 that has stopped answering is given half a second before ShadowSnip moves on.
 
 ### Middle-click paste (0.37.0, Windows)

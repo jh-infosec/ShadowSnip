@@ -100,6 +100,7 @@ def _copy(monkeypatch, box, caret=None, cfg=None):
     monkeypatch.setattr(autocopy, "_user32", _User32())
     monkeypatch.setattr(autocopy, "_is_own_window", lambda _w: False)
     monkeypatch.setattr(autocopy, "_caret_of", lambda _w: caret)
+    monkeypatch.setattr(autocopy, "_class_name", lambda _w: "Qt683QWindowIcon")
     monkeypatch.setattr(autocopy, "_window_pid", lambda _w: 42)
     monkeypatch.setattr(uiaselect, "backend", lambda: box)
     return copy

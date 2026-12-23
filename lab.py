@@ -304,6 +304,38 @@ def note_count(cfg: dict, name: str | None = None) -> int:
 
 
 # -- sections --------------------------------------------------------------
+_ESCAPES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])")
+_CONTROLS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+
+def whole_text(text: str) -> str:
+    """`text` with any half character mended or marked (0.44.7).
+
+    Windows counts an emoji as two, so a title or clip cut at a length can end
+    in half of one. Python carries that along, but it cannot be written to a
+    file, and one in the record stopped every save after it.
+    """
+    if text.isascii() or not any("\ud800" <= ch <= "\udfff" for ch in text):
+        return text
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def plain_text(text: str) -> str:
+    """For reports and names: whole, and without terminal colours or control characters, which Word refuses."""
+    return _CONTROLS.sub("", _ESCAPES.sub("", whole_text(text)))
+
+
+def each_text(value, change):
+    """`value` (nested lists and dicts) with `change` applied to every string in it."""
+    if isinstance(value, str):
+        return change(value)
+    if isinstance(value, dict):
+        return {each_text(key, change): each_text(item, change) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(each_text(item, change) for item in value)
+    return value
+
+
 def normalise_section(path) -> str:
     """Tidy a breadcrumb: collapse whitespace, drop empty parts, cap the depth.
 
@@ -313,7 +345,7 @@ def normalise_section(path) -> str:
     render.
     """
     parts = []
-    for raw in str(path or "").split(SECTION_SEPARATOR):
+    for raw in whole_text(str(path or "")).split(SECTION_SEPARATOR):
         part = " ".join(str(raw).split())
         if part:
             parts.append(part[:MAX_SECTION_PART])
@@ -1553,6 +1585,7 @@ def outline(cfg: dict) -> dict:
 
     def nodes(here):
         out = []
+        attached = notes_by_file(here)
         for entry in here:
             if entry_kind(entry) == "note":
                 note_id = str(entry.get("id", ""))
@@ -1582,8 +1615,7 @@ def outline(cfg: dict) -> dict:
                     "code": is_code(note),
                     "label": str(note.get("label", "")),
                 }
-                for note in here
-                if entry_kind(note) == "note" and filename in note.get("attach", ())
+                for note in attached.get(filename, ())
             ]
             out.append(
                 {
@@ -1830,6 +1862,20 @@ def _find_entry(recorded, key) -> dict | None:
     return None
 
 
+def notes_by_file(entries) -> dict[str, list[dict]]:
+    """The notes attached to each file, in order: {file: [note, ...]}.
+
+    Worked out once for a section (0.44.7). Looking through every entry again
+    for every snip made a lab slower with each snip in it.
+    """
+    out: dict[str, list[dict]] = {}
+    for entry in entries:
+        if entry_kind(entry) == "note":
+            for name in dict.fromkeys(n for n in entry.get("attach", ()) if isinstance(n, str)):
+                out.setdefault(name, []).append(entry)
+    return out
+
+
 def _attached_note_ids(grouped: dict[str, list[dict]]) -> set[str]:
     """Ids of notes that will be rendered under a snip rather than on their own.
 
@@ -1852,17 +1898,18 @@ def _attached_note_ids(grouped: dict[str, list[dict]]) -> set[str]:
 
 def _render_entries(here, consumed) -> list[str]:
     lines: list[str] = []
+    attached = notes_by_file(here)
     for entry in here:
         if entry_kind(entry) == "note":
             if str(entry.get("id", "")) in consumed:
                 continue  # rendered beneath its snip
             lines.extend(_render_note(entry))
         else:
-            lines.extend(_render_snip(entry, here))
+            lines.extend(_render_snip(entry, attached.get(str(entry.get("file", "")), ())))
     return lines
 
 
-def _render_snip(entry: dict, section_entries) -> list[str]:
+def _render_snip(entry: dict, notes) -> list[str]:
     number = entry.get("number", 0)
     label = f"{number:03d}" if isinstance(number, int) else str(number)
     filename = str(entry.get("file", ""))
@@ -1899,16 +1946,13 @@ def _render_snip(entry: dict, section_entries) -> list[str]:
         # somewhere else, edited by hand): never linked, so neither lab.md nor
         # its preview reaches outside the lab.
         lines = [header, "", "_(image left out: not a file in this lab folder)_", ""]
-    for note in section_entries:
-        if entry_kind(note) != "note":
+    for note in notes if filename else ():
+        if is_code(note):
+            lines.extend(_render_code(note))
             continue
-        if filename and filename in note.get("attach", ()):
-            if is_code(note):
-                lines.extend(_render_code(note))
-                continue
-            for chunk in str(note.get("text", "")).strip().splitlines():
-                lines.append(f"> {chunk}" if chunk.strip() else ">")
-            lines.append("")
+        for chunk in str(note.get("text", "")).strip().splitlines():
+            lines.append(f"> {chunk}" if chunk.strip() else ">")
+        lines.append("")
     return lines
 
 
@@ -2123,6 +2167,7 @@ def _save_state(target: Path, state: dict, cfg: dict) -> None:
         raise LabError(f"{STATE_NAME} could not be read just now ({state.why}), so nothing was written over it. "
                        "Try again in a moment.")
     path = target / STATE_NAME
+    state = each_text(state, whole_text)
     try:
         if path.exists():
             # As it is on disk, so still encrypted in an encrypted lab. guard()

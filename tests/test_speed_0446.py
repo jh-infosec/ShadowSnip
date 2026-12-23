@@ -142,7 +142,8 @@ def test_a_slow_program_is_asked_less_often_and_its_answer_lasts_as_long(windows
     clock = [100.0]
     windows.GetForegroundWindow = lambda: 9
     monkeypatch.setattr(autocopy, "time", types.SimpleNamespace(monotonic=lambda: clock[0]))
-    for name, value in (("_is_own_window", False), ("_caret_of", None), ("_window_pid", 1)):
+    for name, value in (("_is_own_window", False), ("_caret_of", None), ("_window_pid", 1),
+                        ("_class_name", "Notepad")):
         monkeypatch.setattr(autocopy, name, lambda *a, v=value: v)
     monkeypatch.setattr(autocopy.uiaselect, "backend", lambda: object())
     cost = [0.1]

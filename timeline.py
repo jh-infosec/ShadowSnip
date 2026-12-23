@@ -180,7 +180,7 @@ def window(folder, parent=None):
             return
         text = to_csv(rows) if kind == "csv" else to_markdown(rows, folder.name)
         try:
-            storage.write_atomic(Path(path), text.encode("utf-8"), plain=True)
+            storage.write_atomic(Path(path), text.encode("utf-8", "replace"), plain=True)
         except OSError as exc:
             QMessageBox.warning(dialog, "ShadowSnip", f"The timeline could not be saved: {exc}")
 
