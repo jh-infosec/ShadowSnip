@@ -1,6 +1,63 @@
 # Changelog
 
-## Latest: 0.44.9
+## Latest: 1.0.0
+
+ShadowSnip 1.0: evidence capture for penetration testing, and the report
+that comes out of it. For Windows 10 and 11, and Linux.
+
+**Snip and keep working.** `Ctrl+Shift+S`, drag, and a compressed picture is
+on the clipboard and on disk. Rectangles, windows, freeform, full screen,
+a delay, and video clips with sound.
+
+**Labs file the evidence for you.** Start a lab, set a section such as
+`10.10.10.3 / SMB`, and every snip, caption, note and piece of command output
+is numbered and filed there. The report grows as you work.
+
+**Mark up without losing the original.** Arrows, boxes, numbered steps,
+callouts, spotlight and magnifier stay editable. A redaction replaces the
+pixels in the picture you share. The original stays in a hidden `.edits`
+folder on your computer so you can change your mind; leave that folder out if
+you hand over a whole lab.
+
+**Reports.** Web page, Word (with your own template) or PDF, with findings,
+CVSS scores, a cover page, contents and an executive summary.
+
+**Scans in.** Nmap, Nessus, Burp Suite, Nuclei and OpenVAS files become
+sections and findings.
+
+**Evidence you can stand behind.** A SHA-256 chain of custody, trusted
+timestamps, and Verify evidence to show that nothing has changed since.
+
+**Private by default.** No account and no telemetry. Labs can be encrypted,
+locked by password, Windows Hello or the Linux keyring. Snips only go
+to a server if you set one up yourself; a trusted timestamp sends a hash, not
+the evidence.
+
+**Free and open source**, GPL-3.0-or-later.
+
+### Since 0.44
+
+Nearly all testing: hard kills, full disks, damaged and tampered files,
+hostile text, real scan reports, and the built program used by hand on
+Windows. What that found is fixed, and listed under 0.44.1 to 0.44.9. The
+ones you may have noticed:
+
+- Copy on select no longer slows the mouse, or browsers and VS Code.
+- Encrypted labs stay fast however many snips are in them.
+- The Linux downloads start on Ubuntu 22.04, Debian 12 and Mint 21 too.
+- A lab's record can no longer be overwritten when a file is busy, and the
+  previous copy is kept.
+
+### Good to know
+
+- The Windows .exe is not signed yet, so SmartScreen may warn the first time.
+  Check the SHA-256 below against your download, then choose **More info**
+  and **Run anyway**.
+- On Wayland, clips ask for a screen, and copy on select works on Sway and
+  Hyprland but not on GNOME or KDE.
+- Run one copy of ShadowSnip at a time per labs folder.
+
+## 0.44.9
 
 **Fixed: the Linux downloads did not start on Ubuntu 22.04, Debian 12 or
 Mint 21.** The .deb installed and then nothing opened. They were built on a

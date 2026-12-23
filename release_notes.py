@@ -61,11 +61,13 @@ def downloads(tag: str, apt: bool = False) -> str:
         f"| Windows 10 / 11 | `ShadowSnip-{tag}-windows.exe` | Run it. No installer, no Python |",
         f"| Kali, Debian, Ubuntu | `shadowsnip_{version}_amd64.deb` | "
         f"`sudo apt install ./shadowsnip_{version}_amd64.deb`, then `shadowsnip` |",
-        f"| Any Linux (X11) | `ShadowSnip-{tag}-x86_64.AppImage` | "
+        f"| Any Linux | `ShadowSnip-{tag}-x86_64.AppImage` | "
         f"`chmod +x` it and run it. Nothing to install |",
-        f"| Other Linux (X11) | `ShadowSnip-{tag}-linux.tar.gz` | Unpack it and run `./install.sh` |",
+        f"| Other Linux | `ShadowSnip-{tag}-linux.tar.gz` | Unpack it and run `./install.sh` |",
         "",
-        "Linux needs an X11 session; Kali's default Xfce is one.",
+        "Linux: Ubuntu 22.04, Debian 12, Mint 21 or newer, and rolling systems such as "
+        "Kali, on 64-bit Intel or AMD. X11 has everything; on Wayland snips work, "
+        "with some limits listed in the README.",
         "",
         # 0.43.1: SignPath asks for the policy to be linked from every download page.
         "ShadowSnip is free software under GPL-3.0-or-later. "

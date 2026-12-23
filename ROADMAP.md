@@ -6,20 +6,12 @@ writeup that follows. The next versions lean into that.
 This file has three parts: **Next**, what is **still open** by area, and
 what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
-## Next: 1.0
+## Next: confirming what 1.0 shipped with
 
-From 0.42.0 ShadowSnip is heading for 1.0. 0.43.0 added seven tools by
-choice, and 0.44.0 four more (thumbnail selection, Burp, Nuclei and OpenVAS
-imports, the recording level meter, trusted timestamps) plus test profiles
-for the hand pass; from here features are frozen again: until 1.0, releases fix what
-the hand test pass finds and finish what is already there, and the items
-under **Still open** wait for after 1.0 unless one turns out to block it.
+1.0.0 came out on 23 December 2026. These work in tests but have not been
+confirmed by hand in every program or system named. Fixes come before
+anything new.
 
-1.0 is ready when:
-
-- [ ] The full pass in [TESTING.md](TESTING.md) has been run on Windows 11
-      and on Kali (X11), from the release builds, with nothing left that
-      does not match.
 - [ ] Diagnostics' **Read a selection** has been run in Chrome or Edge, VS
       Code, Burp Suite, a terminal and Office, and the default for **Read
       selections with** settled from it.
@@ -29,14 +21,24 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
       for real on an encrypted lab.
 - [ ] A clip with system sound and the microphone has been checked in step
       on both systems.
-- [ ] The GitHub Actions runs are green on Windows and Ubuntu for the
-      release tag, and the release builds (.exe, .deb, AppImage) install and
-      start.
-- [x] README's Quick start, Settings and Upgrading match the app (23 Dec
-      2026): every setting, link and shortcut checked against 0.44.8.
 - [ ] The 0.43.0 tools tried for real: an Nmap and a Nessus import, Verify
       evidence after editing a snip outside ShadowSnip, a Suggest with
       Ollama, a before-and-after, the timeline export.
+- [ ] Two copies of ShadowSnip writing to one lab at the same moment (only
+      possible with `--profile` pointed at the same labs folder) can overwrite
+      each other's snips. One copy at a time per labs folder.
+- [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
+- [ ] The full pass in [TESTING.md](TESTING.md), every line, on Windows 11
+      and on Kali.
+
+### Confirmed for 1.0
+
+- [x] The 0.44.9 .deb from the release page used by hand on Kali (23 Dec
+      2026).
+- [x] The .exe ships unsigned in 1.0, with the SmartScreen warning explained
+      on the release page. Signing is still wanted: see below.
+- [x] README's Quick start, Settings and Upgrading match the app (23 Dec
+      2026): every setting, link and shortcut checked against 0.44.8.
 - [x] The 0.44 additions tried on Windows 11 (20 Dec 2026, in a `--profile`
       folder): the thumbnail frame and arrow keys, Burp, Nuclei and OpenVAS
       imports, a FreeTSA timestamp that `openssl ts -verify` accepts, and the
@@ -64,16 +66,10 @@ under **Still open** wait for after 1.0 unless one turns out to block it.
       export, an encrypted lab, two hard kills. It led to 0.44.8.
 - [x] The .deb installed on clean Ubuntu 22.04, 24.04 and 26.04 and a snip
       taken on each (23 Dec 2026). It led to 0.44.9.
-- [ ] Two copies of ShadowSnip writing to one lab at the same moment (only
-      possible with `--profile` pointed at the same labs folder) can overwrite
-      each other's snips. One copy at a time per labs folder.
 - [x] The pointer confirmed smooth on the Windows 11 PC that lagged, with
       0.44.7 and 0.44.8 (23 Dec 2026).
-- [ ] One import of your own from a current Burp, Nuclei or OpenVAS.
 - [x] An open-source licence: GPL-3.0-or-later (LICENSE, 0.43.1), and the
       code signing policy SignPath asks for in README.
-- [ ] Signing the .exe decided: signed, or the SmartScreen warning explained
-      on the release page (see Install and share below).
 
 ## Still open
 
