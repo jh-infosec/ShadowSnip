@@ -229,6 +229,12 @@ class ShadowSnipApp(QObject):
         self._register_hotkeys(startup=True)
 
         self.toast = ClipToast()
+        import selfupdate
+
+        self.selfupdate = selfupdate.SelfUpdate(self._may_interrupt, self)
+        self.selfupdate.found.connect(self._update_found)
+        self.selfupdate.failed.connect(lambda text: self._warn(text))
+        self.selfupdate.start()
         self.autocopy = platforms.AutoCopy(self.cfg, self)
         self.autocopy.copied.connect(self._on_auto_copied)
         # Copy on select does not survive a restart, and the stored value is
@@ -381,13 +387,17 @@ class ShadowSnipApp(QObject):
         self.action_keys.triggered.connect(self.show_shortcuts)
         self.action_manual = QAction("Read the manual", self)
         self.action_manual.triggered.connect(lambda: self._open_page("#readme"))
+        self.action_update = QAction("Update", self)
+        self.action_update.setVisible(False)      # only when one is in the folder
+        self.action_update.triggered.connect(lambda: self.selfupdate.install())
         self.action_problem = QAction("Report a problem", self)
         self.action_problem.triggered.connect(lambda: self._open_page("/issues"))
         self.action_simple = QAction("Simple view", self)
         self.action_simple.setCheckable(True)
         self.action_simple.triggered.connect(self.set_simple_view)
         self.help_menu = QMenu("Help", menu)
-        self.help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem])
+        self.help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem,
+                                   self.action_update])
 
         menu.addActions([self.action_new, self.action_record])
         menu.addSeparator()
@@ -409,7 +419,8 @@ class ShadowSnipApp(QObject):
         """Help, and what the simple view leaves out (1.1.0)."""
         window = self.preview
         help_menu = window.btn_help.menu()
-        help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem])
+        help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem,
+                                   self.action_update])
         help_menu.addSeparator()
         help_menu.addAction(self.action_simple)
 
@@ -458,6 +469,7 @@ class ShadowSnipApp(QObject):
         self.action_simple.setChecked(simple)
 
     # -- getting started (1.1.0) -------------------------------------------------------
+    selfupdate = None
     guide = None   # the Getting started window, once opened
     PAGE = "https://github.com/jh-infosec/ShadowSnip"
 
@@ -514,6 +526,8 @@ class ShadowSnipApp(QObject):
 
     def _guide_aside(self) -> None:
         """Out of the picture while a snip or a clip is taken; back when it is over."""
+        if self.selfupdate is not None:
+            self.selfupdate.step_aside()
         if self.guide is None or not self.guide.isVisible():
             return
         self.guide.hide()
@@ -3962,8 +3976,45 @@ class ShadowSnipApp(QObject):
             6000,
         )
 
+    # -- updating from the app's own folder (1.3.0) ---------------------------
+    def why_busy(self) -> str:
+        """What closing right now would lose, in a few words, or ""."""
+        if getattr(self, "recorder", None) is not None:
+            return "a clip is being recorded"
+        if self.busy:
+            return "a snip is being taken"
+        waiting = getattr(self, "_delay_timer", None)
+        if waiting is not None and waiting.isActive():
+            return "a snip is counting down"
+        if _modal_dialog_open():
+            return "a window is waiting for an answer"
+        if self.preview.note_edit.toPlainText().strip():
+            return "a note is not filed yet"
+        return ""
+
+    def _may_interrupt(self) -> bool:
+        """Whether the popup may appear now: not into a snip, a recording or a question."""
+        return not (self.busy or getattr(self, "recorder", None) is not None or _modal_dialog_open())
+
+    def quit_if_free(self) -> bool:
+        """Asked to close for an update. False, and a word on screen, while something would be lost."""
+        reason = self.why_busy()
+        if reason:
+            if reason != getattr(self, "_told_busy", None):
+                self._told_busy = reason
+                self.toast.show_message(f"The update is ready and waiting: {reason}.")
+            return False
+        QTimer.singleShot(150, self.quit)    # after the answer has gone out
+        return True
+
+    def _update_found(self, version: str) -> None:
+        self.action_update.setText(f"Update to {version}")
+        self.action_update.setVisible(True)
+
     def quit(self) -> None:
         import vault
+
+        self.selfupdate.stop()
 
         self.preview.flush_edits()
         vault.lock_all()   # wipes any decrypted copies handed to other programs

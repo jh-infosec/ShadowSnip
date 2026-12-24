@@ -59,6 +59,8 @@ aicaption.py         caption suggestions from Ollama on this computer (0.43.0)
 timeline.py          the lab's events in time order: window, CSV, Markdown, appendix (0.43.0)
 pairs.py             before-and-after pictures from two snips (0.43.0)
 toast.py             the one-second clip confirmation near the cursor
+selfupdate.py        the update popup for a copy built from its own folder (1.3.0)
+build.bat            builds, asks the running copy to close, swaps, reopens
 shortcuts.py         the F1 screen: every key, by where it works (1.2.0)
 welcome.py           the Getting started guide, shown on a first start (1.1.0)
 preview.py           post-snip window
@@ -1619,3 +1621,18 @@ buttons does not matter. The time goes into pictures.
 
 What is left of a 4K snip is mostly the PNG itself; **PNG effort** in Settings
 trades its size for speed.
+
+## Updating from the app's own folder (1.3.0)
+
+`selfupdate.folder()` is the folder two levels up from the exe, and only if
+build.bat and config.py are there, so a download never looks. Every 20 seconds
+it asks for the time of config.py and reads it only when that changed; a new
+version is announced on the look after, by when the other files have landed.
+**config.py is therefore the file to write last** when delivering an update.
+
+build.bat builds into `build\new` while the old copy keeps running. Then the
+*new* exe is run with `--quit`: it asks over the single-instance channel, and
+its exit code says what came back: 0 closing or none running, 3 busy (ask
+again in 4 seconds), 4 a version too old to be asked (closed by force, as
+before). Any other code means the new exe does not start, and nothing is
+replaced. `app.why_busy` is the list of what is worth waiting for.

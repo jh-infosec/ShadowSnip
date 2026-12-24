@@ -1,6 +1,24 @@
 # Changelog
 
-## Latest: 1.2.1
+## Latest: 1.3.0
+
+For a ShadowSnip built from its own folder. A downloaded one is unchanged.
+
+**Added: an update popup.** When a newer version lands in the app's folder, a
+small popup in the corner says it is ready. One click builds it, closes the old
+ShadowSnip and opens the new one. The X puts it off until the next start, and
+it stays available under **Help**. It never appears in a snip, and it uses no
+internet to look.
+
+**Added: `build.bat`**, which does the same on a double-click. The old program
+is only replaced after the new one has been built and shown to start, so the
+"Access is denied" build error is gone.
+
+**Nothing is lost on the way.** ShadowSnip is asked to close, not forced: it
+waits while a snip, a recording, an open question or a half-typed note is in
+the way. `ShadowSnip.exe --quit` asks the same thing.
+
+## 1.2.1
 
 Lighter and faster. Nothing looks or works differently.
 

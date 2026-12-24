@@ -1805,6 +1805,9 @@ Settings, the snip history and every lab (encrypted or not) are kept, and a
 setting from an older version is carried into its newer form when it loads.
 A few changes worth knowing when coming from older versions:
 
+- **1.3.0**: if you build ShadowSnip from its own folder, a popup says when a
+  newer version is there and one click installs it; `build.bat` does the same.
+  A downloaded ShadowSnip is updated as before.
 - **1.1.0**: the tray menu is shorter, with most lab items now under **Lab**
   and **Tools**, and some buttons have clearer names: Phases is **Pentest
   sections**, Sessions is **Terminal recordings**, Copied is **Copied text**,

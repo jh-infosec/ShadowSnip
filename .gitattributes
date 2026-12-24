@@ -2,6 +2,8 @@
 # after a checkout on Windows converts them.
 *.sh text eol=lf
 *.yml text eol=lf
+# And a batch file needs Windows ones, or cmd loses its place at the labels.
+*.bat text eol=crlf
 
 # Raw terminal recordings used as test fixtures (0.23.0): kept byte for byte.
 tests/data/*.log binary

@@ -37,6 +37,14 @@ the shortcut's **Target** to start in the tray without opening the window.
 One self-contained file, no Python required. This is the version to hand to
 anyone else.
 
+On Windows, double-click **`build.bat`** (1.3.0). It builds the new program,
+asks a running ShadowSnip to close, puts the new one in its place and opens it.
+If the build fails, the one you have is left alone. A ShadowSnip built this way
+also shows a popup when a newer version lands in the folder, which runs the
+same file with one click.
+
+By hand:
+
 ```powershell
 pip install pyinstaller
 python make_icon.py          # writes shadowsnip.ico

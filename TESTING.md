@@ -58,6 +58,14 @@ Then, for 1.2.0:
 | Clear it, tick **Show advanced settings** | The rest of the options appear |
 | Remove a snip, then press **Undo** | It is back in the same place, with its notes |
 
+And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
+
+| Do | What should happen |
+| --- | --- |
+| Put a higher `APP_VERSION` in config.py and wait a minute | The popup, bottom right |
+| Type half a note, then click the popup | It builds, then waits and says a note is not filed |
+| File the note | It closes, and the new version opens |
+
 ## 1. Snipping (both)
 
 | Do | What should happen |

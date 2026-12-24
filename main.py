@@ -44,6 +44,7 @@ import ctypes
 import os
 import signal
 import sys
+import time
 
 from PySide6.QtCore import QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -271,6 +272,36 @@ def _hand_off_to_running_instance(request: bytes) -> str:
     return "done" if answered else "stuck"
 
 
+# What `--quit` answers with, for build.bat (1.3.0).
+QUIT_DONE, QUIT_BUSY, QUIT_CANNOT_ASK = 0, 3, 4
+
+
+def _ask_to_quit() -> int:
+    """`--quit`: ask the running copy to close, and say what it answered.
+
+    A version from before 1.3.0 answers too, but only to say it brought its
+    window up; build.bat then closes it the old way.
+    """
+    socket = QLocalSocket()
+    socket.connectToServer(IPC_NAME)
+    if not socket.waitForConnected(300):
+        return QUIT_DONE    # nothing is running
+    socket.write(b"quit")
+    socket.waitForBytesWritten(300)
+    answer = bytes(socket.readAll().data()) if socket.waitForReadyRead(4000) else b""
+    socket.disconnectFromServer()
+    if answer.startswith(ACK + b":quit"):
+        # Until it has let go of the channel, it is still putting things away.
+        for _attempt in range(40):
+            time.sleep(0.25)
+            socket.connectToServer(IPC_NAME)
+            if not socket.waitForConnected(300):
+                break
+            socket.disconnectFromServer()
+        return QUIT_DONE
+    return QUIT_BUSY if answer.startswith(ACK + b":busy") else QUIT_CANNOT_ASK
+
+
 def _quit_on_signals(app, shadow) -> None:
     """Ctrl+C in the terminal it was started from, or `kill`, quits cleanly.
 
@@ -347,6 +378,13 @@ def _capture(argv: list[str]) -> int:
 def main() -> int:
     if "--capture" in sys.argv[1:] or "--capture-run" in sys.argv[1:]:
         return _capture(sys.argv[1:])
+    if "--quit" in sys.argv[1:]:
+        from PySide6.QtCore import QCoreApplication
+
+        app = QCoreApplication(sys.argv[:1])
+        answer = _ask_to_quit()
+        del app
+        return answer
     want_snip = "--snip" in sys.argv[1:]
     want_note = "--note" in sys.argv[1:] and not want_snip
     want_output = "--output" in sys.argv[1:] and not (want_snip or want_note)
@@ -438,6 +476,11 @@ def main() -> int:
 
         def _read():
             payload = bytes(conn.readAll().data())
+            if payload.startswith(b"quit"):
+                conn.write(ACK + (b":quit" if shadow.quit_if_free() else b":busy"))
+                conn.flush()
+                conn.disconnectFromServer()
+                return
             # Anything that is not a snip request is a plain relaunch, which
             # should bring the window up. Before 0.4.4 it was ignored, so
             # clicking the taskbar pin while ShadowSnip was already in the
