@@ -19,7 +19,6 @@ import json
 import re
 import threading
 import time
-import urllib.request
 from dataclasses import dataclass
 
 REPO = "jh-infosec/ShadowSnip"
@@ -64,6 +63,10 @@ def release_from(data: dict) -> Release:
 
 def fetch_latest(current_version: str, opener=None) -> Release:
     """The latest release on GitHub. Raises UpdateError."""
+    # Here, not at the top: it brings in all of HTTP and TLS, which every
+    # start waited for, check or no check (1.2.1).
+    import urllib.request
+
     request = urllib.request.Request(API_URL, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": f"ShadowSnip/{current_version}",

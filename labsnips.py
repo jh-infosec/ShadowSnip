@@ -157,6 +157,37 @@ class ThumbCache:
 
     def __init__(self):
         self._cache: dict[tuple[str, int, int], tuple[int, QPixmap]] = {}
+        self._fresh: tuple[str, int, QImage] | None = None
+
+    # The picture kept by prime() is no bigger than this: enough for every thumbnail of it.
+    FRESH = QSize(1400, 1000)
+
+    def prime(self, path, image: QImage) -> None:
+        """The snip just saved as `path`, while it is still in memory (1.2.1).
+
+        The list, the strip and the panel under the list each want a small
+        copy of it, and each used to read the file back and decode it whole:
+        nearly half the time a 4K snip took.
+        """
+        try:
+            stamp = Path(path).stat().st_mtime_ns
+        except OSError:
+            return
+        if image.isNull():
+            return
+        if image.width() > self.FRESH.width() or image.height() > self.FRESH.height():
+            image = image.scaled(self.FRESH, Qt.AspectRatioMode.KeepAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        self._fresh = (str(path), stamp, image)
+
+    def _from_fresh(self, path: str, stamp: int, box: QSize) -> QImage | None:
+        if self._fresh is None or self._fresh[:2] != (str(path), stamp):
+            return None
+        image = self._fresh[2]
+        size = image.size().scaled(box, Qt.AspectRatioMode.KeepAspectRatio)
+        if size.width() > image.width():
+            return None   # wanted bigger than what was kept: read the file
+        return image.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
     def get(self, path: str, box: QSize, ratio: float = 1.0) -> QPixmap:
         try:
@@ -174,16 +205,18 @@ class ThumbCache:
         while len(self._cache) >= self.MOST:
             del self._cache[next(iter(self._cache))]
 
-        reader, _buffer = vault.image_reader(path)   # decrypting an encrypted lab's snip
-        reader.setAutoTransform(True)
-        size = reader.size()
-        if size.isValid():
-            # Decoding straight to the display size is far cheaper than
-            # decoding the whole screenshot and scaling it afterwards.
-            reader.setScaledSize(
-                size.scaled(QSize(width, height), Qt.AspectRatioMode.KeepAspectRatio)
-            )
-        image = reader.read()
+        image = self._from_fresh(path, stamp, QSize(width, height))
+        if image is None:
+            reader, _buffer = vault.image_reader(path)   # decrypting an encrypted lab's snip
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid():
+                # Decoding straight to the display size is far cheaper than
+                # decoding the whole screenshot and scaling it afterwards.
+                reader.setScaledSize(
+                    size.scaled(QSize(width, height), Qt.AspectRatioMode.KeepAspectRatio)
+                )
+            image = reader.read()
         pixmap = QPixmap.fromImage(image) if not image.isNull() else QPixmap()
         if not pixmap.isNull():
             pixmap.setDevicePixelRatio(ratio)
@@ -198,6 +231,8 @@ class ThumbCache:
         wanted = set(paths)
         for key in [k for k in self._cache if k[0] not in wanted]:
             del self._cache[key]
+        if self._fresh is not None and self._fresh[0] not in wanted:
+            self._fresh = None
 
 
 def _data_url(image: QImage, size: QSize) -> str:

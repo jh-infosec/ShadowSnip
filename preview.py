@@ -1060,6 +1060,10 @@ class PreviewWindow(QWidget):
         self.recent.mark(self.snips_panel.selected() or current_file)
         self._say_empty()
 
+    def prime_thumbs(self, path, image) -> None:
+        """The snip just saved, for its thumbnails: no need to read it back (1.2.1)."""
+        self.snips_panel._thumbs.prime(path, image)
+
     def set_exam_clock(self, text: str) -> None:
         """The exam clock in the window's title while an exam runs (0.21.0)."""
         base = self._title_base if hasattr(self, "_title_base") else self.windowTitle()

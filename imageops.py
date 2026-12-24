@@ -40,20 +40,18 @@ class Result:
 
 
 def qimage_to_pil(qimage: QImage) -> Image.Image:
-    """Copy a QImage into a Pillow image without going through a file."""
-    converted = qimage.convertToFormat(QImage.Format.Format_RGBA8888)
-    width = converted.width()
-    height = converted.height()
-    stride = converted.bytesPerLine()
-    buffer = bytes(converted.constBits())
+    """Copy a QImage into a Pillow image without going through a file.
 
-    if stride == width * 4:
-        image = Image.frombytes("RGBA", (width, height), buffer)
-    else:
-        # Rows are padded; strip the padding one row at a time.
-        rows = [buffer[y * stride : y * stride + width * 4] for y in range(height)]
-        image = Image.frombytes("RGBA", (width, height), b"".join(rows))
-    return image.convert("RGB")
+    1.2.1: straight from the grab's own pixels in one pass. It used to be
+    turned into another layout, copied, and turned again: three copies of a
+    picture that is 33 MB on a 4K screen.
+    """
+    plain = QImage.Format.Format_RGB32
+    if qimage.format() not in (plain, QImage.Format.Format_ARGB32):
+        # Premultiplied pixels are undone here; what is see-through keeps its colour.
+        qimage = qimage.convertToFormat(QImage.Format.Format_ARGB32)
+    return Image.frombuffer("RGB", (qimage.width(), qimage.height()), qimage.constBits(),
+                            "raw", "BGRX", qimage.bytesPerLine(), 1)
 
 
 def process(qimage: QImage, cfg: dict) -> Result:

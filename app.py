@@ -195,7 +195,12 @@ class ShadowSnipApp(QObject):
         self._snip_list_timer = QTimer(self)
         self._snip_list_timer.setSingleShot(True)
         self._snip_list_timer.setInterval(120)
-        self._snip_list_timer.timeout.connect(self._refresh_snip_list)
+        self._snip_list_timer.timeout.connect(self._refresh_if_changed)
+        self._listed = None      # what the folder held when the list was last built (1.2.1)
+        self._tidy_timer = QTimer(self)
+        self._tidy_timer.setSingleShot(True)
+        self._tidy_timer.setInterval(3000)
+        self._tidy_timer.timeout.connect(platforms.give_back_memory)
         # Whether the window was up when a snip started, so a cancelled snip
         # can put it back instead of leaving you with nothing on screen.
         self._reshow_preview = False
@@ -688,6 +693,22 @@ class ShadowSnipApp(QObject):
         return (f"ShadowSnip - lab: {name}{locked} "
                 f"({lab.count(self.cfg)} snips, {lab.note_count(self.cfg)} notes)")
 
+    def _folder_state(self):
+        """Every name, size and time in the folder the list shows: one directory read, no files opened."""
+        folder = lab.active_folder(self.cfg) or storage.history_folder(self.cfg)
+        try:
+            with os.scandir(folder) as found:
+                return str(folder), sorted((e.name, e.stat().st_size, e.stat().st_mtime_ns) for e in found)
+        except OSError:
+            return None
+
+    def _refresh_if_changed(self) -> None:
+        """The folder watcher's refresh (1.2.1). A snip has already refreshed the list by the time
+        the watcher notices it, so it used to be built twice for every snip."""
+        state = self._folder_state()
+        if state is None or state != self._listed:
+            self._refresh_snip_list()
+
     def _refresh_snip_list(self) -> None:
         """Rebuild the snip list and the tray count from the lab folder.
 
@@ -700,6 +721,8 @@ class ShadowSnipApp(QObject):
         # left to fill.
         if not shiboken6.isValid(self.preview) or not shiboken6.isValid(self.preview.snips_panel.btn_removed):
             return
+        # Before it is read: a file written meanwhile then still counts as a change.
+        self._listed = self._folder_state()
         name = lab.active_name(self.cfg)
         self.preview.snips_panel.set_removed_count(self._removed_count())
         if not name:
@@ -3401,6 +3424,9 @@ class ShadowSnipApp(QObject):
             for key, path in (("latest", latest_path), ("lab", lab_path), ("history", history_path))
             if path is not None
         }
+        listed = lab_path or history_path
+        if listed is not None:
+            self.preview.prime_thumbs(listed, image)
         caption_cb = None
         if lab_path is not None and self.cfg["lab_index"] and self.cfg["lab_caption"]:
             caption_cb = self._caption_setter(lab_path.name)
@@ -3428,6 +3454,7 @@ class ShadowSnipApp(QObject):
             # The history folder may have just been made: watch it from now on.
             self._watch_lab_folder()
             self._refresh_snip_list()
+        self._tidy_timer.start()
 
     def _caption_setter(self, filename: str):
         def apply(text: str) -> bool:

@@ -1600,3 +1600,22 @@ uses, and refuses if another lab has started since.
 
 `tests/test_friendly_120.py` compares the window's shortcuts with the lists in
 `shortcuts.py`, so a new key has to be written there too.
+
+## What a snip costs (1.2.1)
+
+Measured before changing anything: with the window open ShadowSnip uses about
+0.1% of one processor core, and in the tray next to none, so the number of
+buttons does not matter. The time goes into pictures.
+
+- `imageops.qimage_to_pil` reads the grab's own pixels (BGRX) in one pass.
+- `ThumbCache.prime` keeps a small copy of the snip just saved, tied to the
+  file's time, so the list, the strip and the detail panel do not decode the
+  file. It goes when the file changes or leaves the list (a lab locked).
+- `app._refresh_if_changed`: the folder watcher also fires for ShadowSnip's own
+  writes. It compares names, sizes and times with what the list was built from.
+- `ShadowSnip.spec` leaves out Qt plugins nothing uses, then any Qt library no
+  remaining file imports. It asks the files rather than using a fixed list:
+  the video plugin needs Qt Quick on Linux and not on Windows.
+
+What is left of a 4K snip is mostly the PNG itself; **PNG effort** in Settings
+trades its size for speed.

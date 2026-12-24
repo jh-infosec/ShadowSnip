@@ -33,3 +33,19 @@ last_other_process = _autocopy.last_other_process
 
 # What the platform calls the thing a process is named by, for Settings text.
 PROGRAM_NAME_HINT = "process name, e.g. keepassxc" if IS_LINUX else "executable name, e.g. lightroom.exe"
+
+
+def give_back_memory() -> None:
+    """Return freed memory to the system (1.2.1), a few seconds after a snip.
+
+    glibc keeps what a program frees in case it wants it again: after a few 4K
+    snips that was 300 MB nobody was using. Windows takes big blocks back by itself.
+    """
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        import ctypes
+
+        ctypes.CDLL(None).malloc_trim(0)
+    except (OSError, AttributeError):
+        pass   # not glibc

@@ -1,6 +1,24 @@
 # Changelog
 
-## Latest: 1.2.0
+## Latest: 1.2.1
+
+Lighter and faster. Nothing looks or works differently.
+
+**Faster: every snip.** A 4K snip takes about a third less time, and a full HD one
+about a quarter less.
+A new snip was read back from the disk and decoded up to three times for its
+thumbnails; now they are made from the picture already in memory. The pixels
+are copied once instead of three times, and the snip list is no longer built
+twice for each snip.
+
+**Faster: starting.** The Windows program unpacks about 50 MB less each time
+it starts, and the download is about a quarter smaller. Parts of Qt that
+ShadowSnip never used are left out.
+
+**Less memory on Linux**: what a snip used is handed back to the system a few
+seconds later.
+
+## 1.2.0
 
 More help where you need it. Nothing you have set changes.
 
