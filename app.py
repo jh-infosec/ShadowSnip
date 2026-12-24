@@ -233,6 +233,7 @@ class ShadowSnipApp(QObject):
 
         self.selfupdate = selfupdate.SelfUpdate(self._may_interrupt, self)
         self.selfupdate.found.connect(self._update_found)
+        self.selfupdate.publishable.connect(self.action_publish.setVisible)
         self.selfupdate.failed.connect(lambda text: self._warn(text))
         self.selfupdate.start()
         self.autocopy = platforms.AutoCopy(self.cfg, self)
@@ -316,6 +317,8 @@ class ShadowSnipApp(QObject):
         self.action_import_scan.triggered.connect(self.import_scan)
         self.action_timeline = QAction("Timeline...", self)
         self.action_timeline.triggered.connect(self.open_timeline)
+        self.action_pair_snip = QAction("Snip x | y (two side by side)", self)
+        self.action_pair_snip.triggered.connect(self.request_pair_snip)
         self.action_pair = QAction("Before and after...", self)
         self.action_pair.triggered.connect(self.make_before_after)
         self.action_verify = QAction("Verify evidence...", self)
@@ -372,6 +375,7 @@ class ShadowSnipApp(QObject):
                                   self.action_hello, self.action_remote_dir])
 
         self.tools_menu = QMenu("Tools", menu)
+        self.tools_menu.addAction(self.action_pair_snip)
         self.tools_menu.addMenu(self.delay_menu)
         self.tools_menu.addAction(self.action_folder)
         self.tools_menu.addSeparator()
@@ -390,6 +394,9 @@ class ShadowSnipApp(QObject):
         self.action_update = QAction("Update", self)
         self.action_update.setVisible(False)      # only when one is in the folder
         self.action_update.triggered.connect(lambda: self.selfupdate.install())
+        self.action_publish = QAction(f"Publish {config.APP_VERSION} to GitHub", self)
+        self.action_publish.setVisible(False)     # only for whoever publishes, until it is done
+        self.action_publish.triggered.connect(lambda: self.selfupdate.publish())
         self.action_problem = QAction("Report a problem", self)
         self.action_problem.triggered.connect(lambda: self._open_page("/issues"))
         self.action_simple = QAction("Simple view", self)
@@ -397,7 +404,7 @@ class ShadowSnipApp(QObject):
         self.action_simple.triggered.connect(self.set_simple_view)
         self.help_menu = QMenu("Help", menu)
         self.help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem,
-                                   self.action_update])
+                                   self.action_update, self.action_publish])
 
         menu.addActions([self.action_new, self.action_record])
         menu.addSeparator()
@@ -420,7 +427,7 @@ class ShadowSnipApp(QObject):
         window = self.preview
         help_menu = window.btn_help.menu()
         help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem,
-                                   self.action_update])
+                                   self.action_update, self.action_publish])
         help_menu.addSeparator()
         help_menu.addAction(self.action_simple)
 
@@ -436,7 +443,7 @@ class ShadowSnipApp(QObject):
         self.action_copy_again.triggered.connect(window.copy_image)
         delays = window.btn_delay.menu()   # the window's own, so it is drawn like the rest
         delays.setTitle("Snip after a delay")
-        more.addAction(self.action_copy_again)
+        more.addActions([self.action_copy_again, self.action_pair_snip])
         more.addMenu(delays)
         more.addActions([self.action_record, self.action_folder, self.action_list])
         more.addSeparator()
@@ -2753,6 +2760,7 @@ class ShadowSnipApp(QObject):
             self.action_cancel_delay.setEnabled(False)
         self.busy = True
         self.autocopy.pause()
+        note_was_up = getattr(self, "_pair_note", None) is not None and self._pair_note_away()
         # Otherwise a toast still fading out is part of the frozen screen and
         # ends up inside the snip.
         self.toast.hide()
@@ -2771,7 +2779,9 @@ class ShadowSnipApp(QObject):
         # before the screen is frozen.
         # Windows can say when the window has left the screen (DWM), so the
         # grab follows as soon as it has; elsewhere a fixed pause stands in.
-        if was_visible and not capture.can_wait_for_compositor():
+        if note_was_up:
+            QTimer.singleShot(self.COUNTDOWN_CLEAR_MS, self._begin_snip)
+        elif was_visible and not capture.can_wait_for_compositor():
             QTimer.singleShot(capture.HIDE_SETTLE_MS, self._begin_snip)
         else:
             QTimer.singleShot(0, self._begin_snip)
@@ -2913,6 +2923,14 @@ class ShadowSnipApp(QObject):
                            and getattr(self, "_purpose", "snip") == "snip"),
         )
         self.controller.magnifier = bool(self.cfg.get("snip_magnifier", True))
+        self.controller.can_pair = getattr(self, "_purpose", "snip") == "snip"
+        if self._pair_left is not None:
+            self.controller.pair_on, self.controller.part = True, 2
+        elif self._want_pair:
+            self.controller.pair_on = self.controller.can_pair
+        self._want_pair = False
+        self.controller.first_taken.connect(self._pair_first)
+        self.controller.pause_requested.connect(self._pair_pause)
         self.controller.mode_changed.connect(self._remember_snip_mode)
         self.controller.window_picker_requested.connect(self._pick_wayland_window)
         self.controller.selected.connect(self._on_selected)
@@ -3035,6 +3053,10 @@ class ShadowSnipApp(QObject):
 
     def _on_cancelled(self) -> None:
         self._route_folder = ""
+        self._want_pair = False
+        if self._pair_left is not None:
+            self._pair_left = None
+            self.preview.set_status("x | y cancelled. Nothing was saved.")
         self._purpose = "snip"
         self.controller = None
         self._grabs = []
@@ -3053,6 +3075,9 @@ class ShadowSnipApp(QObject):
             self.stop_recording()
             return
         if self.busy:
+            return
+        if self._pair_left is not None:
+            self.toast.show_message("Finish the x | y snip first, or cancel it with its X.")
             return
         if self._lab_locked() and not self.unlock_lab():
             self.preview.set_status("The lab is locked, so no clip was started.")
@@ -3331,6 +3356,83 @@ class ShadowSnipApp(QObject):
         self.cfg["snip_mode"] = mode
         self._persist()
 
+    @staticmethod
+    def _picture_of(controller, grabs, rect: QRect):
+        """The pixels of a selection, or None."""
+        shape = controller.shape if controller is not None else None
+        picked = getattr(controller, "picked_window", None)
+        image = None
+        if getattr(picked, "covered", False) and getattr(picked, "handle", None):
+            # 0.13.0: a window partly behind another, from the window
+            # itself; the screen would show what covers it.
+            import winlist
+
+            image = winlist.capture_window(picked.handle)
+        if image is None:
+            image = capture.compose_selection(grabs, rect)
+        if image is not None and shape is not None:
+            image = capture.mask_outside(image, shape, rect)
+        return image
+
+    # -- x | y: two snips as one picture (1.4.0) -----------------------------
+    _pair_left = None      # the left picture, while the right one is still to come
+    _pair_note = None      # the corner note, while the screen is being made ready
+    _want_pair = False     # asked for from a menu: the overlay opens with it on
+    _made_of = ""          # for the lab's record of what was done (custody.py)
+
+    def request_pair_snip(self) -> None:
+        self._want_pair = True
+        self.request_snip()
+        if not self.busy:
+            self._want_pair = False
+
+    def _pair_first(self, rect: QRect) -> None:
+        """The left one is chosen; the overlay stays up for the right one."""
+        self._pair_left = self._picture_of(self.controller, self._grabs, rect)
+        if self._pair_left is None:
+            self.controller.cancel()
+
+    def _pair_pause(self) -> None:
+        """The screen back, and a note in the corner until the right one is ready."""
+        import sidebyside
+
+        self.controller = None
+        self._grabs = []
+        self.busy = False
+        self.autocopy.resume()
+        if self._reshow_preview:
+            # Out of the way meanwhile; it comes back with the finished snip.
+            self._reshow_preview = False
+            self._reshow_after_delay = True
+        self._pair_note = sidebyside.waiting_note(hotkey_mod.describe(self.cfg["hotkey"]))
+        self._pair_note.accepted.connect(self._pair_go)
+        self._pair_note.dismissed.connect(self._pair_drop)
+        self._pair_note.show()
+
+    def _pair_go(self) -> None:
+        self.request_snip()
+        if not self.busy and self._pair_note is not None:
+            self._pair_note.show()      # refused (a dialog open): still waiting
+
+    def _pair_drop(self) -> None:
+        """Neither is kept."""
+        self._route_folder = ""
+        if self._pair_left is not None:
+            self._pair_left = None
+            self.preview.set_status("x | y cancelled. Nothing was saved.")
+        if getattr(self, "_reshow_after_delay", False):
+            self._reshow_after_delay = False
+            self.preview.open_window()
+
+    def _pair_note_away(self) -> bool:
+        """Take the note off the screen. True if it was on it."""
+        note, self._pair_note = self._pair_note, None
+        if note is None:
+            return False
+        note.hide()
+        note.deleteLater()
+        return True
+
     def _on_selected(self, rect: QRect) -> None:
         if getattr(self, "_purpose", "snip") == "record":
             # 0.14.0: the area was picked for a clip, not a snip.
@@ -3339,28 +3441,23 @@ class ShadowSnipApp(QObject):
             self._grabs = []
             self._start_recording(rect)
             return
-        shape = self.controller.shape if self.controller is not None else None
-        picked = getattr(self.controller, "picked_window", None) if self.controller is not None else None
-        self.controller = None
+        controller, self.controller = self.controller, None
         grabs, self._grabs = self._grabs, []
+        left, self._pair_left = getattr(self, "_pair_left", None), None
         try:
-            image = None
-            if getattr(picked, "covered", False) and getattr(picked, "handle", None):
-                # 0.13.0: a window partly behind another, from the window
-                # itself; the screen would show what covers it.
-                import winlist
-
-                image = winlist.capture_window(picked.handle)
-            if image is None:
-                image = capture.compose_selection(grabs, rect)
-            if image is not None and shape is not None:
-                image = capture.mask_outside(image, shape, rect)
+            image = ShadowSnipApp._picture_of(controller, grabs, rect)
             if image is None:
                 if self._reshow_preview:
                     self.preview.open_window()
                 return
+            if left is not None:
+                import sidebyside
+
+                image = sidebyside.compose(left, image)
+                self._made_of = "two snips taken one after the other, side by side"
             self._handle_snip(image)
         finally:
+            self._made_of = ""
             self._reshow_preview = False
             self.busy = False
             self.autocopy.resume()
@@ -3418,7 +3515,8 @@ class ShadowSnipApp(QObject):
                 # The lab folder is the history for as long as it is engaged,
                 # so the same snip does not land in three places at once.
                 lab_path = lab.save(result.disk.data, result.disk.ext, self.cfg,
-                                    source=getattr(self, "_snip_source", None))
+                                    source=getattr(self, "_snip_source", None),
+                                    **({"event": "composed", "event_note": self._made_of} if self._made_of else {}))
             else:
                 history_path = storage.save_history(
                     result.disk.data, result.disk.ext, self.cfg
@@ -3983,6 +4081,8 @@ class ShadowSnipApp(QObject):
             return "a clip is being recorded"
         if self.busy:
             return "a snip is being taken"
+        if self._pair_left is not None:
+            return "the right half of an x | y snip is still to come"
         waiting = getattr(self, "_delay_timer", None)
         if waiting is not None and waiting.isActive():
             return "a snip is counting down"
@@ -3994,7 +4094,8 @@ class ShadowSnipApp(QObject):
 
     def _may_interrupt(self) -> bool:
         """Whether the popup may appear now: not into a snip, a recording or a question."""
-        return not (self.busy or getattr(self, "recorder", None) is not None or _modal_dialog_open())
+        return not (self.busy or self._pair_left is not None or getattr(self, "recorder", None) is not None
+                    or _modal_dialog_open())
 
     def quit_if_free(self) -> bool:
         """Asked to close for an update. False, and a word on screen, while something would be lost."""

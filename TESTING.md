@@ -66,6 +66,14 @@ And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
 | Type half a note, then click the popup | It builds, then waits and says a note is not filed |
 | File the note | It closes, and the new version opens |
 
+And for 1.4.0:
+
+| Do | What should happen |
+| --- | --- |
+| Snip hotkey, `X`, two drags | One snip with both, a thin line between |
+| The same, but `C` after the first, then switch window and click the note | The right half shows the other window, and the note is not in it |
+| `X`, one drag, `Esc` | Nothing is filed, and the next snip is an ordinary one |
+
 ## 1. Snipping (both)
 
 | Do | What should happen |

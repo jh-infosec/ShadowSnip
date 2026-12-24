@@ -62,6 +62,7 @@ goto move
 
 echo.
 echo Done. Opening the new ShadowSnip. You can close this window.
+if exist release.bat echo To publish it on GitHub as well, double-click release.bat.
 explorer "%~dp0dist\ShadowSnip.exe"
 ping -n 7 127.0.0.1 >nul
 exit /b 0

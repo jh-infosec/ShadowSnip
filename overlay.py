@@ -124,6 +124,10 @@ class SelectionController(QObject):
     mode_changed = Signal(str)
     # Window was picked where the desktop has its own window picker (Wayland, 0.36.0).
     window_picker_requested = Signal()
+    # x | y (1.4.0): the left one is chosen (the overlay stays up for the
+    # right one), and the screen is wanted back before the right one.
+    first_taken = Signal(QRect)
+    pause_requested = Signal()
 
     def __init__(self, grabs, dim_opacity: int = 110, parent=None,
                  button_down=left_button_down, cursor_pos=QCursor.pos,
@@ -145,6 +149,11 @@ class SelectionController(QObject):
         self._snap_off = snap_off or _alt_held
         self._origin_snap = (None, False, False)
         self.mode = mode if mode in MODES else "rect"
+        # x | y: whether it can be chosen here, whether it is, and which of
+        # the two this is.
+        self.can_pair = False
+        self.pair_on = False
+        self.part = 1
         # Window mode: where the windows are (topmost first), asked once.
         self._window_source = window_source
         self._windows_on_screen: list | None = None
@@ -238,6 +247,10 @@ class SelectionController(QObject):
         if mode not in MODES or self.dragging:
             return
         self.notice = ""
+        if mode == "window" and self._window_picker and self.pair_on:
+            self.notice = "x | y works with Rectangle, Freeform and Full screen here."
+            self._repaint()
+            return
         if mode == "window" and self._window_picker:
             if not self._finished:
                 self._finished = True
@@ -254,6 +267,63 @@ class SelectionController(QObject):
         self._repaint()
         if changed:
             self.mode_changed.emit(mode)
+
+    # -- x | y (1.4.0) -----------------------------------------------------
+    def bar_items(self) -> tuple:
+        """What the bar shows now."""
+        if not self.can_pair:
+            return BAR_ITEMS
+        extra = [("pair", "x | y", "X")]
+        if self.part == 2:
+            extra.append(("pause", "Change the screen first", "C"))
+        return (*BAR_ITEMS[:-1], *extra, BAR_ITEMS[-1])
+
+    def line(self) -> str:
+        """The line under the bar."""
+        if self.notice:
+            return self.notice
+        if self.pair_on:
+            return "x | y: now the right one" if self.part == 2 else "x | y: take the left one first"
+        return "Click a window to snip it" if self.mode == "window" else ""
+
+    def toggle_pair(self) -> None:
+        if not self.can_pair or self.dragging or self.part == 2:
+            return
+        self.pair_on = not self.pair_on
+        self.notice = ""
+        self._repaint()
+
+    def pause(self) -> None:
+        """Give the screen back before the right one is taken."""
+        if self.part != 2 or self._finished or self.dragging:
+            return
+        self._finished = True
+        self.close_all()
+        self.pause_requested.emit()
+
+    def _take(self, rect: QRect) -> None:
+        if self.pair_on and self.part == 1:
+            self._poll.stop()
+            self.first_taken.emit(rect)      # reads the shape and window, so before they go
+            if not self._finished:
+                self.part = 2
+                self._start_over()
+            return
+        self._finished = True
+        self.close_all()
+        self.selected.emit(rect)
+
+    def _start_over(self) -> None:
+        """Ready for another selection on the same frozen screen."""
+        self._poll.stop()
+        self._origin = None
+        self._current = QRect()
+        self.path = []
+        self.picked_window = None
+        self.hover_window = None
+        self._release_lost = False
+        self.notice = ""
+        self._repaint()
 
     def windows(self) -> list[QRect]:
         if self._windows_on_screen is None:
@@ -284,11 +354,9 @@ class SelectionController(QObject):
         self.hover(self._cursor_pos())
         if self.hover_window is None:
             return
-        self._finished = True
         rect = QRect(self.hover_window)
         self.picked_window = getattr(self, "_hover_item", None)
-        self.close_all()
-        self.selected.emit(rect)
+        self._take(rect)
 
     @property
     def release_lost(self) -> bool:
@@ -384,19 +452,18 @@ class SelectionController(QObject):
         if self.mode == "freeform" and self.shape is None:
             rect = QRect()
         if self._origin is None or rect.width() < 3 or rect.height() < 3:
-            self.cancel()
+            if self.part == 2:
+                self._start_over()     # a stray click must not cost the left one
+            else:
+                self.cancel()
             return
-        self._finished = True
-        self.close_all()
-        self.selected.emit(rect)
+        self._take(rect)
 
     def take_screen(self, screen_geometry: QRect) -> None:
         """Grab a whole screen without dragging."""
         if self._finished:
             return
-        self._finished = True
-        self.close_all()
-        self.selected.emit(screen_geometry)
+        self._take(screen_geometry)
 
     def cancel(self) -> None:
         if self._finished:
@@ -555,26 +622,26 @@ def _bar_font() -> QFont:
     return font
 
 
-def bar_layout(screen_width: int) -> list[tuple[str, QRect]]:
+def bar_layout(screen_width: int, items=BAR_ITEMS) -> list[tuple[str, QRect]]:
     """Each bar button's rectangle, in a screen's local coordinates, centred at the top."""
     from PySide6.QtGui import QFontMetrics
 
     metrics = QFontMetrics(_bar_font())
     widths = []
-    for _key, label, letter in BAR_ITEMS:
+    for _key, label, letter in items:
         text = f"{label}  {letter}" if letter else label
         widths.append(metrics.horizontalAdvance(text) + 26)
     total = sum(widths) + 4 * (len(widths) - 1) + 12
     x = int((screen_width - total) / 2) + 6
     out = []
-    for (key, _label, _letter), width in zip(BAR_ITEMS, widths):
+    for (key, _label, _letter), width in zip(items, widths):
         out.append((key, QRect(x, BAR_TOP + 4, width, BAR_HEIGHT - 8)))
         x += width + 4
     return out
 
 
-def bar_rect(screen_width: int) -> QRect:
-    items = bar_layout(screen_width)
+def bar_rect(screen_width: int, items=BAR_ITEMS) -> QRect:
+    items = bar_layout(screen_width, items)
     left, right = items[0][1].left() - 6, items[-1][1].right() + 6
     return QRect(left, BAR_TOP, right - left + 1, BAR_HEIGHT)
 
@@ -638,7 +705,7 @@ class OverlayWindow(QWidget):
     def _bar_item_at(self, pos: QPoint) -> str | None:
         if self.controller is None or self.controller.dragging:
             return None
-        for key, rect in bar_layout(self.width()):
+        for key, rect in bar_layout(self.width(), self.controller.bar_items()):
             if rect.contains(pos):
                 return key
         return None
@@ -657,6 +724,10 @@ class OverlayWindow(QWidget):
             self.controller.cancel()
         elif item == "screen":
             self.controller.take_screen(self.grab_info.screen.geometry())
+        elif item == "pair":
+            self.controller.toggle_pair()
+        elif item == "pause":
+            self.controller.pause()
         elif item is not None:
             self.controller.set_mode(item)
         elif self.controller.mode == "window":
@@ -672,7 +743,7 @@ class OverlayWindow(QWidget):
         hot = self._bar_item_at(event.position().toPoint())
         if hot != getattr(self, "_bar_hot", None):
             self._bar_hot = hot
-            self.update(bar_rect(self.width()))
+            self.update(bar_rect(self.width(), self.controller.bar_items()))
         if self.controller.mode == "window" and not self.controller.dragging:
             self.controller.hover(QCursor.pos())
             return
@@ -700,6 +771,10 @@ class OverlayWindow(QWidget):
             self.controller.toggle_magnifier()
         elif key in MODE_KEYS:
             self.controller.set_mode(MODE_KEYS[key])
+        elif key == Qt.Key.Key_X:
+            self.controller.toggle_pair()
+        elif key == Qt.Key.Key_C:
+            self.controller.pause()
         elif key == Qt.Key.Key_Escape:
             self.controller.cancel()
         elif key in (Qt.Key.Key_F, Qt.Key.Key_Space):
@@ -742,7 +817,8 @@ class OverlayWindow(QWidget):
                 painter.setPen(pen)
                 painter.drawRect(local.adjusted(0, 0, -1, -1))
                 self._draw_size_badge(painter, local, selection)
-        if not controller.dragging and area.intersects(bar_rect(self.width()).adjusted(0, 0, 0, 40)):
+        if not controller.dragging and area.intersects(
+                bar_rect(self.width(), controller.bar_items()).adjusted(0, 0, 0, 40)):
             self._draw_bar(painter)
         loupe = controller.loupe_rect(controller.pointer).translated(-geom.x(), -geom.y())
         if not loupe.isNull() and loupe.intersects(area):
@@ -819,13 +895,14 @@ class OverlayWindow(QWidget):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setFont(_bar_font())
-        frame = bar_rect(self.width())
+        items = controller.bar_items()
+        frame = bar_rect(self.width(), items)
         painter.setPen(QPen(QColor(255, 255, 255, 40), 1))
         painter.setBrush(HINT_BG)
         painter.drawRoundedRect(QRectF(frame), 8, 8)
         hot = getattr(self, "_bar_hot", None)
-        for (key, label, letter), (_key, rect) in zip(BAR_ITEMS, bar_layout(self.width())):
-            current = key == controller.mode
+        for (key, label, letter), (_key, rect) in zip(items, bar_layout(self.width(), items)):
+            current = key == controller.mode or (key == "pair" and controller.pair_on)
             if current:
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 200))
@@ -837,8 +914,8 @@ class OverlayWindow(QWidget):
             painter.setPen(HINT_FG)
             text = f"{label}  {letter}" if letter else label
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
-        if controller.notice or controller.mode == "window":
-            line = controller.notice or "Click a window to snip it"
+        line = controller.line()
+        if line:
             metrics = painter.fontMetrics()
             width = metrics.horizontalAdvance(line) + 20
             box = QRect(int((self.width() - width) / 2), frame.bottom() + 6, width, metrics.height() + 8)

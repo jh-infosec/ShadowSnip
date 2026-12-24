@@ -1,6 +1,8 @@
 # Tests ShadowSnip on Windows and Linux on every push and pull request.
-# On a version tag (v0.6.0, v0.6.1, ...) it also builds both executables and
-# attaches them to a GitHub release for that tag:
+#
+# 1.3.2: releases make themselves. When main holds an APP_VERSION (config.py)
+# that has no release yet and the tests pass, it builds both executables,
+# tags the commit and publishes the release:
 #
 #   ShadowSnip-<tag>-windows.exe
 #   ShadowSnip-<tag>-x86_64.AppImage (any Linux, 0.24.0: build_appimage.sh)
@@ -26,7 +28,6 @@ name: test and build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -71,10 +72,41 @@ jobs:
         if: runner.os == 'Linux'
         run: dbus-run-session -- python -m pytest -q
 
+  version:
+    name: is this a new version?
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^APP_VERSION = "\([0-9][0-9.]*\)"\r*$/\1/p' config.py)
+          [ -n "$version" ] || { echo "::error::No APP_VERSION in config.py"; exit 1; }
+          tag="v$version"
+          # Asked of the releases, not the tags: a tag whose build failed still needs its release.
+          if answer=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1); then
+            new=false
+          elif printf '%s' "$answer" | grep -q 'HTTP 404'; then
+            new=true
+          else
+            echo "::error::Could not ask GitHub about $tag: $answer"; exit 1
+          fi
+          echo "$tag: new=$new"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
   build:
     name: build (${{ matrix.os }})
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -104,17 +136,17 @@ jobs:
         shell: bash
         run: |
           mkdir out
-          cp dist/ShadowSnip.exe "out/ShadowSnip-${GITHUB_REF_NAME}-windows.exe"
+          cp dist/ShadowSnip.exe "out/ShadowSnip-${TAG}-windows.exe"
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          name="ShadowSnip-${GITHUB_REF_NAME}-linux"
+          name="ShadowSnip-${TAG}-linux"
           mkdir -p "pkg/$name" out
           cp dist/ShadowSnip install.sh shadowsnip.png README.md "pkg/$name/"
           chmod +x "pkg/$name/ShadowSnip" "pkg/$name/install.sh"
           tar -C pkg -czf "out/$name.tar.gz" "$name"
-          bash build_deb.sh dist/ShadowSnip "${GITHUB_REF_NAME}" out
-          bash build_appimage.sh dist/ShadowSnip "${GITHUB_REF_NAME}" out
+          bash build_deb.sh dist/ShadowSnip "${TAG}" out
+          bash build_appimage.sh dist/ShadowSnip "${TAG}" out
       - uses: actions/upload-artifact@v7
         with:
           name: shadowsnip-${{ runner.os }}
@@ -122,11 +154,12 @@ jobs:
 
   release:
     name: attach to the release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
+      TAG: ${{ needs.version.outputs.tag }}
       # The release page tells people about the apt repository only when it
       # is being published with this release.
       APT_REPO: ${{ secrets.APT_SIGNING_KEY != '' && '1' || '' }}
@@ -139,10 +172,12 @@ jobs:
       - name: Checksums and release notes
         run: |
           (cd out && sha256sum -- * > SHA256SUMS.txt)
-          python3 release_notes.py "${GITHUB_REF_NAME}" out/SHA256SUMS.txt > notes.md
+          python3 release_notes.py "${TAG}" out/SHA256SUMS.txt > notes.md
       - uses: softprops/action-gh-release@v3
         with:
-          name: ShadowSnip ${{ github.ref_name }}
+          name: ShadowSnip ${{ needs.version.outputs.tag }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           body_path: notes.md
           files: out/*
 

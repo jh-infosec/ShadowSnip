@@ -295,6 +295,7 @@ at the top while an encrypted lab is running.
 | Drag a region (Rectangle) | left mouse button |
 | Snip a window (Window) | hover it, then click |
 | Draw any shape (Freeform) | drag around it; what is outside is filled white |
+| Two snips side by side (1.4.0) | `X` or **x \| y** on the bar, then the left one and the right one; `C` between the two gives the screen back first |
 | Grab the whole screen under the cursor | `F` or `Space`, or **Full screen** on the bar |
 | Cancel | `Esc` or right mouse button |
 | Save a permanent copy (preview window) | `Ctrl+S` |
@@ -486,6 +487,21 @@ Windows (since 0.13.0), so what covers it is not in the snip. A window that
 will not draw itself that way (some games and video players come back black)
 is snipped from the screen instead. On Linux, covered windows come from the
 screen, as they appear.
+
+### Two snips side by side
+
+New in 1.4.0. Some things only make sense together: a request and its
+response, a command and its result. While snipping, press `X` or click
+**x | y** in the bar. Take the left one, then the right one. They become one
+snip, copied and filed like any other.
+
+If the second one is not on screen yet, press `C` after the first. The screen
+comes back, and a note waits in the corner. Scroll or switch windows, then
+click the note or press the snip hotkey. The X on the note cancels both, and
+so does `Esc`.
+
+Both halves can be any kind of snip, and they keep their own size, so text
+stays sharp. To compare two snips you already have, use **Before and after**.
 
 ### Shapes, labels, steps and callouts
 

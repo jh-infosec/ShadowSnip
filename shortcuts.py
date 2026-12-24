@@ -52,6 +52,8 @@ WINDOW = [
 SNIPPING = [
     ("R / W / L", "Rectangle, window or freeform"),
     ("F or Space", "The whole screen"),
+    ("X", "x | y: two snips, side by side in one picture"),
+    ("C", "Between the two: get the screen back first"),
     ("Alt", "Hold it to drag without snapping to edges"),
     ("M", "Magnifier on or off"),
     ("Esc", "Cancel"),

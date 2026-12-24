@@ -127,7 +127,7 @@ def test_a_click_builds_once(watch, monkeypatch):
             return self.code
 
     started = []
-    monkeypatch.setattr(selfupdate, "run_build", lambda where: started.append(Build()) or started[-1])
+    monkeypatch.setattr(selfupdate, "run_script", lambda where, name: started.append(Build()) or started[-1])
     watch.look()
     watch.look()
     QTest.mouseClick(watch.popup, Qt.MouseButton.LeftButton)
@@ -223,3 +223,70 @@ def test_quit_tells_build_bat_what_the_running_copy_said(monkeypatch, answer, co
     finally:
         running.kill()
         running.wait()
+
+
+# -- 1.3.2: offering to publish ------------------------------------------------
+@pytest.fixture
+def mine(watch, place, monkeypatch):
+    """This version is running from the folder, and the one before was published from it."""
+    (place / "config.py").write_text(f'APP_VERSION = "{config.APP_VERSION}"\n')
+    (place / "release.bat").write_text("")
+    (place / "build").mkdir()
+    (place / "build" / "published.txt").write_text("0.9.0\n")
+    ran = []
+
+    class Running:
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(selfupdate, "run_script", lambda where, name: ran.append(name) or Running())
+    watch.ran = ran
+    return watch
+
+
+def looks(watch, times):
+    for _ in range(times):
+        watch.look()
+
+
+def test_it_offers_to_publish_after_a_minute_and_a_click_does_it(mine):
+    looks(mine, selfupdate.PUBLISH_AFTER)
+    assert mine.popup is None
+    mine.look()
+    assert mine.popup.isVisible() and "Publish" in mine.popup.title.text()
+    QTest.mouseClick(mine.popup, Qt.MouseButton.LeftButton)
+    looks(mine, 3)
+    assert mine.ran == ["release.bat"] and not mine.popup.isVisible()
+
+
+def test_a_published_version_is_not_offered(mine, place):
+    told = []
+    mine.publishable.connect(told.append)
+    (place / "build" / "published.txt").write_text(config.APP_VERSION)
+    looks(mine, 6)
+    assert mine.popup is None and set(told) == {False}
+
+
+def test_someone_who_never_published_is_not_asked(mine, place):
+    (place / "build" / "published.txt").unlink()
+    looks(mine, 6)
+    assert mine.popup is None
+
+
+def test_later_means_later(mine):
+    told = []
+    mine.publishable.connect(told.append)
+    looks(mine, 4)
+    mine.popup.btn_close.click()
+    looks(mine, 4)
+    assert not mine.popup.isVisible() and mine.ran == [] and told[-1] is True   # still under Help
+
+
+def test_an_update_comes_before_publishing(mine, place):
+    looks(mine, 4)
+    (place / "config.py").write_text('APP_VERSION = "99.0.0"\n')
+    os.utime(place / "config.py", ns=(7, 7))
+    looks(mine, 2)
+    mine.popup.hide()
+    looks(mine, 1)
+    assert "99.0.0 is ready" in mine.popup.title.text()

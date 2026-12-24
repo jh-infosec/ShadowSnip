@@ -60,7 +60,9 @@ timeline.py          the lab's events in time order: window, CSV, Markdown, appe
 pairs.py             before-and-after pictures from two snips (0.43.0)
 toast.py             the one-second clip confirmation near the cursor
 selfupdate.py        the update popup for a copy built from its own folder (1.3.0)
+release.py / .bat    commits, pushes and waits for the release (1.3.2)
 build.bat            builds, asks the running copy to close, swaps, reopens
+sidebyside.py        x | y: two snips made into one picture (1.4.0)
 shortcuts.py         the F1 screen: every key, by where it works (1.2.0)
 welcome.py           the Getting started guide, shown on a first start (1.1.0)
 preview.py           post-snip window
@@ -1636,3 +1638,34 @@ its exit code says what came back: 0 closing or none running, 3 busy (ask
 again in 4 seconds), 4 a version too old to be asked (closed by force, as
 before). Any other code means the new exe does not start, and nothing is
 replaced. `app.why_busy` is the list of what is worth waiting for.
+
+## How a release is made (1.3.2)
+
+The version number is the only switch. On every push to main the workflow runs
+the tests, then its `version` job asks GitHub whether APP_VERSION has a
+release. If not, it builds, and `action-gh-release` makes the tag on that
+commit together with the release. It asks about the release and not the tag, so
+a version whose build failed is published by the next push that passes. Tags
+pushed by hand do nothing on their own.
+
+After a release `release.py` writes the version to `build/published.txt`. While
+that is lower than the running version, `selfupdate` offers to publish; without
+the file it never does, so nobody who only builds ShadowSnip is asked.
+
+`release.py` is the PC's half. The commit message is the first sentence of the
+version's CHANGELOG section, so that sentence has to stand alone. If
+`build/github-build.yml` exists it becomes the workflow and is then deleted.
+
+## x | y (1.4.0)
+
+`SelectionController._take` is the one place every kind of selection ends in.
+With `pair_on` and `part` 1 it emits `first_taken` and starts over on the same
+frozen screen, so the overlay never closes between the two. The app keeps the
+left picture in `_pair_left`, in memory only; `_on_selected` joins the two
+with `sidebyside.compose` and hands `_handle_snip` one ordinary picture. In a
+lab the chain of custody has it as `composed`, since it is not one capture.
+
+`pause` closes the overlay and `waiting_note` takes its place. `_pair_left`
+being set is what makes the next overlay start at part 2, whether it was the
+note, the hotkey or a delayed snip that opened it. While it is set, updates
+wait and a clip cannot start.

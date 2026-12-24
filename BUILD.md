@@ -4,7 +4,7 @@ ShadowSnip is one codebase for Windows and Linux. The few parts that differ
 (hotkeys and copy on select) are picked at startup by `platforms.py`; see
 `architecture.md`. PyInstaller only builds for the system it runs on, so the
 Windows .exe is built on Windows and the Linux binary on Linux. The GitHub
-workflow does both on every version tag (see [Releases](#releases)).
+workflow does both for every new version (see [Releases](#releases)).
 
 # Windows
 
@@ -150,11 +150,8 @@ Until then releases publish exactly as before. Once only:
    it lands in the repository folder.)
 2. **Pages.** **Settings > Pages > Build and deployment > Source: GitHub
    Actions.**
-3. **Tags may deploy.** **Settings > Environments > github-pages >
-   Deployment branches and tags**: add a tag rule `v*`. Pages only allows
-   the default branch at first, and releases are deployed from their tag.
 
-The next tag then publishes the repository and the release page gains the
+The next release then publishes the repository and the release page gains the
 apt lines. To build one by hand (it signs with the only secret key in your
 keyring, or the one `--key` names):
 
@@ -164,12 +161,19 @@ python3 aptrepo.py site/apt out/shadowsnip_0.24.0_amd64.deb
 
 ## Releases
 
-Pushing a `v*` tag runs the whole workflow: the tests on Windows and Linux,
-then both builds, the `.deb`, the AppImage, `SHA256SUMS.txt`, and a release named
-"ShadowSnip v0.20.0" whose text is that version's section of CHANGELOG.md,
-the download table and the checksums (`release_notes.py`). So write the
-CHANGELOG section before tagging; `python release_notes.py v0.20.0` shows
-the page it will make.
+Raise `APP_VERSION` in config.py, write that version's CHANGELOG section, and
+double-click **`release.bat`** (`python release.py` on Linux). It commits and
+pushes. GitHub runs the tests on Windows and Linux, then both builds, the
+`.deb`, the AppImage and `SHA256SUMS.txt`, makes the tag, and publishes a
+release named "ShadowSnip v0.20.0" whose text is that section of CHANGELOG.md,
+the download table and the checksums (`release_notes.py`). The script waits
+and says whether it was published. After the first time, ShadowSnip itself
+offers to do this: a popup asks a minute after a new version starts. `python release_notes.py v0.20.0` shows the
+page it will make.
+
+The first sentence of the CHANGELOG section becomes the commit message.
+Nothing is published if a test fails, and a push without a new version number
+only runs the tests.
 
 ## The standalone binary
 
@@ -197,22 +201,17 @@ add the shortcut yourself; ShadowSnip shows the exact command.
 # Releases
 
 `.github/workflows/build.yml` runs the tests on Windows and Linux on every
-push and pull request. Pushing a version tag also builds both and attaches
-them to a GitHub release for that tag:
-
-```powershell
-git tag v0.6.0
-git push origin v0.6.0
-```
+push and pull request. When main has a version number with no release yet, it
+also builds both and publishes them (see [Releases](#releases)).
 
 The release then carries `ShadowSnip-v0.6.0-windows.exe`,
 `ShadowSnip-v0.6.0-linux.tar.gz` (the binary, `install.sh`, the icon and the
 README), and since 0.20.0 the `.deb` and checksums, since 0.24.0 the
 AppImage. With the signing key set up, the apt repository follows.
 
-## Before tagging: the Windows check
+## Before releasing: the Windows check
 
-The tests cover logic, not the real desktop. Before pushing a tag, build the
+The tests cover logic, not the real desktop. Before releasing, build the
 .exe and spend five minutes on the parts only a real Windows desktop can show:
 
 1. `Ctrl+Shift+S` snips, including a drag across both monitors.

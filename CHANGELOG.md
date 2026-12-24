@@ -1,6 +1,38 @@
 # Changelog
 
-## Latest: 1.3.1
+## Latest: 1.4.0
+
+Two snips side by side in one picture. Made for a request and its response, a
+command and its result, or anything that only makes sense together.
+
+**Added: `x | y`.** While snipping, press `X` or click **x | y** in the bar.
+Take the left one, then the right one, and they become one snip with a thin
+line between them. It is copied, numbered and filed like any other.
+
+**The two need not be on screen together.** After the left one, press `C` to
+get the screen back. Scroll or switch windows, then click the note in the
+corner, or use the snip hotkey, to take the right one.
+
+Rectangle, window, freeform and full screen can be mixed. `Esc` drops both.
+It is also in the tray menu under **Tools**, and in **More**.
+
+## 1.3.2
+
+Releases publish themselves. A downloaded ShadowSnip is unchanged.
+
+**Added: a publish popup**, for whoever maintains ShadowSnip. A minute after a
+new version starts, a popup offers to put it on GitHub, with one click. The X
+leaves it for later, under **Help**.
+
+**Added: `release.bat`**, for whoever maintains ShadowSnip. One double-click
+commits, pushes, and says when the downloads are up, or why not. It asks first
+if a new file looks private.
+
+**Changed: GitHub makes the tag and the release**, and only after the tests
+pass on Windows and Linux. A version that fails no longer leaves a tag with no
+downloads.
+
+## 1.3.1
 
 **Fixed**: on a very small screen the Settings window could be wider than the
 screen. The release checks caught it, so 1.2.0, 1.2.1 and 1.3.0 never had
