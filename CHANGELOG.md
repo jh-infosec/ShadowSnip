@@ -1,6 +1,28 @@
 # Changelog
 
-## Latest: 1.1.0
+## Latest: 1.2.0
+
+More help where you need it. Nothing you have set changes.
+
+**Added: a search box in Settings.** Type part of a name, on any tab, and only
+the settings that match are shown. `Ctrl+F` goes to it.
+
+**Changed: Settings opens with the everyday options.** The rarely used ones
+are behind **Show advanced settings**, and search finds them either way. The
+upload tab shows only the fields of the server you picked.
+
+**Added: a keyboard shortcuts screen**, on `F1` or under **Help**, with your
+hotkeys as they are set now.
+
+**Added: Undo after removing a snip.** An **Undo** button appears beside the
+message, and `Ctrl+Z` does the same. The snip goes back where it was, with its
+notes.
+
+**Changed: an empty window says what to do**, with the hotkey to press.
+
+**Fixed**: the last tab in Settings could be cut off.
+
+## 1.1.0
 
 Easier to pick up. Nothing was taken away, and if you already use ShadowSnip
 the window keeps every button.

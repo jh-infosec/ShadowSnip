@@ -59,6 +59,7 @@ aicaption.py         caption suggestions from Ollama on this computer (0.43.0)
 timeline.py          the lab's events in time order: window, CSV, Markdown, appendix (0.43.0)
 pairs.py             before-and-after pictures from two snips (0.43.0)
 toast.py             the one-second clip confirmation near the cursor
+shortcuts.py         the F1 screen: every key, by where it works (1.2.0)
 welcome.py           the Getting started guide, shown on a first start (1.1.0)
 preview.py           post-snip window
 annotate.py          marking up the snip: pen, highlighter, eraser, crop,
@@ -1580,3 +1581,22 @@ places a snip, a lab or an export really happens, so it does not matter which
 button was used. `_guide_aside` hides it while a snip or clip is taken and
 looks every 300 ms for that to be over, rather than hooking each of the ways a
 snip can end.
+
+## Settings search, and undo of a removal (1.2.0)
+
+`SettingsDialog._build_search` reads the finished forms: one record per row,
+with the words a person can see on it, whether it is advanced, and whether it
+was hidden when made because it is for the other system. `_show_rows` is the
+only place that shows or hides rows, so the search, the advanced tick and the
+rows that depend on another choice (`_not_now`: sound, upload) cannot fight.
+Hiding a row never changes its value, so Save writes the same settings
+whatever is on screen. A new setting needs nothing: add it to the `advanced`
+set if most people will never touch it.
+
+`PreviewWindow.offer_undo` shows Undo beside the status line. The offer ends
+when the line says anything else or a mark is drawn, so `Ctrl+Z` always takes
+back the last thing done. `app._undo_remove` is the restore the Removed window
+uses, and refuses if another lab has started since.
+
+`tests/test_friendly_120.py` compares the window's shortcuts with the lists in
+`shortcuts.py`, so a new key has to be written there too.

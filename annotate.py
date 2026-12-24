@@ -2326,7 +2326,8 @@ class AnnotCanvas(QWidget):
         painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         if self._rendered is None:
             painter.setPen(skins.color("#9a9aa6"))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._message)
+            painter.drawText(self.rect().adjusted(16, 8, -16, -8),
+                             int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), self._message)
             return
 
         target = self._target()

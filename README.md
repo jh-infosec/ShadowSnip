@@ -284,6 +284,8 @@ at the top while an encrypted lab is running.
 | Hide the window | **Close**, or the window's X. ShadowSnip keeps running in the tray, so the hotkey still works; the first time, a note says so |
 | Quit | Right-click the tray icon > **Quit ShadowSnip**, or **Ctrl+Q** in the window (asks first, Enter quits, Esc keeps it running). Started from a terminal, **Ctrl+C** there quits too |
 | Start hidden in the tray | `ShadowSnip.exe --tray` on Windows, `shadowsnip --tray` on Linux (for the login shortcut) |
+| See every shortcut | `F1` in the window, or **Help > Keyboard shortcuts** |
+| Put back a snip just removed | **Undo** beside the message at the bottom, or `Ctrl+Z`; later on, **Removed** under the list |
 | Always open the window | `ShadowSnip.exe --show` |
 | Start or stop a lab | **Start lab** in the preview window, or the tray menu |
 | Snip after a delay (to catch a menu or tooltip) | **Timer** beside **New snip**, **Tools > Snip after a delay** in the tray menu, or `--snip --delay 5`. The window steps aside at once; a countdown sits in the bottom right corner. The snip hotkey during the countdown snips straight away; **Cancel the countdown** is in the tray menu |
@@ -1508,6 +1510,10 @@ keeps them.
 **Settings** in the preview window, on the right, or right-click
 the tray icon > **Settings**.
 
+Type in **Search settings** at the top (`Ctrl+F`) to find an option on any tab.
+Rarely used options are hidden until you tick **Show advanced settings**; search
+finds them either way.
+
 Settings opens on **Appearance** and is split into six tabs: **Appearance**
 (skin, windows, start at sign-in, updates), **Snipping** (hotkeys, clips, save
 folder, history), **Image** (format, size, palette, PNG effort), **Copy on
@@ -1555,7 +1561,7 @@ window is never taller than the screen it opens on.
 | Labs folder | Where labs live. Blank means a `labs` folder inside the save folder; stop an active lab before changing this or the save folder |
 | Keep a lab record and lab.md index | Keeps `lab.json` and the rendered `lab.md` up to date. Sections and notes need it |
 | Offer a caption box after each snip in a lab | Shows a caption field under the snip in the preview window during a lab |
-| Start new labs with the methodology sections | A new lab starts with Recon, Enumeration, Initial access, Privilege escalation and Post-exploitation laid out. Off by default; **Phases** does it for one lab |
+| Start new labs with the methodology sections | A new lab starts with Recon, Enumeration, Initial access, Privilege escalation and Post-exploitation laid out. Off by default; **Pentest sections** does it for one lab |
 | Encrypt new labs, Lock encrypted labs after, Lock when the computer locks or sleeps | See [Encrypted labs](#encrypted-labs) |
 | Stop a lab after | Stops a lab nothing has been added to for a while |
 | Keep a chain of custody, Timestamp the chain, Record where each snip was taken | See [Evidence and engagement tools](#evidence-and-engagement-tools-0430) |

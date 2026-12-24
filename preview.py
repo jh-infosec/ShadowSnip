@@ -148,6 +148,16 @@ QTextBrowser {
 """
 
 
+class _StatusLabel(QLabel):
+    """The status line. `said` when it changes, so an Undo beside it cannot outlive its message."""
+
+    said = Signal()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.said.emit()
+
+
 class PreviewWindow(QWidget):
     new_snip_requested = Signal()
     # 0.43.0: Suggest beside the caption box (aicaption.py).
@@ -179,6 +189,11 @@ class PreviewWindow(QWidget):
     snip_copy_as_requested = Signal(str, str)
     # A clip was trimmed or put back (0.14.2): its length and poster changed.
     clip_changed = Signal(str)
+    _hotkey = ""
+    _lab_name = ""
+    _undo_offer = None
+    # F1: the keyboard shortcuts screen (1.2.0).
+    shortcuts_requested = Signal()
     # Show the removed snips (0.15.0).
     removed_requested = Signal()
     # Unlock the running lab (0.18.0).
@@ -363,8 +378,16 @@ class PreviewWindow(QWidget):
         self.splitter.setStretchFactor(1, 2)
         self.splitter.setSizes([560, 340])
 
-        self.status = QLabel()
+        self.status = _StatusLabel()
         self.status.setObjectName("Status")
+        # 1.2.0: beside "Snip 003 removed", until the line says something else.
+        self._undo_offer = None
+        self.btn_undo = QPushButton("Undo")
+        self.btn_undo.setToolTip("Put back what was just removed (Ctrl+Z)")
+        self.btn_undo.clicked.connect(self._take_undo)
+        self.btn_undo.hide()
+        self.status.said.connect(self._withdraw_undo)
+        self.canvas.edited.connect(self._withdraw_undo)
 
         self.btn_new = QPushButton("New snip")
         self.btn_new.setObjectName("Primary")
@@ -497,6 +520,7 @@ class PreviewWindow(QWidget):
         )
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
+        footer.addWidget(self.btn_undo)
         footer.addWidget(self.status, 1)
         footer.addWidget(self.version)
         layout.addLayout(footer)
@@ -516,7 +540,8 @@ class PreviewWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+Enter"), self, self._emit_note)
         # Ctrl+Z undoes the last mark on the snip. A text box with focus keeps
         # its own Ctrl+Z, because Qt lets the focused editor claim the key.
-        QShortcut(QKeySequence.StandardKey.Undo, self, self.canvas.undo)
+        QShortcut(QKeySequence.StandardKey.Undo, self, self._undo_key)
+        QShortcut(QKeySequence("F1"), self, self.shortcuts_requested.emit)
         for keys in ("Ctrl+Y", "Ctrl+Shift+Z"):
             QShortcut(QKeySequence(keys), self, self.canvas.redo)
         # Delete on the snip removes the selected mark. Scoped to the canvas:
@@ -852,7 +877,7 @@ class PreviewWindow(QWidget):
     def open_window(self) -> None:
         """Bring the window up from a tray click, with or without a snip yet."""
         if self._image is None:
-            self.canvas.set_message("No snip yet - press the hotkey or New snip")
+            self._say_empty()
             if not self.status.text():
                 self.status.setText("Ready")
         self._bring_up()
@@ -899,6 +924,46 @@ class PreviewWindow(QWidget):
 
     def set_status(self, text: str) -> None:
         self.status.setText(text)
+
+    # -- undo of a removal (1.2.0) ------------------------------------------
+    def offer_undo(self, undo) -> None:
+        """An Undo button beside what the status line says now. `undo` is called once, at most."""
+        self._undo_offer = undo
+        self.btn_undo.show()
+
+    def _withdraw_undo(self, *_args) -> None:
+        self._undo_offer = None
+        self.btn_undo.hide()
+
+    def _take_undo(self) -> None:
+        undo = self._undo_offer
+        self._withdraw_undo()
+        if undo is not None:
+            undo()
+
+    def _undo_key(self) -> None:
+        """Ctrl+Z takes back the last thing done: a removal while it is offered, else a mark."""
+        if self._undo_offer is not None:
+            self._take_undo()
+        else:
+            self.canvas.undo()
+
+    # -- an empty window says what to do (1.2.0) ----------------------------
+    def set_hotkey(self, label: str) -> None:
+        self._hotkey = label
+
+    def _say_empty(self) -> None:
+        """What to do next, where the picture will be."""
+        if self._image is not None or self._clip is not None:
+            return
+        if self.snips_panel.locked_panel.isVisibleTo(self.snips_panel):
+            self.canvas.set_message("\U0001F512  The lab is locked")
+            return
+        first = "No snip on screen" if self.snips_panel.selected() else "No snip yet"
+        how = f"Press {self._hotkey} or New snip" if self._hotkey else "Press New snip"
+        then = (f"It is copied, and filed in the lab {self._lab_name}." if self._lab_name
+                else "It is copied as you let go, ready to paste.")
+        self.canvas.set_message(f"{first}\n\n{how}, then drag over part of the screen.\n{then}")
 
     # -- sections and notes -------------------------------------------------
     def set_notes_visible(self, visible: bool) -> None:
@@ -993,6 +1058,7 @@ class PreviewWindow(QWidget):
         self.snips_panel.set_rows(rows, current_file)
         self.recent.set_rows(rows)
         self.recent.mark(self.snips_panel.selected() or current_file)
+        self._say_empty()
 
     def set_exam_clock(self, text: str) -> None:
         """The exam clock in the window's title while an exam runs (0.21.0)."""
@@ -1041,10 +1107,11 @@ class PreviewWindow(QWidget):
     def lab_opened(self) -> None:
         """A lab started: an empty canvas no longer speaks of the one locked before it (0.44.4)."""
         if self._image is None and self._clip is None:
-            self.canvas.set_message("No snip yet - press the hotkey or New snip")
+            self._say_empty()
 
     def hide_for_lock(self) -> None:
         """The lab locked: nothing of it stays on screen (0.18.0)."""
+        self._withdraw_undo()
         self.flush_edits()
         self.snips_panel.hide_viewer()
         if self._clip is not None:
@@ -1075,6 +1142,7 @@ class PreviewWindow(QWidget):
     # -- lab state ---------------------------------------------------------
     def set_lab_name(self, name: str) -> None:
         """Reflect the engaged lab on the toolbar button, text and colour."""
+        self._lab_name = name
         # Long lab names are cut so the toolbar keeps its shape; the tooltip
         # carries the full name.
         short = name if len(name) <= 22 else name[:21] + "\u2026"

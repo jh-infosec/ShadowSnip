@@ -49,6 +49,15 @@ Use a new, empty `--profile` folder.
 | Close it and start ShadowSnip again | No guide. The simple view is kept |
 | **More > Show all buttons**, then **Help > Simple view** | Every button, then the short bar again |
 
+Then, for 1.2.0:
+
+| Do | What should happen |
+| --- | --- |
+| Press `F1` | Every shortcut, with your own hotkeys |
+| Open Settings and type `png` | Only the matching settings, on any tab |
+| Clear it, tick **Show advanced settings** | The rest of the options appear |
+| Remove a snip, then press **Undo** | It is back in the same place, with its notes |
+
 ## 1. Snipping (both)
 
 | Do | What should happen |

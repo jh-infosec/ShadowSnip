@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtGui import QCursor, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -97,6 +98,41 @@ class HotkeyEdit(QLineEdit):
             return
         self.spec = spec
         self.setText(hotkey_mod.describe(spec))
+
+
+class SearchBox(QLineEdit):
+    """The search in Settings. Enter must not press Save, and Esc empties it before it closes anything."""
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.accept()
+        elif event.key() == Qt.Key.Key_Escape and self.text():
+            self.clear()
+        else:
+            super().keyPressEvent(event)
+
+
+def _widgets_in(item) -> list:
+    """Every widget in a form row's cell, however it is nested."""
+    if item is None:
+        return []
+    if item.widget() is not None:
+        return [item.widget()] + item.widget().findChildren(QWidget)
+    inner = item.layout()
+    return [w for i in range(inner.count()) for w in _widgets_in(inner.itemAt(i))] if inner is not None else []
+
+
+def _words_of(widget) -> str:
+    """What a person can read on a control: its text, its choices, its example."""
+    if isinstance(widget, QComboBox):
+        return " ".join(widget.itemText(i) for i in range(widget.count()))
+    if isinstance(widget, HotkeyEdit):
+        return widget.text() + " hotkey shortcut key"
+    if isinstance(widget, QLineEdit):
+        return widget.placeholderText()
+    if isinstance(widget, (QLabel, QAbstractButton)):
+        return widget.text().replace("&", "")
+    return ""
 
 
 class SettingsDialog(QDialog):
@@ -641,6 +677,9 @@ class SettingsDialog(QDialog):
         # Five short tabs rather than one long column: the column had grown
         # taller than a laptop screen, and Save was below the bottom edge.
         self.tabs = QTabWidget()
+        self._forms: list = []            # (tab index, its form)
+        self._rows: list = []             # filled by _build_search
+        self._not_now: dict = {}          # rows that do not apply to what is chosen elsewhere
 
         appearance = self._tab("Appearance")
         appearance.addRow("Skin", skin_row)
@@ -674,7 +713,6 @@ class SettingsDialog(QDialog):
         snipping.addRow("System sound level", self.clip_system_level)
         snipping.addRow("Microphone level", self.clip_mic_level)
         self._snipping_form = snipping
-        self._sound_rows()
         snipping.addRow("", self.clip_pointer_check)
         snipping.addRow("Play clips", self.clip_player_combo)
         snipping.addRow("Save folder", folder_row)
@@ -701,6 +739,7 @@ class SettingsDialog(QDialog):
             "code and terminal screenshots sharp at the cost of a larger file."
         )
         note.setWordWrap(True)
+        self._image_note = note
         image.addRow(note)
 
         copying = self._tab("Copy on select")
@@ -710,7 +749,6 @@ class SettingsDialog(QDialog):
         copying.addRow(self.auto_copy_shift)
         copying.addRow(self.auto_copy_sync)
         copying.addRow("Read selections with", self.auto_copy_method)
-        copying.setRowVisible(self.auto_copy_method, sys.platform == "win32")   # Windows only
         copying.addRow(self.auto_copy_middle)
         copying.addRow(self.auto_copy_skip)
         copying.addRow(self.auto_copy_dedupe)
@@ -741,6 +779,7 @@ class SettingsDialog(QDialog):
         labs.addRow(self.note_follow_check)
 
         self._build_routes_and_upload(cfg)
+        self._build_search(cfg)
 
         # Outside the tabs, so they are always on screen whichever tab is open.
         buttons = QDialogButtonBox(
@@ -751,10 +790,24 @@ class SettingsDialog(QDialog):
         self.buttons = buttons
 
         layout = QVBoxLayout(self)
+        layout.addWidget(self.search)
+        layout.addWidget(self.no_match, 1)
         layout.addWidget(self.tabs, 1)
-        layout.addWidget(buttons)
+        foot = QHBoxLayout()
+        foot.addWidget(self.advanced_check, 1)
+        foot.addWidget(buttons)
+        layout.addLayout(foot)
+        self._show_rows()
+        # Every tab's name in view, whatever the font.
+        bar = self.tabs.tabBar()
+        bar.setUsesScrollButtons(False)
+        wide = sum(bar.tabRect(i).width() for i in range(bar.count()))
+        self.setMinimumWidth(min(max(460, wide + 40), 760))
+        bar.setUsesScrollButtons(True)
+        self.search.setFocus()
 
         self._sync_quality()
+        self._sound_rows()
         self._show_skin_picture(self.skin_combo.currentData() or "original")
 
     # -- folder hotkeys and upload (0.38.0) ----------------------------------------------------------
@@ -905,9 +958,17 @@ class SettingsDialog(QDialog):
             widget.setEnabled(target == "webdav")
         self.webdav_password.setEnabled(target == "webdav" and
                                         self.webdav_password.placeholderText() != "No keyring here to keep it in")
-        for widget in (self.upload_when, self.upload_kb, self.upload_dir, self.upload_url, self.upload_test,
-                       self.upload_clips):
+        shared = (self.upload_when, self.upload_kb, self.upload_dir, self.upload_url, self.upload_test,
+                  self.upload_clips)
+        for widget in shared:
             widget.setEnabled(target != "off")
+        # 1.2.0: only the server that was picked has its fields on the tab.
+        fields = {"sftp": (self.sftp_host, self.sftp_user, self.sftp_key, self.sftp_dir),
+                  "webdav": (self.webdav_url, self.webdav_user, self.webdav_password),
+                  "s3": (self.s3_endpoint, self.s3_bucket, self.s3_region, self.s3_key_id, self.s3_secret)}
+        away = {widget for kind, widgets in fields.items() if kind != target for widget in widgets}
+        self._not_now["upload"] = away | (set(shared) if target == "off" else set())
+        self._show_rows()
 
     def _upload_values(self, cfg: dict) -> dict:
         cfg["upload_target"] = self.upload_target.currentData()
@@ -962,8 +1023,112 @@ class SettingsDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(page)
-        self.tabs.addTab(scroll, title)
+        self._forms.append((self.tabs.addTab(scroll, title), form))
         return form
+
+    # -- search and advanced settings (1.2.0) --------------------------------------------------------
+    def _build_search(self, cfg: dict) -> None:
+        self.search = SearchBox()
+        self.search.setPlaceholderText("Search settings (Ctrl+F)")
+        self.search.setClearButtonEnabled(True)
+        self.search.setAccessibleName("Search settings")
+        self.search.textChanged.connect(self._show_rows)
+        QShortcut(QKeySequence.StandardKey.Find, self, self._focus_search)
+        self.no_match = QLabel()
+        self.no_match.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.no_match.setWordWrap(True)
+        self.no_match.hide()
+        self.advanced_check = QCheckBox("Show advanced settings")
+        self.advanced_check.setToolTip("The ones most people never need. Search finds them either way.")
+        self.advanced_check.setChecked(bool(cfg.get("settings_advanced", False)))
+        self.advanced_check.toggled.connect(self._show_rows)
+
+        advanced = {
+            self.recent_text_check, self.dim,
+            self.clip_fps_combo, self.clip_minutes_spin, self.clip_memory_spin, self.ocr_languages_edit,
+            self.clip_player_combo, self.name_edit, self.keep_edits_check,
+            self.quantize_check, self.quantize_colors, self.quantize_ceiling, self.quantize_saving,
+            self.png_level, self.dib_check, self._image_note,
+            self.auto_copy_shift, self.auto_copy_sync, self.auto_copy_method, self.auto_copy_middle,
+            self.auto_copy_dedupe, self.auto_copy_drag, self.auto_copy_only, self.staging_clipboard,
+            self.lab_index_check, self.lab_autostop_spin, self.keyring_ask_check, self.tsa_check, self.tsa_url,
+            self.source_check, self.ai_check, self.ai_url, self.ai_model, self.ai_picture, self.note_follow_check,
+        }
+        # What people type that is not on the control itself.
+        also = {
+            self.skin_combo: "theme dark colours look",
+            self.login_check: "startup boot autostart windows start",
+            self.update_check: "version upgrade",
+            self.simple_check: "buttons full view easy",
+            self.dim: "darkness brightness",
+            self.hotkey_edit: "screenshot capture",
+            self.record_hotkey_edit: "recording screen",
+            self.clip_sound_combo: "audio microphone mic",
+            self.clip_output_combo: "audio speakers",
+            self.clip_mic_level: "sound audio volume",
+            self.clip_system_level: "volume",
+            self.format_combo: "png jpg jpeg webp",
+            self.quality: "compression size",
+            self.history_check: "history old snips",
+            self.lab_encrypt_check: "password security",
+            self.lab_autolock_spin: "password timeout security",
+            self.auto_copy_check: "autocopy highlight",
+            self.auto_copy_middle: "mouse paste",
+            self.ai_check: "ollama local model caption",
+            self.tsa_check: "timestamp proof",
+            self.upload_target: "server share link cloud",
+        }
+        never = {self.auto_copy_method} if sys.platform != "win32" else set()
+        for tab, form in self._forms:
+            title = self.tabs.tabText(tab)
+            for index in range(form.rowCount()):
+                cells = [w for role in (QFormLayout.ItemRole.LabelRole, QFormLayout.ItemRole.FieldRole,
+                                        QFormLayout.ItemRole.SpanningRole)
+                         for w in _widgets_in(form.itemAt(index, role))]
+                held = set(cells)
+                # Hidden when it was made: it is for the other system, and no search should show it.
+                field = form.itemAt(index, QFormLayout.ItemRole.FieldRole)
+                other = field is not None and field.widget() is not None and field.widget().isHidden()
+                words = " ".join([title, *map(_words_of, cells), *(also.get(w, "") for w in held)]).lower()
+                self._rows.append({
+                    "tab": tab, "form": form, "index": index, "held": held, "words": words,
+                    "tips": " ".join(w.toolTip() for w in cells).lower(),
+                    "advanced": bool(held & advanced), "never": other or bool(held & never),
+                    "reading": all(isinstance(w, QLabel) for w in cells),
+                })
+
+    def _focus_search(self) -> None:
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def _show_rows(self, *_args) -> None:
+        """Show the rows that apply: the ones searched for, or the everyday ones, or all."""
+        if not self._rows:
+            return
+        wanted = self.search.text().lower().split()
+        if wanted:
+            can = [row for row in self._rows if not row["never"] and not row["reading"]]
+            shown = [row for row in can if all(word in row["words"] for word in wanted)]
+            # The longer explanations only when nothing says it outright: they mention half the app.
+            shown = shown or [row for row in can
+                              if all(word in row["words"] + " " + row["tips"] for word in wanted)]
+        else:
+            away = set().union(*self._not_now.values()) if self._not_now else set()
+            shown = [row for row in self._rows
+                     if not row["never"] and not row["held"] & away
+                     and (self.advanced_check.isChecked() or not row["advanced"])]
+        keep = {id(row) for row in shown}
+        for row in self._rows:
+            row["form"].setRowVisible(row["index"], id(row) in keep)
+        found = {row["tab"] for row in shown}
+        for tab, _form in self._forms:
+            self.tabs.setTabVisible(tab, tab in found)
+        if found and self.tabs.currentIndex() not in found:
+            self.tabs.setCurrentIndex(min(found))
+        self.tabs.setVisible(bool(found))
+        self.no_match.setVisible(not found)
+        self.no_match.setText(f'No setting matches "{self.search.text().strip()}".')
+        self.advanced_check.setEnabled(not wanted)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -1161,13 +1326,13 @@ class SettingsDialog(QDialog):
 
     def _sound_rows(self, *_args) -> None:
         """Show the output and level rows only where they apply (0.42.0)."""
-        form = getattr(self, "_snipping_form", None)
-        if form is None:
-            return
         choice = self.clip_sound_combo.currentData()
-        form.setRowVisible(self.clip_output_combo, choice in ("system", "both"))
-        form.setRowVisible(self.clip_system_level, choice in ("system", "both"))
-        form.setRowVisible(self.clip_mic_level, choice == "both")
+        self._not_now["sound"] = {
+            widget for widget, wanted in (
+                (self.clip_output_combo, choice in ("system", "both")),
+                (self.clip_system_level, choice in ("system", "both")),
+                (self.clip_mic_level, choice == "both")) if not wanted}
+        self._show_rows()
 
     def values(self) -> dict:
         cfg = self._upload_values(dict(self._cfg))
@@ -1227,6 +1392,7 @@ class SettingsDialog(QDialog):
         cfg["staging_clipboard"] = self.staging_clipboard.isChecked()
         cfg["show_preview"] = self.preview_check.isChecked()
         cfg["recent_strip"] = self.recent_check.isChecked()
+        cfg["settings_advanced"] = self.advanced_check.isChecked()
         cfg["simple_view"] = self.simple_check.isChecked()
         cfg["auto_copy_at_start"] = self.auto_copy_start.isChecked()
         cfg["recent_text"] = self.recent_text_check.isChecked()

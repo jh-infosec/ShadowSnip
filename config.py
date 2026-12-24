@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 
 def config_dir() -> Path:
@@ -254,6 +254,8 @@ DEFAULTS = {
     "guide_pending": False,
     # Copy on select goes on by itself when ShadowSnip starts. Off: see app.py.
     "auto_copy_at_start": False,
+    # Settings opens with every option on its tabs rather than the everyday ones (1.2.0).
+    "settings_advanced": False,
     "recent_strip": True,
     # 0.20.0: ask GitHub once a day whether a newer release is out. Off
     # unless turned on: see updates.py. When it last asked, as a timestamp.
@@ -434,6 +436,7 @@ def _sanitise(cfg: dict) -> dict:
         "simple_view",
         "guide_pending",
         "auto_copy_at_start",
+        "settings_advanced",
         "update_check",
         "prtsc_snip",
         "snip_magnifier",

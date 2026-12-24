@@ -159,6 +159,7 @@ class ShadowSnipApp(QObject):
         self.preview.export_requested.connect(self.export_report)
         self.preview.clip_changed.connect(self._on_clip_trimmed)
         self.preview.removed_requested.connect(self.show_removed)
+        self.preview.shortcuts_requested.connect(self.show_shortcuts)
         self.preview.unlock_requested.connect(self.unlock_lab)
         # Encrypted labs lock themselves after idle time and when the computer
         # locks or sleeps (0.18.0).
@@ -371,6 +372,8 @@ class ShadowSnipApp(QObject):
 
         self.action_guide = QAction("Getting started...", self)
         self.action_guide.triggered.connect(self.open_guide)
+        self.action_keys = QAction("Keyboard shortcuts\tF1", self)
+        self.action_keys.triggered.connect(self.show_shortcuts)
         self.action_manual = QAction("Read the manual", self)
         self.action_manual.triggered.connect(lambda: self._open_page("#readme"))
         self.action_problem = QAction("Report a problem", self)
@@ -379,7 +382,7 @@ class ShadowSnipApp(QObject):
         self.action_simple.setCheckable(True)
         self.action_simple.triggered.connect(self.set_simple_view)
         self.help_menu = QMenu("Help", menu)
-        self.help_menu.addActions([self.action_guide, self.action_manual, self.action_problem])
+        self.help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem])
 
         menu.addActions([self.action_new, self.action_record])
         menu.addSeparator()
@@ -401,7 +404,7 @@ class ShadowSnipApp(QObject):
         """Help, and what the simple view leaves out (1.1.0)."""
         window = self.preview
         help_menu = window.btn_help.menu()
-        help_menu.addActions([self.action_guide, self.action_manual, self.action_problem])
+        help_menu.addActions([self.action_guide, self.action_keys, self.action_manual, self.action_problem])
         help_menu.addSeparator()
         help_menu.addAction(self.action_simple)
 
@@ -458,6 +461,13 @@ class ShadowSnipApp(QObject):
         from PySide6.QtGui import QDesktopServices
 
         QDesktopServices.openUrl(QUrl(self.PAGE + rest))
+
+    def show_shortcuts(self) -> None:
+        import shortcuts
+
+        dialog = shortcuts.ShortcutsDialog(self.cfg, self._dialog_parent())
+        dialog.change_requested.connect(lambda: QTimer.singleShot(0, self.open_settings))
+        dialog.exec()
 
     def first_start(self) -> None:
         """Nobody has used ShadowSnip here before: the simple view, and the guide with the window."""
@@ -530,6 +540,7 @@ class ShadowSnipApp(QObject):
             f"Add note...\t{hotkey_mod.describe(self.cfg['note_hotkey'])}"
         )
 
+        self.preview.set_hotkey(label)
         name = lab.active_name(self.cfg)
         keeping_record = bool(self.cfg["lab_index"])
         import vault
@@ -1377,7 +1388,8 @@ class ShadowSnipApp(QObject):
         # A clip being played is held open, and Windows will not move an open file.
         self.preview.let_go_of_files(present)
 
-        done, notes, errors = [], [], []
+        done, notes, errors, gone = [], [], [], []
+        here = lab.active_folder(self.cfg)
         for name in present:
             try:
                 removed = lab.remove_snip(self.cfg, name)
@@ -1387,6 +1399,7 @@ class ShadowSnipApp(QObject):
             if removed is None:
                 continue
             done.append(f"{rows[name]['number']:03d}")
+            gone.append(name)
             notes.extend(removed["notes"])
             if name == self._last_lab_file:
                 self._last_lab_file = ""
@@ -1408,6 +1421,8 @@ class ShadowSnipApp(QObject):
         elif errors:
             self.preview.set_status(f"Could not remove: {'; '.join(errors)}")
         self._refresh_menu_text()
+        if gone:
+            self.preview.offer_undo(lambda: self._undo_remove(gone, here))
 
     def _label_for(self, filename: str) -> str:
         """How a listed snip is named in messages: its lab number, or its time."""
@@ -1445,11 +1460,12 @@ class ShadowSnipApp(QObject):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.preview.let_go_of_files(present)
-        done, errors = [], []
+        done, errors, gone = [], [], []
         for name in present:
             try:
                 if storage.remove_from_history(self.cfg, name) is not None:
                     done.append(f"{rows[name]['number']:03d}")
+                    gone.append(name)
             except OSError as exc:
                 errors.append(f"{rows[name]['number']:03d}: {exc}")
                 continue
@@ -1466,6 +1482,8 @@ class ShadowSnipApp(QObject):
         elif errors:
             self.preview.set_status(f"Could not remove: {'; '.join(errors)}")
         self._refresh_snip_list()
+        if gone:
+            self.preview.offer_undo(lambda: self._undo_remove(gone, None))
 
     def copy_lab_snip(self, filename: str) -> None:
         """Put a listed snip on the clipboard, from the full-size viewer."""
@@ -3223,6 +3241,25 @@ class ShadowSnipApp(QObject):
         self._removed_dialog = dialog
         dialog.exec()
         self._removed_dialog = None
+
+    def _undo_remove(self, names: list, folder) -> None:
+        """Undo beside "Snip 003 removed" (1.2.0): the same restore the Removed window does."""
+        if lab.active_folder(self.cfg) != folder:
+            self.preview.set_status("Another lab is running now. Undo that from the lab they were in, under Removed.")
+            return
+        done, problems = [], []
+        for name in names:
+            try:
+                if folder is not None:
+                    done.append(lab.restore_snip(self.cfg, name)["file"])
+                else:
+                    done.append(storage.restore_history(self.cfg, name).name)
+            except (OSError, RuntimeError, ValueError) as exc:
+                problems.append(str(exc))
+        if done:
+            self._after_restore(done, folder is not None)
+        if problems:
+            self._warn("Not everything could be put back. It is still under Removed.\n\n" + "\n".join(problems))
 
     def _after_restore(self, names: list, in_lab: bool) -> None:
         if in_lab:

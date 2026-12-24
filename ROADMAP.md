@@ -6,15 +6,12 @@ writeup that follows. The next versions lean into that.
 This file has three parts: **Next**, what is **still open** by area, and
 what is **done**, newest first. CHANGELOG.md has every detail of each release.
 
-## Next: easier to use (1.2)
+## Easier to use
 
 1.1.0 brought the simple view, the Getting started guide, a shorter tray menu
-and clearer names. Still to do, in this order:
+and clearer names. 1.2.0 added Settings search, the shortcuts screen, help in
+empty windows and Undo after a removal. Still to do:
 
-- [ ] A search box in Settings, with rarely used options folded away.
-- [ ] A shortcuts screen on F1.
-- [ ] Empty screens that say what to do first.
-- [ ] Undo straight after removing a snip.
 - [ ] Watch someone who has never used ShadowSnip take a snip and export a
       report, and fix wherever they stop.
 

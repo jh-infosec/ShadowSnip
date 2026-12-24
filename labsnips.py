@@ -1916,7 +1916,7 @@ class LabSnipsPanel(QWidget):
     def _show_markdown(self) -> None:
         self._md_stale = False
         self.md_preview.show_markdown(
-            self._md_text or "_Nothing in lab.md yet._", self._md_folder
+            self._md_text or "_The report is empty. Take a snip or add a note and it appears here._", self._md_folder
         )
 
     def _tooltip_for_file(self, filename: str) -> str:
@@ -2069,9 +2069,10 @@ class LabSnipsPanel(QWidget):
             if self._rows:
                 empty = "Select a snip"
             elif self._lab:
-                empty = "Snips taken while this lab runs are listed above, newest first."
+                empty = "Take a snip and it is numbered, filed in this lab and listed above."
             else:
-                empty = "Snips you take are listed above, newest first."
+                empty = ("Take a snip and it is listed above, newest first.\n\n"
+                         "Start a lab to keep a job's snips together and turn them into a report.")
             self.thumb.setText(empty)
             self.where.setText("")
         else:
