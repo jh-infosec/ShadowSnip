@@ -1,6 +1,14 @@
 # Changelog
 
-## Latest: 1.3.0
+## Latest: 1.3.1
+
+**Fixed**: on a very small screen the Settings window could be wider than the
+screen. The release checks caught it, so 1.2.0, 1.2.1 and 1.3.0 never had
+downloads. This version has everything in them: Settings search, the `F1`
+shortcuts screen, Undo after removing a snip, faster snips, a smaller
+download and the update popup.
+
+## 1.3.0
 
 For a ShadowSnip built from its own folder. A downloaded one is unchanged.
 

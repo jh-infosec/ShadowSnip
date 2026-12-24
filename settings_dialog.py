@@ -802,7 +802,10 @@ class SettingsDialog(QDialog):
         bar = self.tabs.tabBar()
         bar.setUsesScrollButtons(False)
         wide = sum(bar.tabRect(i).width() for i in range(bar.count()))
-        self.setMinimumWidth(min(max(460, wide + 40), 760))
+        # But never wider than the screen has room for (1.3.1): the tabs scroll then.
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        most = int(screen.availableGeometry().width() * 0.9) if screen is not None else 760
+        self.setMinimumWidth(min(max(460, wide + 40), 760, most))
         bar.setUsesScrollButtons(True)
         self.search.setFocus()
 

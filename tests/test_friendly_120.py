@@ -238,3 +238,14 @@ def test_undo_never_reaches_into_another_lab(shadow):
     start(shadow, "two")
     shadow._undo_remove([name], folder)
     assert lab.snip_rows(shadow.cfg) == [] and not (folder / name).exists()
+
+
+def test_settings_is_never_wider_than_a_small_screen(qapp, monkeypatch):
+    # 1.3.1: with Windows' wider letters it was 760 on an 800 pixel screen.
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QTabBar
+
+    monkeypatch.setattr(QTabBar, "tabRect", lambda self, i: QRect(0, 0, 400, 30))
+    made = settings_dialog.SettingsDialog(dict(config.DEFAULTS))
+    assert made.minimumWidth() <= int(made.screen().availableGeometry().width() * 0.9)
+    made.deleteLater()
