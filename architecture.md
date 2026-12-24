@@ -229,7 +229,9 @@ own windows are left out by process id on both platforms.
 Freeform keeps the points drawn and finishes with their bounding box; the app
 cuts that box as usual and `capture.mask_outside()` fills what lies outside
 the outline. A release only ends a snip that a drag started: a click on the
-bar or on a window has already done its work on the press.
+bar has already done its work on the press. In window mode (1.4.2) the press is
+only noted. Let go, and the window is taken; move `BOX_STEP` pixels first, and
+the controller is in rectangle mode for that one selection, then back.
 
 ### 0.13.0 additions
 

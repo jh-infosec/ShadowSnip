@@ -293,7 +293,7 @@ at the top while an encrypted lab is running.
 | Snap to edges (0.29.0) | In Rectangle mode each side of the selection jumps onto a straight edge it comes within 8 pixels of: a window frame, a panel, a button's outline. The snip takes the thing exactly, not two pixels of its neighbour. Hold `Alt` while dragging to go freely; Settings turns it off. The edges are found in the frozen picture itself, so it works the same on Windows, X11 and Wayland, inside windows as well as around them |
 | Pick how to snip | The bar at the top: **Rectangle** `R`, **Window** `W`, **Freeform** `L`, **Full screen** `F` or `Space`. The last one used is remembered |
 | Drag a region (Rectangle) | left mouse button |
-| Snip a window (Window) | hover it, then click |
+| Snip a window (Window) | hover it, then click. Dragging draws a box instead, as in Rectangle (1.4.2) |
 | Draw any shape (Freeform) | drag around it; what is outside is filled white |
 | Two snips side by side (1.4.0) | `X` or **x \| y** on the bar, then the left one and the right one; `C` between the two gives the screen back first |
 | Grab the whole screen under the cursor | `F` or `Space`, or **Full screen** on the bar |

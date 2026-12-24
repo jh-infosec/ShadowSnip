@@ -80,6 +80,7 @@ RELEASE_CONFIRM_POLLS = 3
 
 # The snip modes, in the order the bar shows them, with their keys.
 MODES = ("rect", "window", "freeform")
+BOX_STEP = 8        # window mode: further than this with the button down is a box, not a click
 MODE_NAMES = {"rect": "Rectangle", "window": "Window", "freeform": "Freeform"}
 MODE_KEYS = {Qt.Key.Key_R: "rect", Qt.Key.Key_W: "window", Qt.Key.Key_L: "freeform"}
 # Freeform: a new point only once the pointer has moved this far (logical px).
@@ -164,6 +165,9 @@ class SelectionController(QObject):
         # The window clicked in window mode: a winlist.Window (or a QRect
         # from a plain list), for the app to capture it directly if covered.
         self.picked_window = None
+        # Window mode: where the button went down, until it is a click or a box.
+        self._pressed: QPoint | None = None
+        self._box_mode = ""         # the mode to go back to after a box drawn in window mode
         # Freeform: the points drawn so far, global logical coordinates.
         self.path: list[QPoint] = []
         # A short line the bar shows (no windows found, and so on).
@@ -249,6 +253,7 @@ class SelectionController(QObject):
     def set_mode(self, mode: str) -> None:
         if mode not in MODES or self.dragging:
             return
+        self._pressed = None
         self.notice = ""
         if mode == "window" and self._window_picker and self.pair_on:
             self.notice = "x | y works with Rectangle, Freeform and Full screen here."
@@ -287,7 +292,7 @@ class SelectionController(QObject):
             return self.notice
         if self.pair_on:
             return "x | y: now the right one" if self.part == 2 else "x | y: take the left one first"
-        return "Click a window to snip it" if self.mode == "window" else ""
+        return "Click a window to snip it, or drag a box" if self.mode == "window" else ""
 
     def toggle_pair(self) -> None:
         if not self.can_pair or self.dragging or self.part == 2:
@@ -320,6 +325,9 @@ class SelectionController(QObject):
     def _start_over(self) -> None:
         """Ready for another selection on the same frozen screen."""
         self._poll.stop()
+        if self._box_mode:
+            self.mode, self._box_mode = self._box_mode, ""
+        self._pressed = None
         self._origin = None
         self._current = QRect()
         self.path = []
@@ -350,6 +358,28 @@ class SelectionController(QObject):
             before = self.hover_window or QRect()
             self.hover_window = found
             self._repaint_between(before, found or QRect())
+
+    def press_window(self, global_pos: QPoint) -> None:
+        """Window mode: a click takes the window, a drag draws a box (1.4.2)."""
+        self._pressed = QPoint(global_pos)
+
+    def pull_window(self, global_pos: QPoint) -> None:
+        """The pointer moved with the button down: far enough, and it is a box."""
+        if self._pressed is None or self._finished:
+            return
+        if (global_pos - self._pressed).manhattanLength() < BOX_STEP:
+            return
+        start, self._pressed = self._pressed, None
+        # A rectangle for this one selection; the mode chosen stays the choice.
+        self._box_mode, self.mode = self.mode, "rect"
+        self.hover_window = None
+        self.begin(start)
+        self.drag_to(global_pos)
+
+    def let_go_window(self) -> None:
+        if self._pressed is not None:
+            self._pressed = None
+            self.click_window()
 
     def click_window(self) -> None:
         """Window mode: take the window under the pointer."""
@@ -456,7 +486,7 @@ class SelectionController(QObject):
         if self.mode == "freeform" and self.shape is None:
             rect = QRect()
         if self._origin is None or rect.width() < 3 or rect.height() < 3:
-            if self.part == 2:
+            if self.part == 2 or self._box_mode:
                 self._start_over()     # a stray click must not cost the left one
             else:
                 self.cancel()
@@ -735,7 +765,7 @@ class OverlayWindow(QWidget):
         elif item is not None:
             self.controller.set_mode(item)
         elif self.controller.mode == "window":
-            self.controller.click_window()
+            self.controller.press_window(self._to_global(pos))
         else:
             self._show_hint = False
             self.controller.begin(self._to_global(pos))
@@ -749,6 +779,9 @@ class OverlayWindow(QWidget):
             self._bar_hot = hot
             self.update(bar_rect(self.width(), self.controller.bar_items()))
         if self.controller.mode == "window" and not self.controller.dragging:
+            if event.buttons() & Qt.MouseButton.LeftButton:
+                self.controller.pull_window(QCursor.pos())
+                return
             self.controller.hover(QCursor.pos())
             return
         if event.buttons() & Qt.MouseButton.LeftButton or self.controller.release_lost:
@@ -760,12 +793,16 @@ class OverlayWindow(QWidget):
     def mouseReleaseEvent(self, event):
         if self.controller is None:
             return
-        # Only a drag ends on release. A click on the mode bar or on a window
-        # (0.12.0) has already done its work on the press, and a release
-        # with no drag behind it would otherwise read as an empty snip and
-        # cancel the whole thing.
-        if event.button() == Qt.MouseButton.LeftButton and self.controller.dragging:
+        # Only a drag ends on release. A click on the mode bar has already done
+        # its work on the press (0.12.0), and a release with no drag behind
+        # it would otherwise read as an empty snip and cancel the whole thing.
+        # In window mode a release with no drag is the click itself (1.4.2).
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.controller.dragging:
             self.controller.release()
+        else:
+            self.controller.let_go_window()
 
     def keyPressEvent(self, event):
         if self.controller is None:

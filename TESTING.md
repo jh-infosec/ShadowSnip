@@ -66,6 +66,9 @@ And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
 | Type half a note, then click the popup | It builds, then waits and says a note is not filed |
 | File the note | It closes, and the new version opens |
 
+And for 1.4.2: choose **Window** and drag. A blue box follows the pointer. Click
+without dragging and the window is taken. Try both with `x | y` on.
+
 And for 1.4.0:
 
 | Do | What should happen |

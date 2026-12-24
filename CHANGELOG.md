@@ -1,6 +1,13 @@
 # Changelog
 
-## Latest: 1.4.1
+## Latest: 1.4.2
+
+Dragging draws a box in Window mode too. Window mode took the window the moment
+you pressed, so a drag showed no lines, and ShadowSnip remembers the last mode
+used. Now a click takes the window and a drag draws a box, as in Rectangle.
+This goes for both halves of `x | y` as well.
+
+## 1.4.1
 
 Clearer lines while snipping. The outline of a selection was one pixel wide
 and easy to miss on a sharp screen or over a dark window. It is twice as thick
