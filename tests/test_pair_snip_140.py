@@ -182,3 +182,49 @@ def test_the_lab_records_that_it_was_put_together(shadow, monkeypatch):
     shadow._made_of = "two"
     app_mod.ShadowSnipApp._handle_snip(shadow, picture(50, 50))
     assert seen["event"] == "composed" and seen["event_note"] == "two"
+
+
+# -- 1.4.1: the lines ----------------------------------------------------------------
+def _seen(window):
+    return window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+
+
+def _like(colour, wanted):
+    return max(abs(a - b) for a, b in zip(colour.getRgb()[:3], wanted.getRgb()[:3])) < 12
+
+
+@pytest.mark.parametrize("pair", [False, True])
+def test_the_outline_is_two_pixels_with_a_dark_edge(shadow, pair):
+    controller = begin(shadow, pair=pair)
+    controller.magnifier = False
+    controller.begin(QPoint(100, 200))
+    controller.drag_to(QPoint(299, 349))
+    seen = _seen(controller._windows[0])
+    for x in (100, 101, 298, 299):
+        assert _like(seen.pixelColor(x, 270), overlay.ACCENT), x
+    assert seen.pixelColor(99, 270).lightness() < 60 and seen.pixelColor(300, 270).lightness() < 60
+
+
+def test_the_left_one_stays_marked_while_the_right_one_is_taken(shadow):
+    controller = begin(shadow)
+    controller.magnifier = False
+    drag(controller, 100, 200, 200, 150)
+    seen = _seen(controller._windows[0])
+    assert _like(seen.pixelColor(100, 270), overlay.TAKEN) and seen.pixelColor(200, 300) == QColor("red")
+    controller.begin(QPoint(400, 200))
+    controller.drag_to(QPoint(549, 349))
+    seen = _seen(controller._windows[0])
+    assert _like(seen.pixelColor(100, 270), overlay.TAKEN)
+    assert _like(seen.pixelColor(400, 270), overlay.ACCENT) and _like(seen.pixelColor(549, 270), overlay.ACCENT)
+    controller.finish()
+    # The marks are on the glass, not in the picture.
+    assert shadow.snipped[0].pixelColor(0, 70) == QColor("red")
+
+
+def test_the_left_one_is_not_marked_on_another_screen(shadow):
+    controller = begin(shadow)
+    drag(controller, 100, 200, 200, 150)
+    controller.pause()
+    shadow._pair_go()
+    QTest.qWait(300)
+    assert shadow.controller.part == 2 and shadow.controller.taken.isEmpty()

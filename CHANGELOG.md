@@ -1,6 +1,15 @@
 # Changelog
 
-## Latest: 1.4.0
+## Latest: 1.4.1
+
+Clearer lines while snipping. The outline of a selection was one pixel wide
+and easy to miss on a sharp screen or over a dark window. It is twice as thick
+now, with a dark edge, in every snip mode.
+
+**Changed: `x | y` keeps the left one marked.** Its outline used to vanish as
+soon as it was taken. Now it stays, in green, while you take the right one.
+
+## 1.4.0
 
 Two snips side by side in one picture. Made for a request and its response, a
 command and its result, or anything that only makes sense together.

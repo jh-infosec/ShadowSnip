@@ -66,6 +66,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 ACCENT = QColor(0, 160, 255)
+TAKEN = QColor(60, 200, 120)          # x | y: the left one, once it is taken
+EDGE = QColor(0, 0, 0, 200)           # outside every outline, so it shows on anything
 HINT_BG = QColor(20, 20, 22, 210)
 HINT_FG = QColor(240, 240, 245)
 
@@ -154,6 +156,7 @@ class SelectionController(QObject):
         self.can_pair = False
         self.pair_on = False
         self.part = 1
+        self.taken = QRect()        # where the left one was, on this frozen screen
         # Window mode: where the windows are (topmost first), asked once.
         self._window_source = window_source
         self._windows_on_screen: list | None = None
@@ -307,6 +310,7 @@ class SelectionController(QObject):
             self.first_taken.emit(rect)      # reads the shape and window, so before they go
             if not self._finished:
                 self.part = 2
+                self.taken = QRect(rect)
                 self._start_over()
             return
         self._finished = True
@@ -801,6 +805,13 @@ class OverlayWindow(QWidget):
         painter.fillRect(area, QColor(0, 0, 0, self.dim))
 
         controller = self.controller
+        taken = controller.taken.translated(-geom.x(), -geom.y()).intersected(self.rect())
+        if not taken.isEmpty():
+            lit = taken.intersected(area)
+            if not lit.isEmpty():
+                painter.drawPixmap(QRectF(lit), pixmap, _device_rect(lit, scale))
+            _outline(painter, taken, TAKEN)
+            self._draw_tag(painter, taken, "Left one, taken")
         if controller.mode == "window":
             self._paint_window(painter, area, pixmap, scale, geom)
         elif controller.mode == "freeform" and controller.dragging and len(controller.path) > 1:
@@ -812,10 +823,7 @@ class OverlayWindow(QWidget):
                 bright = local.intersected(area)
                 if not bright.isEmpty():
                     painter.drawPixmap(QRectF(bright), pixmap, _device_rect(bright, scale))
-                pen = QPen(ACCENT)
-                pen.setWidth(1)
-                painter.setPen(pen)
-                painter.drawRect(local.adjusted(0, 0, -1, -1))
+                _outline(painter, local, ACCENT)
                 self._draw_size_badge(painter, local, selection)
         if not controller.dragging and area.intersects(
                 bar_rect(self.width(), controller.bar_items()).adjusted(0, 0, 0, 40)):
@@ -867,9 +875,7 @@ class OverlayWindow(QWidget):
         bright = local.intersected(area)
         if not bright.isEmpty():
             painter.drawPixmap(QRectF(bright), pixmap, _device_rect(bright, scale))
-        painter.setPen(QPen(ACCENT, 2))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRect(local.adjusted(1, 1, -1, -1))
+        _outline(painter, local, ACCENT)
         self._draw_size_badge(painter, local, window)
 
     def _paint_freeform(self, painter, area, pixmap, scale, geom) -> None:
@@ -883,8 +889,10 @@ class OverlayWindow(QWidget):
         painter.drawPixmap(QRectF(area), pixmap, _device_rect(area, scale))
         painter.restore()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(QPen(ACCENT, 1.5))
         painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(EDGE, 4))
+        painter.drawPolyline(local)
+        painter.setPen(QPen(ACCENT, 2))
         painter.drawPolyline(local)
         bounds = self.controller.selection
         self._draw_size_badge(painter, bounds.translated(-geom.x(), -geom.y()), bounds)
@@ -926,6 +934,19 @@ class OverlayWindow(QWidget):
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, line)
         painter.restore()
 
+    def _draw_tag(self, painter: QPainter, local: QRect, text: str) -> None:
+        """A few words inside the top left corner of `local`, if there is room."""
+        painter.setFont(_bar_font())
+        metrics = painter.fontMetrics()
+        box = QRect(local.x() + 6, local.y() + 6, metrics.horizontalAdvance(text) + 14, metrics.height() + 6)
+        if box.right() > local.right() - 4 or box.bottom() > local.bottom() - 4:
+            return
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(HINT_BG)
+        painter.drawRoundedRect(box, 4, 4)
+        painter.setPen(TAKEN)
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+
     def _draw_size_badge(self, painter: QPainter, local: QRect, selection: QRect):
         text = f"{selection.width()} x {selection.height()}"
         font = QFont()
@@ -946,6 +967,24 @@ class OverlayWindow(QWidget):
         painter.drawRoundedRect(badge, 4, 4)
         painter.setPen(HINT_FG)
         painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+
+
+def _outline(painter: QPainter, rect: QRect, colour: QColor) -> None:
+    """Two pixels of `colour` just inside `rect`, and a dark one just outside (1.4.1).
+
+    One pixel was easy to miss on a sharp screen, and on a dark window, where
+    lit and dimmed look alike, it was all there was to see.
+    """
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(EDGE, 1))
+    painter.drawRect(rect.adjusted(-1, -1, 0, 0))
+    painter.setPen(QPen(colour, 1))
+    painter.drawRect(rect.adjusted(0, 0, -1, -1))
+    if rect.width() > 4 and rect.height() > 4:
+        painter.drawRect(rect.adjusted(1, 1, -2, -2))
+    painter.restore()
 
 
 def _polygon_f(polygon: QPolygon):
