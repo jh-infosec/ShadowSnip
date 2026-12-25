@@ -161,3 +161,15 @@ def test_no_git_is_said_in_words(monkeypatch):
     monkeypatch.setattr(release.subprocess, "run", missing)
     with pytest.raises(release.Stop, match="git was not found"):
         release.main([])
+
+
+def test_commits_carry_the_project_name_whatever_git_was_given(place, tmp_path, monkeypatch):
+    here, _there, remote = place
+    for key in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.delenv(key)
+    (tmp_path / "gitconfig").write_text("[user]\n\tname = Somebody Else\n\temail = else@example.com\n")
+    newer(here)
+    assert release.main(["--no-wait"]) == 0
+    name, email = release.SIGN_AS["user.name"], release.SIGN_AS["user.email"]
+    assert remote("log", "-1", "--format=%an|%ae|%cn|%ce", "main") == f"{name}|{email}|{name}|{email}"
+    assert "Somebody" in (tmp_path / "gitconfig").read_text()       # only this folder

@@ -95,9 +95,9 @@ anything new.
     approval for each release. What is left: turn on MFA for GitHub, apply at
     signpath.org, and once accepted add their signing step to build.yml.
   - Certum's Open Source Code Signing (EUR 49) signs as "Open Source
-    Developer, JHinfosec", after an ID check. SimplySign wants a
-    code from a phone each time, so it signs on a PC, not in GitHub Actions,
-    and SmartScreen warnings fade only as downloads build reputation.
+    Developer" and the holder's real name, after an ID check. SimplySign
+    wants a code from a phone each time, so it signs on a PC, not in GitHub
+    Actions, and SmartScreen warnings fade only as downloads build reputation.
   - Commercial certificates (Sectigo, DigiCert and others) cost roughly
     USD 200 to 500 a year, with the same reputation build-up.
 

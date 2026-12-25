@@ -33,6 +33,9 @@ HERE = Path(__file__).resolve().parent
 WAITING_WORKFLOW = Path("build") / "github-build.yml"
 WORKFLOW = Path(".github") / "workflows" / "build.yml"
 
+# Who the commits are from, whatever name git was given on this PC (1.4.3).
+SIGN_AS = {"user.name": "jh-infosec", "user.email": "209645977+jh-infosec@users.noreply.github.com"}
+
 BIG = 5_000_000
 PRIVATE = re.compile(
     r"(^|/)(\.env|id_rsa|id_ed25519|secrets?\.|credentials?\.|config\.json$|latest\.)"
@@ -121,6 +124,12 @@ def install_workflow() -> bool:
     return True
 
 
+def sign_as() -> None:
+    """For this folder only, so a commit made here by hand is signed the same way."""
+    for key, value in SIGN_AS.items():
+        git("config", "--local", key, value)
+
+
 def note_published(number: str) -> None:
     """For the popup in ShadowSnip, which offers a version until it is published."""
     note = HERE / "build" / "published.txt"
@@ -182,6 +191,7 @@ def main(argv: list[str]) -> int:
     tag = f"v{number}"
     about = summary((HERE / "CHANGELOG.md").read_text(encoding="utf-8"), number)
 
+    sign_as()
     git("fetch", "--quiet", "origin", "main")
     if git("rev-list", "--count", "HEAD..origin/main") != "0":
         raise Stop("GitHub has changes this folder does not. Run  git pull  first, then this again.")

@@ -1,6 +1,11 @@
 # Changelog
 
-## Latest: 1.4.2
+## Latest: 1.4.3
+
+Licence notes and release script tidied up. Both now use the project's own
+name, JHinfosec. The app itself has not changed.
+
+## 1.4.2
 
 Dragging draws a box in Window mode too. Window mode took the window the moment
 you pressed, so a drag showed no lines, and ShadowSnip remembers the last mode

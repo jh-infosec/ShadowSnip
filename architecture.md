@@ -1654,7 +1654,8 @@ After a release `release.py` writes the version to `build/published.txt`. While
 that is lower than the running version, `selfupdate` offers to publish; without
 the file it never does, so nobody who only builds ShadowSnip is asked.
 
-`release.py` is the PC's half. The commit message is the first sentence of the
+`release.py` is the PC's half. It signs commits as `SIGN_AS` (1.4.3), set for this
+folder only. The commit message is the first sentence of the
 version's CHANGELOG section, so that sentence has to stand alone. If
 `build/github-build.yml` exists it becomes the workflow and is then deleted.
 
