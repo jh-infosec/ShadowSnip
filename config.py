@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "1.4.3"
+APP_VERSION = "1.5.0"
 
 
 def config_dir() -> Path:
@@ -70,6 +70,8 @@ DEFAULTS = {
     # 0.14.0: video clips. Ctrl+Alt+R: Ctrl+Shift+R is a browser's hard
     # reload, and Win+Shift+R is Windows 11's own screen recording.
     "record_hotkey": "ctrl+alt+r",
+    # 1.5.0: the last area again, with nothing to drag.
+    "again_hotkey": "ctrl+alt+s",
     "clip_fps": 15,
     "clip_microphone": False,
     # 0.41.0: "none", "mic", "system" (what the computer plays) or "both".
@@ -479,6 +481,18 @@ def _sanitise(cfg: dict) -> dict:
     for key in ("hotkey", "note_hotkey", "output_hotkey", "record_hotkey"):
         if not str(cfg.get(key) or "").strip():
             cfg[key] = DEFAULTS[key]
+    # New in 1.5.0, so its default may be a combination already in use here:
+    # the older one keeps it.
+    taken = {str(cfg[key]).lower() for key in ("hotkey", "note_hotkey", "output_hotkey", "record_hotkey")}
+    slots = cfg.get("folder_hotkeys")
+    taken |= {str(slot.get("hotkey", "")).lower() for slot in (slots if isinstance(slots, list) else [])
+              if isinstance(slot, dict)}
+    again = str(cfg.get("again_hotkey") or "").strip() or DEFAULTS["again_hotkey"]
+    if again.lower() in taken:
+        again = next(spec for spec in ("ctrl+alt+s", "ctrl+alt+shift+s", "ctrl+alt+shift+a", "ctrl+alt+shift+z",
+                                       "ctrl+alt+shift+f9", "ctrl+alt+shift+f10", "ctrl+alt+shift+f11",
+                                       "ctrl+alt+shift+f12") if spec not in taken)
+    cfg["again_hotkey"] = again
     where = cfg.get("save_dir")
     if not isinstance(where, str) or not where.strip() or "\x00" in where or len(where) > 1000:
         cfg["save_dir"] = DEFAULTS["save_dir"]

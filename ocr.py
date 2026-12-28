@@ -551,28 +551,41 @@ def find_sensitive(words: list[Word], kinds=None, targets=None) -> list[Found]:
     found: list[Found] = []
     for line in _lines(words):
         text, spans = _line_text(line)
-        taken: list[tuple[int, int]] = []  # character ranges already claimed
-        for kind in KINDS:  # KINDS is in priority order
-            if kind not in wanted:
-                continue
-            for pattern in patterns[kind]:
-                for match in pattern.finditer(text):
-                    group = 1 if pattern.groups else 0
-                    start, end = match.span(group)
-                    value = match.group(group)
-                    if kind == "phone" and not _is_phone(value):
-                        continue
-                    if kind == "ip" and ":" in value and "." not in value and not _is_ipv6(value):
-                        continue
-                    if kind == "hash" and not _hexish_hash(value):
-                        continue
-                    if any(start < b and a < end for a, b in taken):
-                        continue
-                    boxes = _boxes(line, spans, start, end)
-                    if boxes:
-                        taken.append((start, end))
-                        found.append(Found(kind, value, boxes))
+        for kind, value, start, end in _matches(text, wanted, patterns):
+            boxes = _boxes(line, spans, start, end)
+            if boxes:
+                found.append(Found(kind, value, boxes))
     return found
+
+
+def sensitive_in(text: str, kinds) -> list[str]:
+    """The same, for text that is already text (1.5.0): the values, once each."""
+    values = [value for line in str(text or "").splitlines()
+              for _kind, value, _start, _end in _matches(line, set(kinds), _PATTERNS)]
+    return list(dict.fromkeys(values))
+
+
+def _matches(text: str, wanted, patterns) -> list[tuple[str, str, int, int]]:
+    """(kind, value, start, end) of what looks like something to hide in one line."""
+    out: list[tuple[str, str, int, int]] = []
+    for kind in KINDS:  # KINDS is in priority order
+        if kind not in wanted:
+            continue
+        for pattern in patterns[kind]:
+            for match in pattern.finditer(text):
+                group = 1 if pattern.groups else 0
+                start, end = match.span(group)
+                value = match.group(group)
+                if kind == "phone" and not _is_phone(value):
+                    continue
+                if kind == "ip" and ":" in value and "." not in value and not _is_ipv6(value):
+                    continue
+                if kind == "hash" and not _hexish_hash(value):
+                    continue
+                if any(start < b and a < end for _k, _v, a, b in out):
+                    continue            # already claimed by a kind before it
+                out.append((kind, value, start, end))
+    return out
 
 
 def _is_ipv6(value: str) -> bool:

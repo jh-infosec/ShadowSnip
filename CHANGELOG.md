@@ -1,6 +1,25 @@
 # Changelog
 
-## Latest: 1.4.3
+## Latest: 1.5.0
+
+Snip the same area again, pin a snip on top, and check a report. Nothing new
+runs in the background: each part is loaded the first time it is used.
+
+- **Same area again** (`Ctrl+Alt+S`): takes the last area you snipped, with
+  nothing to drag. Also under Tools and **More**. If you already use that
+  combination in ShadowSnip, yours stays and this one gets another.
+- **Pin on top**: right-click a snip to keep it over your other windows. Drag
+  it, turn the wheel to size it, `Ctrl` and the wheel to see through it, or
+  click through it to the window below. Pins leave the screen while a snip or
+  clip is taken, so they are never in your evidence, and one from an
+  encrypted lab closes when the lab locks.
+- **Check the report...** in the Export window and the Lab menu: findings with
+  no snip or with empty parts, snips with no caption, and text that looks
+  like a password, key or hash. **Read the pictures for passwords** looks
+  inside the snips too.
+- The list in the findings library was white in a dark window. It matches now.
+
+## 1.4.3
 
 Licence notes and release script tidied up. Both now use the project's own
 name, JHinfosec. The app itself has not changed.

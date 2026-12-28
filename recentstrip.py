@@ -71,6 +71,7 @@ class RecentStrip(QWidget):
     copy_requested = Signal(str)
     # (file, format): Copy as.
     copy_as_requested = Signal(str, str)
+    pin_requested = Signal(str)
     # A snip's file name, to show full size.
     expand_requested = Signal(str)
     # 0.39.0: a copied text, to put back on the clipboard.
@@ -316,6 +317,7 @@ class RecentStrip(QWidget):
             for fmt, label in copyas.FORMATS:
                 sub.addAction(label).triggered.connect(
                     lambda _c=False, f=fmt: self.copy_as_requested.emit(tile.filename, f))
+            menu.addAction("Pin on top", lambda: self.pin_requested.emit(tile.filename))
         menu.addAction("Expand", lambda: self.expand_requested.emit(tile.filename))
         self._popup(menu, tile.mapToGlobal(pos))
 

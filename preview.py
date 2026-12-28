@@ -111,6 +111,9 @@ QPushButton[labActive="true"]:pressed { background: #744b0c; }
 QPushButton#Danger { background: #4a2328; border-color: #6e2f37; }
 QPushButton#Danger:hover { background: #5a2a31; }
 QPushButton#Danger:disabled, QPushButton:disabled { color: #6c6c78; }
+QListWidget { background: #17171b; color: #e6e6ec; border: 1px solid #33333c; outline: 0; }
+QListWidget::item { padding: 5px 6px; }
+QListWidget::item:selected { background: #2b4a78; color: #ffffff; }
 QTreeWidget {
     background: #15151a; color: #e6e6ec; border: 1px solid #2c2c33;
     alternate-background-color: #1a1a20;
@@ -187,6 +190,8 @@ class PreviewWindow(QWidget):
     # 0.19.0, Copy as: the snip on screen in a format, and a listed snip in one.
     copy_as_requested = Signal(str)
     snip_copy_as_requested = Signal(str, str)
+    pin_requested = Signal()               # the snip on screen
+    snip_pin_requested = Signal(str)       # one from the list, the strip or the full-size view
     # A clip was trimmed or put back (0.14.2): its length and poster changed.
     clip_changed = Signal(str)
     _hotkey = ""
@@ -279,6 +284,7 @@ class PreviewWindow(QWidget):
         self.canvas.save_as_requested.connect(self.save_as)
         self.canvas.copy_requested.connect(self.copy_image)
         self.canvas.copy_as_requested.connect(self.copy_image_as)
+        self.canvas.pin_requested.connect(self.pin_requested.emit)
         # Edits are saved a moment after the last one, not on every stroke:
         # each save re-encodes the snip and rewrites up to four files.
         self._edit_timer = QTimer(self)
@@ -327,6 +333,7 @@ class PreviewWindow(QWidget):
         self.snips_panel.remove_requested.connect(self.snip_remove_requested.emit)
         self.snips_panel.copy_requested.connect(self.snip_copy_requested.emit)
         self.snips_panel.copy_as_requested.connect(self.snip_copy_as_requested.emit)
+        self.snips_panel.pin_requested.connect(self.snip_pin_requested.emit)
         self.snips_panel.new_snip_requested.connect(self.new_snip_requested.emit)
         self.snips_panel.status_message.connect(self.set_status)
         self.snips_panel.viewer_loading.connect(self.lab_snip_loading.emit)
@@ -359,6 +366,7 @@ class PreviewWindow(QWidget):
         self.recent.setVisible(False)
         self.recent.copy_requested.connect(self._copy_recent)
         self.recent.copy_as_requested.connect(self.snip_copy_as_requested.emit)
+        self.recent.pin_requested.connect(self.snip_pin_requested.emit)
         self.recent.expand_requested.connect(self._expand_recent)
         self.recent.text_copy_requested.connect(self.text_copy_requested.emit)
         # 0.44.0: the strip's frame follows the snip selected, and its arrow keys select.

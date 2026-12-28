@@ -261,7 +261,7 @@ def test_the_strip_menu_has_copy_as_for_a_snip(tmp_path, monkeypatch):
     strip.copy_as_requested.connect(lambda f, fmt: asked.append((f, fmt)))
     strip._menu(strip.tiles[0], strip.tiles[0].rect().center())
     texts = [a.text() for a in shown[0].actions()]
-    assert texts == ["Copy", "Copy as", "Expand"]
+    assert texts == ["Copy", "Copy as", "Pin on top", "Expand"]
     shown[0].actions()[1].menu().actions()[2].trigger()
     assert asked == [("001_snip.png", "webp")]
 

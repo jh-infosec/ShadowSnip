@@ -361,7 +361,7 @@ class ExportDialog(QDialog):
 
     def __init__(self, fmt: str, scope: str, findings: int, docx_ok: bool = True, parent=None,
                  encrypted: bool = False, meta: dict | None = None, template: str = "",
-                 lab_name: str = "", summary: str = "", draft: str = "", uploaded: int = 0):
+                 lab_name: str = "", summary: str = "", draft: str = "", uploaded: int = 0, check=None):
         super().__init__(parent)
         self.setWindowTitle("Export report")
         self._uploaded = int(uploaded)
@@ -453,6 +453,11 @@ class ExportDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.btn_export = buttons.addButton("Export...", QDialogButtonBox.ButtonRole.AcceptRole)
+        # 1.5.0: what a reader would trip over, before it goes out.
+        self.btn_check = buttons.addButton("Check the report...", QDialogButtonBox.ButtonRole.ActionRole)
+        self.btn_check.setToolTip("Findings with no snip, snips with no caption, and passwords left showing")
+        self.btn_check.setVisible(check is not None)
+        self.btn_check.clicked.connect(lambda: check(self) and self.reject())
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addSpacing(6)

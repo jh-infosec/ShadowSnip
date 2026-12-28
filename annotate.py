@@ -926,6 +926,7 @@ class AnnotCanvas(QWidget):
     copy_requested = Signal()
     # 0.19.0: Copy as, with a format from copyas.FORMATS.
     copy_as_requested = Signal(str)
+    pin_requested = Signal()
     # A short message for the status line: text copied, Quick redact done.
     notice = Signal(str)
     # Redo became available or ran out (0.11.0).
@@ -1457,6 +1458,7 @@ class AnnotCanvas(QWidget):
                 (label, lambda _c=None, f=fmt: self.copy_as_requested.emit(f), None)
                 for fmt, label in copyas.FORMATS
             ], None))
+            rows.append(("Pin on top", self.pin_requested.emit, None))
         for label, callback in self.extra_menu_rows:
             rows.append((label, callback, None))
         return rows

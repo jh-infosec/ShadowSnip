@@ -537,6 +537,7 @@ class SnipViewer(QWidget):
     copy_requested = Signal(str)
     # 0.19.0: (file, format) for Copy as.
     copy_as_requested = Signal(str, str)
+    pin_requested = Signal(str)
     remove_requested = Signal(str)
     # Alt+N in the full-size view: a new snip (0.12.0).
     new_snip_requested = Signal()
@@ -579,6 +580,7 @@ class SnipViewer(QWidget):
         self.canvas.edited.connect(self._on_edited)
         self.canvas.copy_requested.connect(self.copy_image)
         self.canvas.copy_as_requested.connect(self.copy_image_as)
+        self.canvas.pin_requested.connect(self.pin_image)
         self._edit_timer = QTimer(self)
         self._edit_timer.setSingleShot(True)
         self._edit_timer.setInterval(VIEWER_EDIT_SAVE_MS)
@@ -829,6 +831,13 @@ class SnipViewer(QWidget):
             # be in it first.
             self.flush_edits()
             self.copy_requested.emit(filename)
+
+    def pin_image(self) -> None:
+        """Pin the snip shown (1.5.0), mark-up included."""
+        filename = self.current_file()
+        if filename and self._clip is None:
+            self.flush_edits()
+            self.pin_requested.emit(filename)
 
     def copy_image_as(self, fmt: str) -> None:
         """Copy as (0.19.0): the snip shown, mark-up included, in another format."""
@@ -1529,6 +1538,7 @@ class LabSnipsPanel(QWidget):
     copy_requested = Signal(str)
     # 0.19.0: (file, format) for Copy as.
     copy_as_requested = Signal(str, str)
+    pin_requested = Signal(str)
     new_snip_requested = Signal()
     # A line for the window's status bar (Save as, Show in folder).
     status_message = Signal(str)
@@ -2206,6 +2216,7 @@ class LabSnipsPanel(QWidget):
             self.viewer.current_changed.connect(self.select)
             self.viewer.copy_requested.connect(self.copy_requested.emit)
             self.viewer.copy_as_requested.connect(self.copy_as_requested.emit)
+            self.viewer.pin_requested.connect(self.pin_requested.emit)
             self.viewer.new_snip_requested.connect(self.new_snip_requested.emit)
             self.viewer.about_to_load.connect(self.viewer_loading.emit)
             self.viewer.edit_saved.connect(self.edit_saved.emit)
@@ -2305,6 +2316,7 @@ class LabSnipsPanel(QWidget):
             action.setEnabled(enabled)
             if text == "Copy" and one and not is_clip:
                 add_copy_as_menu(menu, lambda fmt: self.copy_selected_as(fmt))
+                menu.addAction("Pin on top", self.pin_selected)
         menu.addSeparator()
         label = self.btn_remove.text() if count else "Remove"
         remove = menu.addAction(label + "...", self._emit_remove)
@@ -2335,6 +2347,12 @@ class LabSnipsPanel(QWidget):
         if filename:
             self.flush_viewer_edits()
             self.copy_requested.emit(filename)
+
+    def pin_selected(self) -> None:
+        filename = self.selected()
+        if filename and self.selected_clip() is None:
+            self.flush_viewer_edits()
+            self.pin_requested.emit(filename)
 
     def copy_selected_as(self, fmt: str) -> None:
         """Copy as (0.19.0) for the selected snip; clips only copy as their video."""

@@ -180,6 +180,7 @@ ShadowSnip opens its window and puts an icon in the notification area. Press
 | | Windows | Linux |
 | --- | --- | --- |
 | Snip hotkey | Registered by ShadowSnip itself | Set in the desktop's own keyboard shortcuts. On Xfce, GNOME (since 0.28.0) and KDE Plasma (since 0.30.0) ShadowSnip adds them for you the first time it runs (Xfce: Settings > Keyboard > Application Shortcuts; GNOME: Settings > Keyboard > Custom Shortcuts; KDE: System Settings > Shortcuts, under Commands); on other desktops it tells you the command to bind. The shortcut runs a small trigger script that tells the running copy to snip in a few milliseconds, and starts ShadowSnip if it is not running, so one press also starts it. |
+| Same area again hotkey | Registered by ShadowSnip | Same as the snip hotkey: a desktop shortcut that runs `shadowsnip --again` |
 | Quick-note hotkey | Registered by ShadowSnip | Same as the snip hotkey: a desktop shortcut that runs `shadowsnip --note` |
 | Command output hotkey | Registered by ShadowSnip | The same, running `shadowsnip --output`; files the highlighted text (the primary selection) when there is some, else the clipboard |
 | Copy on select | A mouse hook and a synthetic Ctrl+C | X11 already puts highlighted text in the *primary selection* (what middle-click pastes); ShadowSnip copies it to the clipboard. No hook and no keystroke, so a terminal can never receive a stray Ctrl+C. Each selection is copied once it stops changing, and only if the program it was made in is the one still in front, so switching away from a password manager straight after selecting never copies from it. |
@@ -279,6 +280,7 @@ at the top while an encrypted lab is running.
 | Jot a note into the lab | `Ctrl+Shift+N`, or **Add note...** in the tray menu |
 | File command output into the lab | `Ctrl+Alt+O`, **Add command output** in the window, or **Lab > Add command output...** in the tray menu |
 | Mark a section as a finding | **Mark as finding...** beside the Section box, or right-click it in the Outline |
+| Check the report first (1.5.0) | **Check the report...** in the Export window, or under **Lab** in the tray menu |
 | Export the report | **Export report...** in the bar (simple view), on the Preview tab, or under **Lab** in the tray menu |
 | Open the window | starting ShadowSnip yourself opens it (a start by Windows at login stays in the tray); afterwards click the tray icon, or start it again (the taskbar pin) |
 | Hide the window | **Close**, or the window's X. ShadowSnip keeps running in the tray, so the hotkey still works; the first time, a note says so |
@@ -296,6 +298,8 @@ at the top while an encrypted lab is running.
 | Snip a window (Window) | hover it, then click. Dragging draws a box instead, as in Rectangle (1.4.2) |
 | Draw any shape (Freeform) | drag around it; what is outside is filled white |
 | Two snips side by side (1.4.0) | `X` or **x \| y** on the bar, then the left one and the right one; `C` between the two gives the screen back first |
+| The same area again (1.5.0) | `Ctrl+Alt+S`, or **Tools > Snip the same area again** |
+| Keep a snip on top of other windows (1.5.0) | Right-click it, **Pin on top** |
 | Grab the whole screen under the cursor | `F` or `Space`, or **Full screen** on the bar |
 | Cancel | `Esc` or right mouse button |
 | Save a permanent copy (preview window) | `Ctrl+S` |
@@ -502,6 +506,32 @@ so does `Esc`.
 
 Both halves can be any kind of snip, and they keep their own size, so text
 stays sharp. To compare two snips you already have, use **Before and after**.
+
+### The same area again
+
+New in 1.5.0. `Ctrl+Alt+S` takes the area of your last snip straight away: no
+screen to drag on. Use it for a terminal that stays in one place, or the same
+panel before and after a change. It works for any kind of snip, and it can be
+the second half of an **x | y**. The area is forgotten when ShadowSnip closes.
+Change the keys under **Settings > Snipping**.
+
+### Pinning a snip on top
+
+New in 1.5.0. Right-click a snip, on screen, in the list or in the strip, and
+choose **Pin on top**. It stays over your other windows: a hash to compare, a
+port list, a payload to retype.
+
+| To | Do this |
+| --- | --- |
+| Move it | Drag it |
+| Make it bigger or smaller | Mouse wheel. **Actual size** is in its right-click menu |
+| See through it | `Ctrl` and the wheel, or **See through it** in the menu |
+| Click what is under it | **Click through it**. To get it back, **Tools > Make pinned snips clickable again** in the tray menu |
+| Close it | Double-click it, or `Esc` after clicking it. **Tools > Close all pinned snips** closes every one |
+
+Pins leave the screen while you take a snip or record a clip, so they are
+never in your evidence. Up to 12 can be open. They are not kept after
+ShadowSnip closes, and one from an encrypted lab closes when the lab locks.
 
 ### Shapes, labels, steps and callouts
 
@@ -1049,6 +1079,23 @@ Section box at Recon if nothing else was chosen. Sub-sections go under them as
 usual: `Enumeration / SMB`. To have every new lab start that way, tick **Start
 new labs with the methodology sections** on the Labs tab of Settings.
 
+### Checking the report
+
+New in 1.5.0. **Check the report...** is in the Export window and under
+**Lab** in the tray menu. It lists what a reader would trip over:
+
+- a finding with no snip, or with no description, impact or fix
+- a snip with no caption, or whose picture is missing
+- a note, caption or command output with what looks like a password, key or
+  hash in it, partly masked in the list
+
+Double-click a line about a snip to go to it. **Read the pictures for
+passwords** also reads the text inside every snip, which takes a moment for
+each. It needs the same text reader as [copying text out of a
+snip](#copying-text-out-of-a-snip), and text can be misread, so look over the
+snips that matter yourself. The check changes nothing and never stops an
+export.
+
 ### Exporting the report
 
 **Export report...** (on the **Preview** tab, or in the tray menu) writes the
@@ -1541,6 +1588,7 @@ window is never taller than the screen it opens on.
 | Skin | How ShadowSnip looks: **Original**, **Steel**, **Split** or **Console**. **Next** steps through them. Each one shows straight away, in a picture of the window under the list and on the window itself; **Save** keeps it, **Cancel** puts the old one back |
 | Snip hotkey | Click the field and press the combination you want |
 | Also snip with the Print Screen key | Print Screen starts a snip too. On Windows 11, Windows keeps that key for its own screen capture until **Use the Print screen key to open screen capture** is turned off (Settings > Accessibility > Keyboard); the button under the checkbox opens that page, and ShadowSnip takes the key over within a few seconds of it being freed. On Xfce, remove the screenshot tool's Print shortcut first |
+| Same area again hotkey | The same, for taking the last area again |
 | Quick note hotkey | The same, for the one-line note box |
 | Command output hotkey | The same, for filing command output as a code block |
 | Video clip hotkey | The same, for recording a clip. Its sound, length and player are here too; see [Video clips](#video-clips) |

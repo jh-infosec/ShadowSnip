@@ -15,6 +15,20 @@ empty windows and Undo after a removal. Still to do:
 - [ ] Watch someone who has never used ShadowSnip take a snip and export a
       report, and fix wherever they stop.
 
+## Next
+
+From looking at what other tools do well (28 December 2026). 1.5.0 has the
+first three: the same area again, pins and the report check.
+
+- [ ] Export to SysReptor, which has Hack The Box templates for CPTS and CJCA.
+      Its import has to be tried with a real account first.
+- [ ] A folder version that opens faster: the single .exe unpacks itself on
+      every start.
+- [ ] Scrolling snips: a long page or a terminal's output as one picture.
+
+Left out on purpose, to keep it light: a photo editor, cloud storage, and
+more AI than the local caption suggestions.
+
 ## Confirming what 1.0 shipped with
 
 1.0.0 came out on 23 December 2026. These work in tests but have not been

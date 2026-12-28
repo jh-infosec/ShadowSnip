@@ -211,7 +211,7 @@ QPushButton#Primary {{ background: {a}; border-color: {a}; }}
 QPushButton#Primary:hover {{ background: {hi}; border-color: {hi}; }}
 QPushButton:checked {{ background: {rgba(a, 40)}; border-color: {a}; color: #ffffff; }}
 QLabel#Brand {{ color: {text}; font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }}
-QTreeWidget, QTextBrowser {{ background: {rgba(shade(surf, -0.3), 165)}; border: 1px solid {hair_strong}; }}
+QTreeWidget, QListWidget, QTextBrowser {{ background: {rgba(shade(surf, -0.3), 165)}; border: 1px solid {hair_strong}; }}
 QLineEdit, QPlainTextEdit, QComboBox {{ background: {rgba(shade(surf, -0.3), 175)}; border: 1px solid {hair_strong}; }}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border: 1px solid {a}; }}
 QWidget#ToolStrip {{ background: {rgba(surf, 170)}; border: 1px solid {hair}; }}
@@ -241,7 +241,7 @@ QLineEdit, QPlainTextEdit, QComboBox {{
 }}
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border: 1px solid {a}; }}
 QComboBox::drop-down {{ border: 0; width: 18px; }}
-QTreeWidget, QTextBrowser {{
+QTreeWidget, QListWidget, QTextBrowser {{
     background: {rgba(inset, 215)}; alternate-background-color: {shade(inset, 0.025)};
     border: 1px solid {hair}; border-radius: 6px; color: {TEXT};
 }}

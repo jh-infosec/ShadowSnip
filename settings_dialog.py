@@ -155,6 +155,7 @@ class SettingsDialog(QDialog):
         self._cfg = dict(cfg)
 
         self.hotkey_edit = HotkeyEdit(cfg["hotkey"])
+        self.again_hotkey_edit = HotkeyEdit(cfg.get("again_hotkey", "ctrl+alt+s"))
         self.note_hotkey_edit = HotkeyEdit(cfg["note_hotkey"])
         self.output_hotkey_edit = HotkeyEdit(cfg["output_hotkey"])
         # 0.14.0: video clips.
@@ -700,6 +701,7 @@ class SettingsDialog(QDialog):
 
         snipping = self._tab("Snipping")
         snipping.addRow("Snip hotkey", self.hotkey_edit)
+        snipping.addRow("Same area again hotkey", self.again_hotkey_edit)
         snipping.addRow("Quick note hotkey", self.note_hotkey_edit)
         snipping.addRow("Command output hotkey", self.output_hotkey_edit)
         snipping.addRow(self._prtsc_row)
@@ -1065,6 +1067,7 @@ class SettingsDialog(QDialog):
             self.simple_check: "buttons full view easy",
             self.dim: "darkness brightness",
             self.hotkey_edit: "screenshot capture",
+            self.again_hotkey_edit: "repeat last region screenshot",
             self.record_hotkey_edit: "recording screen",
             self.clip_sound_combo: "audio microphone mic",
             self.clip_output_combo: "audio speakers",
@@ -1340,6 +1343,7 @@ class SettingsDialog(QDialog):
     def values(self) -> dict:
         cfg = self._upload_values(dict(self._cfg))
         cfg["hotkey"] = self.hotkey_edit.spec
+        cfg["again_hotkey"] = self.again_hotkey_edit.spec
         cfg["note_hotkey"] = self.note_hotkey_edit.spec
         cfg["output_hotkey"] = self.output_hotkey_edit.spec
         cfg["prtsc_snip"] = self.prtsc_check.isChecked()

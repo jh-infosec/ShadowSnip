@@ -63,6 +63,8 @@ selfupdate.py        the update popup for a copy built from its own folder (1.3.
 release.py / .bat    commits, pushes and waits for the release (1.3.2)
 build.bat            builds, asks the running copy to close, swaps, reopens
 sidebyside.py        x | y: two snips made into one picture (1.4.0)
+pins.py              snips kept on top of other windows (1.5.0)
+reportcheck.py       what to fix in a report before exporting it (1.5.0)
 shortcuts.py         the F1 screen: every key, by where it works (1.2.0)
 welcome.py           the Getting started guide, shown on a first start (1.1.0)
 preview.py           post-snip window
@@ -1672,3 +1674,25 @@ lab the chain of custody has it as `composed`, since it is not one capture.
 being set is what makes the next overlay start at part 2, whether it was the
 note, the hotkey or a delayed snip that opened it. While it is set, updates
 wait and a clip cannot start.
+
+## Again, pins and the report check (1.5.0)
+
+**The same area again.** `ShadowSnipApp._take` is the end of every snip, from
+the overlay or not, and keeps the rectangle and outline as `_last_area`.
+`request_snip_again` goes through `request_snip`, so hiding the window, the
+busy flag and the dialog guard are the same; `_start_overlay` then crops the
+fresh grab with `_snip_again` rather than making a controller. It is held in
+memory only: saving it would mean writing the settings on every snip.
+`config.load` moves the new hotkey aside when its default is already in use.
+
+**Pins.** `pins.Pins` is made with the first pin. `request_snip` calls
+`step_aside`, and a timer that runs only while pins are away brings them back
+once nothing is being captured. That is one place, rather than a call on each
+of the ways a snip or a clip can end. A pin made from an encrypted lab is
+marked `secret`; `lock_lab` and `stop_lab` close those.
+
+**The report check.** `reportcheck.look` works on `report.model`, so it sees
+exactly what an export would hold. `ocr._matches` finds secrets in one line of
+text, for the pictures (Quick redact) and for plain text alike. `Reader` holds
+one picture at a time and reads it on a thread; closing the window stops it
+after the one in hand.

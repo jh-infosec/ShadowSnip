@@ -125,6 +125,8 @@ class ShadowSnipApp(QObject):
         self.preview.snip_remove_requested.connect(self.remove_lab_snips)
         self.preview.snip_copy_requested.connect(self.copy_lab_snip)
         self.preview.copy_as_requested.connect(self.copy_snip_as)
+        self.preview.pin_requested.connect(self.pin_current)
+        self.preview.snip_pin_requested.connect(self.pin_snip)
         exam_panel = self.preview.snips_panel.exam_panel
         exam_panel.proof_requested.connect(self.check_exam_proof)
         exam_panel.done_toggled.connect(lambda t, i, on: self._change_exam_item(t, i, done=on))
@@ -319,6 +321,20 @@ class ShadowSnipApp(QObject):
         self.action_timeline.triggered.connect(self.open_timeline)
         self.action_pair_snip = QAction("Snip x | y (two side by side)", self)
         self.action_pair_snip.triggered.connect(self.request_pair_snip)
+        # 1.5.0: the same area again, pinned snips, and a look before exporting.
+        self.action_again = QAction("Snip the same area again", self)
+        self.action_again.triggered.connect(self.request_snip_again)
+        self.action_again.setEnabled(False)
+        self.action_pin = QAction("Pin this snip on top", self)
+        self.action_pin.triggered.connect(self.pin_current)
+        self.action_unpin = QAction("Close all pinned snips", self)
+        self.action_unpin.triggered.connect(lambda: self._close_pins())
+        self.action_unpin.setVisible(False)
+        self.action_pins_click = QAction("Make pinned snips clickable again", self)
+        self.action_pins_click.triggered.connect(lambda: self.pins.clickable_again())
+        self.action_pins_click.setVisible(False)
+        self.action_check = QAction("Check the report...", self)
+        self.action_check.triggered.connect(lambda: self.check_report())
         self.action_pair = QAction("Before and after...", self)
         self.action_pair.triggered.connect(self.make_before_after)
         self.action_verify = QAction("Verify evidence...", self)
@@ -369,15 +385,15 @@ class ShadowSnipApp(QObject):
         self.lab_menu.addMenu(self.labs_menu)
         self.lab_menu.addSeparator()
         self.lab_menu.addActions([self.action_section, self.action_output, self.action_finding,
-                                  self.action_import_scan, self.action_export])
+                                  self.action_import_scan, self.action_check, self.action_export])
         self.lab_menu.addSeparator()
         self.lab_menu.addActions([self.action_encrypt, self.action_password, self.action_hide_names,
                                   self.action_hello, self.action_remote_dir])
 
         self.tools_menu = QMenu("Tools", menu)
-        self.tools_menu.addAction(self.action_pair_snip)
+        self.tools_menu.addActions([self.action_again, self.action_pair_snip])
         self.tools_menu.addMenu(self.delay_menu)
-        self.tools_menu.addAction(self.action_folder)
+        self.tools_menu.addActions([self.action_pin, self.action_pins_click, self.action_unpin, self.action_folder])
         self.tools_menu.addSeparator()
         self.tools_menu.addActions([self.action_timeline, self.action_pair, self.action_verify, self.action_exam])
         self.tools_menu.addSeparator()
@@ -443,7 +459,7 @@ class ShadowSnipApp(QObject):
         self.action_copy_again.triggered.connect(window.copy_image)
         delays = window.btn_delay.menu()   # the window's own, so it is drawn like the rest
         delays.setTitle("Snip after a delay")
-        more.addActions([self.action_copy_again, self.action_pair_snip])
+        more.addActions([self.action_copy_again, self.action_pin, self.action_again, self.action_pair_snip])
         more.addMenu(delays)
         more.addActions([self.action_record, self.action_folder, self.action_list])
         more.addSeparator()
@@ -566,6 +582,7 @@ class ShadowSnipApp(QObject):
             f"Add note...\t{hotkey_mod.describe(self.cfg['note_hotkey'])}"
         )
 
+        self.action_again.setText(f"Snip the same area again\t{hotkey_mod.describe(self.cfg['again_hotkey'])}")
         self.preview.set_hotkey(label)
         name = lab.active_name(self.cfg)
         keeping_record = bool(self.cfg["lab_index"])
@@ -617,9 +634,11 @@ class ShadowSnipApp(QObject):
         self.action_output.setEnabled(notes_live)
         self.action_finding.setEnabled(notes_live)
         self.action_export.setEnabled(notes_live)
+        self.action_check.setEnabled(notes_live)
         tools = self.preview.btn_tools.menu()
         if tools is not None and not tools.actions():
-            tools.addActions([self.action_import_scan, self.action_verify, self.action_timeline, self.action_pair])
+            tools.addActions([self.action_import_scan, self.action_verify, self.action_timeline, self.action_pair,
+                              self.action_check])
             # 0.44.4: these two were in the tray menu only.
             tools.addSeparator()
             tools.addActions([self.action_hello, self.action_diagnostics])
@@ -1041,6 +1060,7 @@ class ShadowSnipApp(QObject):
         folder = lab.active_folder(self.cfg)
         if self._lab_unlocked_and_encrypted():
             self.preview.hide_for_lock()   # 0.44.3: as locking does; its snip used to stay on screen
+            self._close_pins(secret_only=True)
         lab.stop(self.cfg)
         vault.lock(folder)   # an encrypted lab's key is forgotten as it stops
         self._last_lab_file = ""
@@ -1160,6 +1180,7 @@ class ShadowSnipApp(QObject):
         folder = lab.active_folder(self.cfg)
         name = lab.active_name(self.cfg)
         self.preview.hide_for_lock()
+        self._close_pins(secret_only=True)
         vault.lock(folder)
         self._refresh_menu_text()
         message = f"Lab {name} locked{(' ' + reason) if reason else ''}."
@@ -2006,6 +2027,32 @@ class ShadowSnipApp(QObject):
         except report.ExportError:
             return ""
 
+    def check_report(self, parent=None) -> bool:
+        """What to fix before exporting (1.5.0). True if a snip was opened from it."""
+        if not self._needs_record("Reports"):
+            return False
+        import reportcheck
+
+        self.preview.flush_edits()
+        try:
+            data = report.model(lab.active_folder(self.cfg))
+        except report.ExportError as exc:
+            self._warn(str(exc))
+            return False
+        dialog = reportcheck.CheckDialog(data, parent or self._dialog_parent())
+        dialog.exec()
+        if not dialog.chosen:
+            return False
+        name = dialog.chosen
+        # After the windows in front have closed.
+        QTimer.singleShot(0, lambda: self._show_checked(name))
+        return True
+
+    def _show_checked(self, name: str) -> None:
+        self.preview.open_window()
+        self.preview.btn_snips.setChecked(True)
+        self.preview.snips_panel.select(name)
+
     def export_report(self) -> None:
         """Save the running lab as an HTML page, Word document or PDF, then open it.
 
@@ -2027,7 +2074,8 @@ class ShadowSnipApp(QObject):
             encrypted=vault.is_encrypted_lab(folder), meta=remembered,
             template=self.cfg.get("report_template", ""), lab_name=lab.active_name(self.cfg),
             uploaded=sum(1 for e in lab.entries(self.cfg) if str(e.get("url", "")).startswith("http")),
-            summary=lab.summary_of(self.cfg), draft=self._summary_draft(folder))
+            summary=lab.summary_of(self.cfg), draft=self._summary_draft(folder),
+            check=self.check_report)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         fmt, scope = dialog.values()
@@ -2599,6 +2647,7 @@ class ShadowSnipApp(QObject):
         ("note", "note_hotkey", "Add notes from the tray menu"),
         ("output", "output_hotkey", "Add command output from the tray menu"),
         ("record", "record_hotkey", "Record a video clip from the tray menu"),
+        ("again", "again_hotkey", "Snip the same area again from Tools in the tray menu"),
     )
 
     def _on_hotkey(self, name: str) -> None:
@@ -2611,6 +2660,8 @@ class ShadowSnipApp(QObject):
             self.file_output()
         elif name == "record":
             self.request_record()
+        elif name == "again":
+            self.request_snip_again()
         else:
             self.request_snip()
 
@@ -2775,13 +2826,15 @@ class ShadowSnipApp(QObject):
             self._reshow_preview = True
         if was_visible:
             self.preview.hide()
+        # 1.5.0: pinned snips are notes, not evidence.
+        self._pins_were_up = self.pins is not None and self.pins.step_aside()
         # Give the compositor a moment to actually remove our own window
         # before the screen is frozen.
         # Windows can say when the window has left the screen (DWM), so the
         # grab follows as soon as it has; elsewhere a fixed pause stands in.
         if note_was_up:
             QTimer.singleShot(self.COUNTDOWN_CLEAR_MS, self._begin_snip)
-        elif was_visible and not capture.can_wait_for_compositor():
+        elif (was_visible or self._pins_were_up) and not capture.can_wait_for_compositor():
             QTimer.singleShot(capture.HIDE_SETTLE_MS, self._begin_snip)
         else:
             QTimer.singleShot(0, self._begin_snip)
@@ -2871,7 +2924,7 @@ class ShadowSnipApp(QObject):
             modal.activateWindow()
 
     def _begin_snip(self) -> None:
-        if self._reshow_preview and capture.can_wait_for_compositor():
+        if (self._reshow_preview or self._pins_were_up) and capture.can_wait_for_compositor():
             # The hide has been handed to Windows; wait until it is on screen.
             QApplication.processEvents()
             if not capture.wait_for_compositor():
@@ -2908,6 +2961,11 @@ class ShadowSnipApp(QObject):
             self._warn("No screen could be captured.")
             return
         self._grabs = grabs
+        again, self._want_again = self._want_again, False
+        if again:
+            self.controller = None
+            self._snip_again(grabs)
+            return
         import wayland
         import winlist
 
@@ -3380,6 +3438,96 @@ class ShadowSnipApp(QObject):
     _want_pair = False     # asked for from a menu: the overlay opens with it on
     _made_of = ""          # for the lab's record of what was done (custody.py)
 
+    # -- the same area again (1.5.0) ----------------------------------------
+    _last_area = None      # (rectangle, outline or None) of the last snip taken
+    _want_again = False
+    pins = None            # pins.Pins, made with the first pin
+    _pins_were_up = False
+
+    def request_snip_again(self) -> None:
+        if self._last_area is None:
+            self.toast.show_message("Take a snip first: this one takes the same area again.")
+            return
+        if self.busy:
+            return
+        self._want_again = True
+        self.request_snip()
+        if not self.busy:           # refused, or already taken
+            self._want_again = False
+
+    def _snip_again(self, grabs) -> None:
+        """What is in the last area now, taken straight away."""
+        rect, shape = self._last_area
+        image = capture.compose_selection(grabs, rect)
+        if image is None:           # it was on a screen that has gone
+            self._on_cancelled()
+            self._last_area = None
+            self._refresh_again()
+            self._warn("That area is not on any screen now. Take a new snip.")
+            return
+        if shape is not None:
+            image = capture.mask_outside(image, shape, rect)
+        self._take(image, rect, shape)
+
+    def _refresh_again(self) -> None:
+        self.action_again.setEnabled(self._last_area is not None)
+
+    # -- pinned snips (1.5.0) --------------------------------------------------
+    def _pin(self, image, name: str) -> None:
+        if self.pins is None:
+            import pins
+
+            self.pins = pins.Pins(lambda: not self.busy and getattr(self, "recorder", None) is None, self)
+            self.pins.changed.connect(self._refresh_pins)
+            self.pins.told.connect(self.preview.set_status)
+            self.pins.copy_requested.connect(self._copy_pin)
+        if self.pins.add(image, name, secret=self._lab_unlocked_and_encrypted()) is not None:
+            self.preview.set_status(f"Snip {name} pinned. Drag it to move it, double-click it to close it."
+                                    .replace("  ", " "))
+
+    def pin_current(self) -> None:
+        """The snip on screen, its latest mark-up included."""
+        self.preview.flush_edits()
+        if self._last_image is None:
+            self.preview.set_status("Take a snip first, then pin it.")
+            return
+        from PySide6.QtGui import QImage
+
+        name = self._last_lab_file or self._last_history_file
+        self._pin(QImage.fromData(self._last_png), self._label_for(name) if name else "")
+
+    def pin_snip(self, filename: str) -> None:
+        """One from the list, the strip or the full-size view."""
+        folder = self._list_folder()
+        path = lab.image_in(folder, filename) if folder is not None and filename else None
+        if path is None:
+            self.preview.set_status("That snip is no longer in the folder.")
+            return
+        import vault
+
+        image = vault.load_image(path)
+        if image.isNull():
+            self.preview.set_status(f"Could not read snip {self._label_for(filename)}.")
+            return
+        self._pin(image, self._label_for(filename))
+
+    def _copy_pin(self, pin) -> None:
+        try:
+            result = imageops.process(pin.image, self.cfg)
+            clipboard.copy(result.png, result.image, include_dib=self.cfg["clipboard_dib_fallback"])
+        except Exception as exc:  # noqa: BLE001 - reported to the user
+            self._warn(f"Could not copy the pinned snip: {exc}")
+            return
+        self.preview.set_status("Pinned snip copied to the clipboard")
+
+    def _refresh_pins(self) -> None:
+        self.action_unpin.setVisible(bool(self.pins.pins))
+        self.action_pins_click.setVisible(self.pins.any_through())
+
+    def _close_pins(self, secret_only: bool = False) -> None:
+        if self.pins is not None:
+            self.pins.close_all(secret_only)
+
     def request_pair_snip(self) -> None:
         self._want_pair = True
         self.request_snip()
@@ -3442,10 +3590,17 @@ class ShadowSnipApp(QObject):
             self._start_recording(rect)
             return
         controller, self.controller = self.controller, None
-        grabs, self._grabs = self._grabs, []
+        image = None
+        try:
+            image = ShadowSnipApp._picture_of(controller, self._grabs, rect)
+        finally:
+            self._take(image, rect, getattr(controller, "shape", None))
+
+    def _take(self, image, rect: QRect, shape=None) -> None:
+        """A picture has been taken: join it to a waiting left half, and file it."""
+        self._grabs = []
         left, self._pair_left = getattr(self, "_pair_left", None), None
         try:
-            image = ShadowSnipApp._picture_of(controller, grabs, rect)
             if image is None:
                 if self._reshow_preview:
                     self.preview.open_window()
@@ -3455,6 +3610,7 @@ class ShadowSnipApp(QObject):
 
                 image = sidebyside.compose(left, image)
                 self._made_of = "two snips taken one after the other, side by side"
+            self._last_area = (QRect(rect), shape)
             self._handle_snip(image)
         finally:
             self._made_of = ""
@@ -3566,6 +3722,7 @@ class ShadowSnipApp(QObject):
             # The history folder may have just been made: watch it from now on.
             self._watch_lab_folder()
             self._refresh_snip_list()
+        self._refresh_again()
         self._tidy_timer.start()
 
     def _caption_setter(self, filename: str):
@@ -3997,7 +4154,7 @@ class ShadowSnipApp(QObject):
         """Replace changed hotkeys atomically, restoring the old ones on error."""
         desired = {name: new_cfg[key] for name, key, _ in self.HOTKEYS}
         if len(set(desired.values())) != len(desired):
-            self._warn("The snip, quick-note, command-output and video clip hotkeys must all be different.")
+            self._warn("The snip, same area, quick-note, command-output and video clip hotkeys must all be different.")
             return False
 
         changed = [
@@ -4116,6 +4273,7 @@ class ShadowSnipApp(QObject):
         import vault
 
         self.selfupdate.stop()
+        self._close_pins()
 
         self.preview.flush_edits()
         vault.lock_all()   # wipes any decrypted copies handed to other programs

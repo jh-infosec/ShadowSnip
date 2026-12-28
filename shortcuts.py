@@ -74,7 +74,8 @@ CLIPS = [
 
 def groups(cfg: dict) -> list[tuple[str, list[tuple[str, str]]]]:
     """(where, [(keys, what)]) for everything, with the hotkeys as they are set now."""
-    anywhere = [("hotkey", "Take a snip"), ("record_hotkey", "Record a video clip, and stop it"),
+    anywhere = [("hotkey", "Take a snip"), ("again_hotkey", "Take the same area again"),
+                ("record_hotkey", "Record a video clip, and stop it"),
                 ("note_hotkey", "Add a note to the running lab"),
                 ("output_hotkey", "Add command output to the running lab")]
     hot = [(hotkey_mod.describe(cfg[key]), what) for key, what in anywhere if cfg.get(key)]

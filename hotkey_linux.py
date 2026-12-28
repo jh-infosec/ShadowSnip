@@ -82,6 +82,8 @@ ACTION_FLAGS = {"snip": "--snip", "note": "--note", "output": "--output",
                 "snip_prtsc": "--snip",
                 # 0.14.0: the clip hotkey.
                 "record": "--record",
+                # 1.5.0: the last area again.
+                "again": "--again",
                 # 0.38.0: hotkeys that save into a folder of their own.
                 "snip_to_1": "--snip-to-1", "snip_to_2": "--snip-to-2", "snip_to_3": "--snip-to-3"}
 
@@ -186,6 +188,7 @@ FALLBACK = {fallback!r}
 NAME = {name!r}
 flag = sys.argv[1] if len(sys.argv) > 1 else "--snip"
 request = {{"--snip": b"snip", "--note": b"note", "--output": b"output", "--record": b"record",
+           "--again": b"again",
            "--snip-to-1": b"snipto:1", "--snip-to-2": b"snipto:2", "--snip-to-3": b"snipto:3"}}.get(flag, b"show")
 folder = (os.environ.get("TMPDIR") or "/tmp").rstrip("/") or "/"
 try:

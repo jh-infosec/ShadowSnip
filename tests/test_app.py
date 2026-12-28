@@ -68,7 +68,7 @@ def test_a_snip_still_runs_with_no_dialog_open(monkeypatch):
             isVisible=lambda: False, hide=lambda: None, hide_viewer=lambda: None,
             flush_edits=lambda: False,
         ),
-        _blocked_by_dialog=lambda: None,
+        _blocked_by_dialog=lambda: None, pins=None,
         _begin_snip=lambda: None,
     )
 
@@ -97,10 +97,10 @@ class _Hotkeys:
 
 def test_failed_hotkey_update_restores_the_previous_registration():
     old = {"hotkey": "ctrl+shift+s", "note_hotkey": "ctrl+shift+n", "output_hotkey": "ctrl+alt+o",
-           "record_hotkey": "ctrl+alt+r"}
+           "record_hotkey": "ctrl+alt+r", "again_hotkey": "ctrl+alt+s"}
     warnings = []
     hotkeys = _Hotkeys({"snip": old["hotkey"], "note": old["note_hotkey"],
-                        "output": old["output_hotkey"], "record": old["record_hotkey"]}, {"ctrl+shift+x"})
+                        "output": old["output_hotkey"], "record": old["record_hotkey"], "again": old["again_hotkey"]}, {"ctrl+shift+x"})
     state = SimpleNamespace(
         HOTKEYS=app.ShadowSnipApp.HOTKEYS,
         cfg=old,
@@ -109,22 +109,22 @@ def test_failed_hotkey_update_restores_the_previous_registration():
         _warn=lambda message: warnings.append(message),
     )
     requested = {"hotkey": "ctrl+shift+x", "note_hotkey": "ctrl+shift+m",
-                 "output_hotkey": "ctrl+alt+o", "record_hotkey": "ctrl+alt+r"}
+                 "output_hotkey": "ctrl+alt+o", "record_hotkey": "ctrl+alt+r", "again_hotkey": "ctrl+alt+s"}
 
     changed = app.ShadowSnipApp._replace_hotkeys(state, requested)
 
     assert changed is False
     assert hotkeys.specs == {"snip": "ctrl+shift+s", "note": "ctrl+shift+n",
-                             "output": "ctrl+alt+o", "record": "ctrl+alt+r"}
+                             "output": "ctrl+alt+o", "record": "ctrl+alt+r", "again": "ctrl+alt+s"}
     assert "Previous hotkeys were restored." in warnings[0]
 
 
 def test_duplicate_hotkeys_are_rejected_without_unregistration():
     old = {"hotkey": "ctrl+shift+s", "note_hotkey": "ctrl+shift+n", "output_hotkey": "ctrl+alt+o",
-           "record_hotkey": "ctrl+alt+r"}
+           "record_hotkey": "ctrl+alt+r", "again_hotkey": "ctrl+alt+s"}
     warnings = []
     hotkeys = _Hotkeys({"snip": old["hotkey"], "note": old["note_hotkey"],
-                        "output": old["output_hotkey"], "record": old["record_hotkey"]})
+                        "output": old["output_hotkey"], "record": old["record_hotkey"], "again": old["again_hotkey"]})
     state = SimpleNamespace(
         HOTKEYS=app.ShadowSnipApp.HOTKEYS,
         cfg=old,
@@ -135,13 +135,13 @@ def test_duplicate_hotkeys_are_rejected_without_unregistration():
 
     changed = app.ShadowSnipApp._replace_hotkeys(
         state, {"hotkey": "ctrl+shift+x", "note_hotkey": "ctrl+shift+x",
-                "output_hotkey": "ctrl+alt+o", "record_hotkey": "ctrl+alt+r"}
+                "output_hotkey": "ctrl+alt+o", "record_hotkey": "ctrl+alt+r", "again_hotkey": "ctrl+alt+s"}
     )
 
     assert changed is False
     assert hotkeys.specs == {"snip": "ctrl+shift+s", "note": "ctrl+shift+n",
-                             "output": "ctrl+alt+o", "record": "ctrl+alt+r"}
-    assert warnings == ["The snip, quick-note, command-output and video clip hotkeys must all be different."]
+                             "output": "ctrl+alt+o", "record": "ctrl+alt+r", "again": "ctrl+alt+s"}
+    assert warnings == ["The snip, same area, quick-note, command-output and video clip hotkeys must all be different."]
 
 
 # -- copy on select and the toggles that report it -------------------------
@@ -199,7 +199,7 @@ def _visible_preview_state(began):
             isVisible=lambda: True, isMinimized=lambda: False, hide=lambda: None,
             hide_viewer=lambda: None, flush_edits=lambda: False,
         ),
-        _blocked_by_dialog=lambda: None,
+        _blocked_by_dialog=lambda: None, pins=None,
         _begin_snip=lambda: None,
     )
 
