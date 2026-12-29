@@ -64,6 +64,9 @@ release.py / .bat    commits, pushes and waits for the release (1.3.2)
 build.bat            builds, asks the running copy to close, swaps, reopens
 sidebyside.py        x | y: two snips made into one picture (1.4.0)
 pins.py              snips kept on top of other windows (1.5.0)
+scrollsnip.py        a long page as one picture, joined while it is scrolled (1.6.0)
+sysreptor.py         the lab as SysReptor notes and findings (1.6.0)
+tallpic.py           where to cut a picture higher than a page (1.6.0)
 reportcheck.py       what to fix in a report before exporting it (1.5.0)
 shortcuts.py         the F1 screen: every key, by where it works (1.2.0)
 welcome.py           the Getting started guide, shown on a first start (1.1.0)
@@ -1674,6 +1677,43 @@ lab the chain of custody has it as `composed`, since it is not one capture.
 being set is what makes the next overlay start at part 2, whether it was the
 note, the hotkey or a delayed snip that opened it. While it is set, updates
 wait and a clip cannot start.
+
+## Scrolling snips, SysReptor and the folder version (1.6.0)
+
+**Scrolling snips.** `request_scroll_snip` picks the area with the usual
+overlay (`_purpose` "scroll"), then `scrollsnip.ScrollSnip` looks at it on a
+timer and `Stitcher` joins the looks. The result goes through `_take` like any
+snip, and `busy` stays set meanwhile, so nothing else can start. The snip
+hotkey means Done.
+
+`shift` finds the distance: each row is cut into bands and hashed, hashes found
+once in both looks vote for a distance, and the leading few are held against
+all that changed. It must explain nearly all of it, and much better than the
+next one. A wrong join is worse than none: a look that fits nothing is let go
+and the next is held against the last good one, so scrolling back always
+recovers. Tried on 611 pairs of unrelated screens it joined none.
+
+Each look is written over the body from its place in the page, so the newest
+drawing wins. `still_ends` leaves out rows that stood still, going by what each
+row fits better, still or moved. The outer edges come from the looks that were
+furthest up and down, and columns that never changed are shown once.
+
+**SysReptor.** `sysreptor.py` writes SysReptor's own `notes/v1` and
+`findings/v1` archives from `report.model`. Files rather than its API: no token
+to keep, and nothing leaves the PC. Findings carry every field name the Hack
+The Box designs use; the import drops the ones a design does not have. Written
+against SysReptor's source of 28 December 2026 and tried through its real
+import code with four of those designs.
+
+**Long pictures.** Word cuts off a picture higher than the page, and a PDF
+breaks a line of text in two. `tallpic.cuts` splits at a calm row near the
+page's end. The web page shows the picture whole.
+
+**The folder version.** `SHADOWSNIP_FOLDER=1` makes the spec collect instead of
+pack. `build.bat` uses it and keeps `dist\ShadowSnip.exe` where it was, so pins,
+the login shortcut and `selfupdate.folder()` still hold. Two things now have to
+change together: the old pair is moved to `build\old` first, and moved back if
+anything is locked. The single `.exe` is still built for the releases.
 
 ## Again, pins and the report check (1.5.0)
 

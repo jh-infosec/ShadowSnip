@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds dist/ShadowSnip for Linux inside Ubuntu 22.04 (0.44.9).
+# Builds dist/ShadowSnip (one file) and dist/folder/ShadowSnip (a folder) for
+# Linux inside Ubuntu 22.04 (0.44.9).
 #
 #   docker run --rm -v "$PWD":/src -w /src ubuntu:22.04 bash build_linux.sh
 #
@@ -28,6 +29,8 @@ apt-get install -y -q --no-install-recommends \
 python3 -m venv /tmp/build-venv
 /tmp/build-venv/bin/pip install -q -r requirements.txt pyinstaller
 /tmp/build-venv/bin/pyinstaller --clean ShadowSnip.spec
+# 1.6.0: and not packed into one file, for the .deb: it opens sooner.
+SHADOWSNIP_FOLDER=1 /tmp/build-venv/bin/pyinstaller --distpath dist/folder ShadowSnip.spec
 
 # The container runs as root: hand what it made to whoever owns the folder.
 chown -R "$(stat -c %u:%g .)" build dist

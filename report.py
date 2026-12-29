@@ -37,12 +37,13 @@ from pathlib import Path
 
 import lab
 
-EXPORT_FORMATS = ("html", "docx", "pdf")
+EXPORT_FORMATS = ("html", "docx", "pdf", "sysreptor")
 # 0.40.0: a linked snip's thumbnail in Word and PDF, in pixels at most.
 THUMB_PX = 480
 # What goes in: the whole lab, or (0.15.0) only the findings and their evidence.
 EXPORT_SCOPES = ("full", "findings")
-FORMAT_NAMES = {"html": "Web page", "docx": "Word document", "pdf": "PDF"}
+FORMAT_NAMES = {"html": "Web page", "docx": "Word document", "pdf": "PDF", "sysreptor": "SysReptor"}
+ENDINGS = {"sysreptor": ".tar.gz"}      # where it is not the format's own name
 
 # Severity colours, shared by both exports: background, text.
 SEVERITY_COLOURS = {
@@ -295,7 +296,9 @@ def default_path(folder: Path, fmt: str, scope: str = "full") -> Path:
     if vault.is_encrypted_lab(folder):
         documents = Path.home() / "Documents"
         where = documents if documents.is_dir() else Path.home()
-    return where / f"{folder.name}-{kind}.{fmt}"
+    if fmt in ENDINGS:
+        kind = fmt if kind == "report" else f"{kind}-{fmt}"
+    return where / f"{folder.name}-{kind}{ENDINGS.get(fmt, '.' + fmt)}"
 
 
 def export(folder: Path, fmt: str, target: Path | None = None, scope: str = "full",
@@ -330,6 +333,13 @@ def export(folder: Path, fmt: str, target: Path | None = None, scope: str = "ful
         payload = to_html(data)
     elif fmt == "docx":
         payload = to_docx(data, template=template)
+    elif fmt == "sysreptor":
+        import sysreptor
+
+        try:
+            return sysreptor.export(folder, target, data)[0]
+        except OSError as exc:
+            raise ExportError(f"could not write {target}: {exc}") from exc
     else:
         import reportpdf
 
@@ -723,6 +733,29 @@ def _picture_stream(path: str, most: int = 0):
         return buf, size
 
 
+def _picture_parts(path: str, most: int, page: tuple[float, float]) -> list:
+    """`_picture_stream`, or for a picture too high for the page its pieces (1.6.0).
+
+    `page`: the width and height there is for a picture, in pixels at 96 dpi.
+    """
+    stream, size = _picture_stream(path, most)
+    highest = int(page[1] * max(1.0, size[0] / page[0]))     # wider than the page, it is shown smaller
+    if size[1] <= highest:
+        return [(stream, size)]
+    from PIL import Image
+
+    import tallpic
+
+    out = []
+    with Image.open(stream) as image:
+        for part in tallpic.pieces(image, highest):
+            buf = io.BytesIO()
+            part.save(buf, "PNG")
+            buf.seek(0)
+            out.append((buf, part.size))
+    return out
+
+
 def linked(data: dict, block: dict) -> str:
     """The upload link a snip is shown from in this export, or "" (0.40.0)."""
     return block.get("url", "") if data.get("links") else ""
@@ -887,6 +920,7 @@ def to_docx(data: dict, template=None) -> bytes:
     doc = _open_template(template) if template else Document()
     section = doc.sections[0]
     usable = section.page_width - section.left_margin - section.right_margin
+    page_room = section.page_height - section.top_margin - section.bottom_margin - Inches(0.6)
     body = doc.element.body
     # What the report adds goes in before the closing section properties, so it
     # starts where they stand now.
@@ -1073,13 +1107,14 @@ def to_docx(data: dict, template=None) -> bytes:
                 if not block["path"]:
                     raise FileNotFoundError(block["label"])
                 url = linked(data, block)
-                stream, (w, h) = _picture_stream(block["path"], most=THUMB_PX if url else 0)
+                parts = _picture_parts(block["path"], THUMB_PX if url else 0,
+                                       (usable / Inches(1) * 96, page_room / Inches(1) * 96))
             except Exception:  # noqa: BLE001 - a missing image is reported in place
                 doc.add_paragraph().add_run(f"Snip {block['label']}: {MISSING}").italic = True
                 continue
-            # 96 dpi to inches, never wider than the page.
-            width = min(Inches(w / 96), usable)
-            doc.add_picture(stream, width=width)
+            for stream, (w, _h) in parts:
+                # 96 dpi to inches, never wider than the page.
+                doc.add_picture(stream, width=min(Inches(w / 96), usable))
             if url:
                 # 0.40.0: a thumbnail, clickable, with the full-size link under it.
                 picture_run = doc.paragraphs[-1].runs[-1]

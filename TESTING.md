@@ -66,6 +66,14 @@ And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
 | Type half a note, then click the popup | It builds, then waits and says a note is not filed |
 | File the note | It closes, and the new version opens |
 
+And for 1.6.0: choose **Tools > Scrolling snip**, drag over a long web page,
+scroll it with the wheel and press **Done**: the page is one picture, with
+nothing missing or twice. The same in a terminal. Fling it with a touchpad: if
+the bar says too fast, scroll back a little and it carries on. Export a lab
+with a finding for SysReptor and import both files into a project there. After
+an update through the popup, `dist` holds `ShadowSnip.exe` and
+`ShadowSnip-files`, and it opens from the same pin as before.
+
 And for 1.5.0: take a snip, change something on the screen, and press
 `Ctrl+Alt+S`: the same area comes back with the change in it. Right-click the
 snip and choose **Pin on top**; drag it, size it with the wheel, then take a

@@ -357,6 +357,8 @@ class ExportDialog(QDialog):
         ("html", "Web page (.html)", "One page with the images inside. Opens in any browser."),
         ("docx", "Word document (.docx)", "To edit, or paste into a client template."),
         ("pdf", "PDF (.pdf)", "Fixed pages with page numbers, ready to hand over."),
+        ("sysreptor", "SysReptor (.tar.gz)", "Notes and findings to import into a SysReptor project, which has "
+                                             "Hack The Box and OffSec exam templates. Nothing is sent anywhere."),
     )
 
     def __init__(self, fmt: str, scope: str, findings: int, docx_ok: bool = True, parent=None,
@@ -475,11 +477,11 @@ class ExportDialog(QDialog):
 
     def use_links(self) -> bool:
         fmt = self.values()[0]
-        return self._uploaded > 0 and self.links.isChecked()
+        return fmt != "sysreptor" and self._uploaded > 0 and self.links.isChecked()
 
     # -- the front matter and the Word template (0.17.0) -----------------------------------
     def _build_front_matter(self, layout, meta: dict, template: str) -> None:
-        heading = QLabel("Front pages")
+        heading = self.front_heading = QLabel("Front pages")
         heading.setObjectName("FieldLabel")
         layout.addSpacing(6)
         layout.addWidget(heading)
@@ -605,13 +607,18 @@ class ExportDialog(QDialog):
 
         fmt = self.values()[0]
         word = fmt == "docx"
+        # 1.6.0: SysReptor's own designs have the cover, contents and title.
+        pages = fmt != "sysreptor"
+        for widget in (self.front_heading, self.cover, self.toc):
+            widget.setVisible(pages)
+        self.links.setVisible(pages and self._uploaded > 0)
         self.template_row.setVisible(word)
         templated = word and bool(self.template_path)
         # A template brings its own cover; its {{placeholders}} still use the details.
         self.cover.setEnabled(not templated)
         self.cover.setToolTip("The template has its own cover" if templated else
                               "A first page with the title, who it is for and by, the date and the finding counts")
-        self.details.setVisible(self.cover.isChecked() or templated)
+        self.details.setVisible(pages and (self.cover.isChecked() or templated))
         self.title.setPlaceholderText(report.default_title(self._lab_name or "Lab", self.values()[1]))
         self.adjustSize()
 

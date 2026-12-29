@@ -1,6 +1,27 @@
 # Changelog
 
-## Latest: 1.5.0
+## Latest: 1.6.0
+
+Scrolling snips, an export for SysReptor, and a faster start. Each part is
+loaded the first time it is used, and nothing new runs in the background.
+
+- **Scrolling snip**: a long page or a terminal's output as one picture.
+  Choose it under **Tools** or **More**, drag over the part that scrolls,
+  scroll it yourself, and press **Done** (or the snip hotkey). A header or
+  status line that stands still is in the picture once. If you scroll too fast
+  to join, the bar says so, and scrolling back a little carries on.
+- **Export to SysReptor**: a new format in the Export window. It writes your
+  lab as notes, and your findings as a second file, to import into a SysReptor
+  project, which has Hack The Box templates. Nothing is sent anywhere.
+- **Opens faster**: the copy made by `build.bat` and the `.deb` no longer
+  unpack themselves at every start. For Windows there is also a
+  `windows-folder.zip` to download beside the single `.exe`.
+- A picture higher than a page is cut between two lines of text in Word and
+  PDF reports, instead of running off the page.
+- On Linux, the red frame around a clip no longer shows at the edge of a clip
+  taken right up to the edge of the screen.
+
+## 1.5.0
 
 Snip the same area again, pin a snip on top, and check a report. Nothing new
 runs in the background: each part is loaded the first time it is used.

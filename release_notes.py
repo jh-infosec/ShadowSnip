@@ -59,6 +59,8 @@ def downloads(tag: str, apt: bool = False) -> str:
         "| System | File | Install |",
         "|---|---|---|",
         f"| Windows 10 / 11 | `ShadowSnip-{tag}-windows.exe` | Run it. No installer, no Python |",
+        f"| Windows, opens faster | `ShadowSnip-{tag}-windows-folder.zip` | Unpack it somewhere to stay, "
+        "then run `ShadowSnip.exe` in it |",
         f"| Kali, Debian, Ubuntu | `shadowsnip_{version}_amd64.deb` | "
         f"`sudo apt install ./shadowsnip_{version}_amd64.deb`, then `shadowsnip` |",
         f"| Any Linux | `ShadowSnip-{tag}-x86_64.AppImage` | "

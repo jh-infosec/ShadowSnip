@@ -90,7 +90,17 @@ class RecordingFrame:
             edge.setGeometry(geometry)
 
     def show(self) -> None:
+        from PySide6.QtGui import QGuiApplication
+
         for edge in self.edges:
+            # 1.6.0: only what is on a screen. A bar beyond the edge is pushed
+            # back by some Linux desktops, and then it is in the picture.
+            seen = [edge.geometry().intersected(screen.geometry()) for screen in QGuiApplication.screens()]
+            seen = [part for part in seen if not part.isEmpty()]
+            if not seen:
+                continue
+            if len(seen) == 1:
+                edge.setGeometry(seen[0])
             edge.show()
             exclude_from_capture(edge)
 

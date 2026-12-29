@@ -9,6 +9,7 @@
 # runs on, so each platform's build is made on that platform (the GitHub
 # workflow in .github/workflows/build.yml does both).
 
+import os
 import sys
 
 block_cipher = None
@@ -98,13 +99,19 @@ a.datas = [entry for entry in a.datas if not (entry[2] == "SYMLINK" and plain(en
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
+# 1.6.0: SHADOWSNIP_FOLDER=1 makes the folder version instead: the same program
+# not packed into one file, so it has nothing to unpack and opens sooner. Then
+# dist holds a folder with ShadowSnip in it and everything else in
+# ShadowSnip-files beside it. The two belong together.
+FOLDER = os.environ.get("SHADOWSNIP_FOLDER") == "1"
+
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
+    *([] if FOLDER else [a.binaries, a.zipfiles, a.datas]),
     [],
+    exclude_binaries=FOLDER,
+    contents_directory="ShadowSnip-files",
     name="ShadowSnip",
     debug=False,
     bootloader_ignore_signals=False,
@@ -117,3 +124,5 @@ exe = EXE(
     # install.sh points the launcher entry at shadowsnip.png instead.
     icon="shadowsnip.ico" if sys.platform == "win32" else None,
 )
+if FOLDER:
+    coll = COLLECT(exe, a.binaries, a.zipfiles, a.datas, strip=False, upx=False, name="ShadowSnip")

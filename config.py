@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 
 
 def config_dir() -> Path:
@@ -542,7 +542,7 @@ def _sanitise(cfg: dict) -> dict:
     cfg["clip_memory_limit_mb"] = 0 if held <= 0 else min(8192, max(64, held))
     if cfg.get("clip_player") not in ("app", "external"):
         cfg["clip_player"] = "app"
-    if cfg.get("report_format") not in ("html", "docx", "pdf"):
+    if cfg.get("report_format") not in ("html", "docx", "pdf", "sysreptor"):
         cfg["report_format"] = "html"
     if cfg.get("report_scope") not in ("full", "findings"):
         cfg["report_scope"] = "full"

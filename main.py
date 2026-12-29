@@ -4,6 +4,8 @@
     python main.py --snip --delay 5   the same, after a five-second countdown
     python main.py --record  record a video clip of an area (again: stop it)
     python main.py --again   snip the same area as last time
+    python main.py --scroll  a scrolling snip: a long page as one picture
+                             (again: finish it)
     python main.py --snip    start and take a snip straight away, or hand the
                              request to the copy that is already running
     python main.py --tray    start quietly in the tray, without the window;
@@ -393,7 +395,9 @@ def main() -> int:
     want_record = "--record" in sys.argv[1:] and not (want_snip or want_note or want_output)
     # 1.5.0: --again takes the last area again. A copy only starting now has none.
     want_again = "--again" in sys.argv[1:] and not (want_snip or want_note or want_output or want_record)
-    quiet = not (want_snip or want_note or want_output or want_record or want_again) and started_at_login(
+    want_scroll = "--scroll" in sys.argv[1:] and not (want_snip or want_note or want_output or want_record
+                                                      or want_again)
+    quiet = not (want_snip or want_note or want_output or want_record or want_again or want_scroll) and started_at_login(
         sys.argv[1:], _launch_shortcut(), _seconds_since_logon()
     )
     delay = countdown.parse_delay(sys.argv[1:]) if want_snip else 0
@@ -402,6 +406,7 @@ def main() -> int:
                     if arg.startswith("--snip-to-") and arg[len("--snip-to-"):].isdigit()), "")
     request = (f"snipto:{snip_to}".encode() if snip_to and not (want_snip or want_note or want_output or want_record)
                else b"output" if want_output else b"record" if want_record else b"again" if want_again
+               else b"scroll" if want_scroll
                else request_for(want_snip, want_note, quiet, delay))
     _set_dpi_awareness()
     _opt_out_of_restart_apps()
@@ -513,6 +518,8 @@ def main() -> int:
                 QTimer.singleShot(0, shadow.request_record)
             elif payload.startswith(b"again"):
                 QTimer.singleShot(0, shadow.request_snip_again)
+            elif payload.startswith(b"scroll"):
+                QTimer.singleShot(0, shadow.request_scroll_snip)
             elif payload.startswith(b"session:"):
                 # A terminal recorded with --capture has ended (0.23.0).
                 raw_path, _, name = payload[8:].decode("utf-8", "replace").partition("\n")
@@ -542,6 +549,8 @@ def main() -> int:
         QTimer.singleShot(200, shadow.request_record)
     elif want_again:
         QTimer.singleShot(200, shadow.request_snip_again)
+    elif want_scroll:
+        QTimer.singleShot(200, shadow.request_scroll_snip)
     elif snip_to:
         QTimer.singleShot(200, lambda: shadow.request_snip_to(snip_to))
     elif not quiet:

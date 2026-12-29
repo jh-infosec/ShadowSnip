@@ -83,6 +83,7 @@ GitHub has a download for each:
 | Platform | Download | Install |
 | --- | --- | --- |
 | Windows | `ShadowSnip-<version>-windows.exe` | Run it. No installer, no Python needed. |
+| Windows, opens faster | `ShadowSnip-<version>-windows-folder.zip` | The same program, not packed into one file (1.6.0). Unpack it somewhere it can stay and run `ShadowSnip.exe`. Keep it together with `ShadowSnip-files` |
 | Kali, Debian, Ubuntu | `shadowsnip_<version>_amd64.deb` | `sudo apt install ./shadowsnip_<version>_amd64.deb`, then `shadowsnip` (0.20.0), or the apt repository below |
 | Any Linux | `ShadowSnip-<version>-x86_64.AppImage` | `chmod +x` it and run it. Nothing to install (0.24.0) |
 | Other Linux | `ShadowSnip-<version>-linux.tar.gz` | Unpack it and run `./install.sh` (add `--autostart` to start in the tray at login) |
@@ -299,6 +300,7 @@ at the top while an encrypted lab is running.
 | Draw any shape (Freeform) | drag around it; what is outside is filled white |
 | Two snips side by side (1.4.0) | `X` or **x \| y** on the bar, then the left one and the right one; `C` between the two gives the screen back first |
 | The same area again (1.5.0) | `Ctrl+Alt+S`, or **Tools > Snip the same area again** |
+| A long page as one picture (1.6.0) | **Tools > Scrolling snip**, or **More**: drag over the part that scrolls, scroll it, **Done** |
 | Keep a snip on top of other windows (1.5.0) | Right-click it, **Pin on top** |
 | Grab the whole screen under the cursor | `F` or `Space`, or **Full screen** on the bar |
 | Cancel | `Esc` or right mouse button |
@@ -514,6 +516,32 @@ screen to drag on. Use it for a terminal that stays in one place, or the same
 panel before and after a change. It works for any kind of snip, and it can be
 the second half of an **x | y**. The area is forgotten when ShadowSnip closes.
 Change the keys under **Settings > Snipping**.
+
+### Scrolling snips
+
+New in 1.6.0. For a page, a log or a terminal's output that does not fit on
+the screen. Choose **Scrolling snip (a long page)** under **Tools** in the tray
+menu or under **More**, or run `shadowsnip --scroll`, then:
+
+1. Drag over the part that scrolls. Leave out what does not move, if you can.
+2. Scroll down with the wheel or the keys, at an easy pace. The bar shows how
+   long the picture is so far.
+3. Press **Done**, or the snip hotkey. **Cancel** keeps nothing.
+
+It is copied, numbered and filed like any other snip, and the lab's record says
+it was joined from several looks. ShadowSnip only watches: it never scrolls or
+types for you, so it works in a VM or a remote desktop too.
+
+- **Too fast: scroll back a little** means it lost the thread. Nothing wrong
+  has been joined; scroll back to where it still knows the page and go on.
+- A header, sidebar or status line that stands still is in the picture once.
+- Scrolling up works as well, even past where you started.
+- What moves by itself (a video, an animation) is as it was when it was last
+  on screen.
+- It stops at 16,000 pixels high, or 24 million pixels in all.
+- Lines that are all the same (a screen full of `y`) give it nothing to go by,
+  so their number can come out wrong.
+- On Wayland the desktop asks to share the screen first, as for a clip.
 
 ### Pinning a snip on top
 
@@ -1108,6 +1136,8 @@ and remembers both for next time:
 | Word document (`.docx`) | Real Word headings, the findings summary as a table with coloured severities, finding blocks, the images embedded and scaled to the page, command output in a monospace block. Ready to edit or to paste into a client template |
 | PDF (`.pdf`) | A4 pages with the lab's name and "Page n of m" at the foot, real text you can search and copy, snips at full resolution scaled to the page and never split across pages |
 
+| SysReptor (`.tar.gz`, 1.6.0) | Notes and findings to import into a [SysReptor](https://docs.sysreptor.com) project. See below |
+
 | What goes in | |
 | --- | --- |
 | The whole lab | Everything in `lab.md`: findings summary, then the sections in report order |
@@ -1116,6 +1146,21 @@ and remembers both for next time:
 The default name is `<lab>-report.<format>` (or `<lab>-findings.<format>`) in
 the lab folder. The Word export needs `python-docx` (`pip install -r
 requirements.txt`); the release builds include it. The PDF needs nothing extra.
+
+#### SysReptor
+
+New in 1.6.0. SysReptor is a free reporting tool with templates for Hack The
+Box and OffSec exams. The export only writes files, which you import there; it
+sends nothing, and ShadowSnip needs no account or token.
+
+| File | In SysReptor |
+| --- | --- |
+| `<lab>-sysreptor.tar.gz` | **Notes > Import**: the lab as a tree of notes, a note for each section, with the snips, output and findings in them |
+| `<lab>-sysreptor-findings.tar.gz` | **Import** in the findings list: each finding filled in (title, CVSS, summary, impact, recommendation, affected host) with its evidence as the description. Written when the lab has findings |
+
+SysReptor added importing findings at the end of 2026. If yours does not have
+it yet, copy them over from the notes. A field the template does not have is
+left out: CJCA, for one, has only a title and a severity.
 
 #### Cover page and contents
 

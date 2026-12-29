@@ -14,6 +14,7 @@ in capture order. Nothing else about the pipeline changes.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 import threading
@@ -325,6 +326,9 @@ class ShadowSnipApp(QObject):
         self.action_again = QAction("Snip the same area again", self)
         self.action_again.triggered.connect(self.request_snip_again)
         self.action_again.setEnabled(False)
+        # 1.6.0: a long page or a terminal's output as one picture.
+        self.action_scroll = QAction("Scrolling snip (a long page)", self)
+        self.action_scroll.triggered.connect(self.request_scroll_snip)
         self.action_pin = QAction("Pin this snip on top", self)
         self.action_pin.triggered.connect(self.pin_current)
         self.action_unpin = QAction("Close all pinned snips", self)
@@ -391,7 +395,7 @@ class ShadowSnipApp(QObject):
                                   self.action_hello, self.action_remote_dir])
 
         self.tools_menu = QMenu("Tools", menu)
-        self.tools_menu.addActions([self.action_again, self.action_pair_snip])
+        self.tools_menu.addActions([self.action_again, self.action_scroll, self.action_pair_snip])
         self.tools_menu.addMenu(self.delay_menu)
         self.tools_menu.addActions([self.action_pin, self.action_pins_click, self.action_unpin, self.action_folder])
         self.tools_menu.addSeparator()
@@ -459,7 +463,8 @@ class ShadowSnipApp(QObject):
         self.action_copy_again.triggered.connect(window.copy_image)
         delays = window.btn_delay.menu()   # the window's own, so it is drawn like the rest
         delays.setTitle("Snip after a delay")
-        more.addActions([self.action_copy_again, self.action_pin, self.action_again, self.action_pair_snip])
+        more.addActions([self.action_copy_again, self.action_pin, self.action_again, self.action_scroll,
+                         self.action_pair_snip])
         more.addMenu(delays)
         more.addActions([self.action_record, self.action_folder, self.action_list])
         more.addSeparator()
@@ -941,7 +946,12 @@ class ShadowSnipApp(QObject):
         # the edit was made there, else the preview window's own.
         if doc is None:
             doc = self.preview.canvas.doc
-        result = imageops.process(image, self.cfg)
+        cfg = self.cfg
+        limit = int(cfg.get("max_dimension", 0) or 0)
+        if limit and self._made_of.startswith("a scrolling"):
+            # "At most this big" is about the width here: 1920 high, ten screens are unreadable.
+            cfg = {**cfg, "max_dimension": round(limit * max(1.0, image.height() / image.width()))}
+        result = imageops.process(image, cfg)
         self._last_png = result.png
         self._last_image = result.image
         self._last_disk = (result.disk.data, result.disk.ext)
@@ -2099,6 +2109,7 @@ class ShadowSnipApp(QObject):
             "html": "Web page, images inside (*.html)",
             "docx": "Word document (*.docx)",
             "pdf": "PDF (*.pdf)",
+            "sysreptor": "To import into SysReptor (*.tar.gz)",
         }[fmt]
         chosen, _selected = QFileDialog.getSaveFileName(
             self._dialog_parent(), "Export report",
@@ -2107,7 +2118,11 @@ class ShadowSnipApp(QObject):
         if not chosen:
             return
         path = Path(chosen)
-        if path.suffix.lower() != f".{fmt}":
+        if fmt in report.ENDINGS:
+            ending = report.ENDINGS[fmt]
+            if not path.name.lower().endswith(ending):
+                path = path.with_name(re.sub(r"\.(tar|t?gz)$", "", path.name, flags=re.I) + ending)
+        elif path.suffix.lower() != f".{fmt}":
             path = path.with_name(path.name + f".{fmt}") if path.suffix else path.with_suffix(f".{fmt}")
         options = dialog.options() if hasattr(dialog, "options") else {}
         if options.get("integrity") and self.cfg.get("custody_timestamp"):
@@ -2124,10 +2139,33 @@ class ShadowSnipApp(QObject):
         self.preview.set_status(f"Report exported to {written}" + (
             f" ({self._stamp_note})" if getattr(self, "_stamp_note", "") else ""))
         self._stamp_note = ""
+        if fmt == "sysreptor":
+            self._explain_sysreptor(written, scope)
+            return
         try:
             storage.open_file(written)
         except OSError:
             pass
+
+    def _explain_sysreptor(self, written: Path, scope: str) -> None:
+        """Where the files go: an archive has nothing to open and look at (1.6.0)."""
+        import sysreptor
+
+        other = sysreptor.findings_path(written)
+        text = f"In SysReptor, open your project, then Notes, Import, and pick:\n{written.name}"
+        if lab.findings(self.cfg):
+            text += (f"\n\nThe findings are also in a file of their own:\n{other.name}\n"
+                     "Import that one in the findings list. SysReptor added that at the end of 2026: "
+                     "if yours has no import there yet, copy them over from the notes.")
+        box = QMessageBox(QMessageBox.Icon.Information, "Exported for SysReptor", text, parent=self._dialog_parent())
+        show = box.addButton("Show the files", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is show:
+            try:
+                storage.reveal(written)
+            except OSError:
+                pass
 
     # -- terminal capture (0.23.0) -------------------------------------------------------------
     def _sessions_folder(self) -> Path | None:
@@ -2786,6 +2824,9 @@ class ShadowSnipApp(QObject):
             self._route_folder = ""     # the snip did not start
 
     def request_snip(self) -> None:
+        if getattr(self, "scroller", None) is not None:
+            self.scroller.done()        # the snip hotkey finishes a scrolling snip
+            return
         if getattr(self, "recorder", None) is not None:
             # A snip now would put its overlay into the clip.
             self.toast.show_message("Recording a clip: stop it first (\u25a0 Stop, or the clip hotkey).")
@@ -3472,6 +3513,56 @@ class ShadowSnipApp(QObject):
     def _refresh_again(self) -> None:
         self.action_again.setEnabled(self._last_area is not None)
 
+    # -- scrolling snips (1.6.0) ----------------------------------------------
+    scroller = None        # scrollsnip.ScrollSnip, while one is being taken
+    _purpose = "snip"      # what the area being picked is for: "snip", "record" or "scroll"
+
+    def request_scroll_snip(self) -> None:
+        """Pick the part that scrolls, scroll it, and it becomes one long picture."""
+        if self.scroller is not None:
+            self.scroller.done()
+            return
+        if self.busy:
+            return
+        if self._pair_left is not None:
+            self.toast.show_message("Finish the x | y snip first, or cancel it with its X.")
+            return
+        self.cancel_delayed_snip()
+        self._purpose = "scroll"
+        self.request_snip()
+        if not self.busy:           # refused (a dialog open)
+            self._purpose = "snip"
+
+    def _start_scrolling(self, rect: QRect) -> None:
+        # Still busy: nothing else can start until it is done or cancelled.
+        import scrollsnip
+
+        try:
+            self.scroller = scrollsnip.ScrollSnip(rect, self)
+            self.scroller.finished.connect(self._scrolled)
+            self.scroller.cancelled.connect(self._scroll_cancelled)
+            self.scroller.start()
+        except Exception as exc:  # noqa: BLE001 - `busy` must never stay set
+            self._scroll_cancelled(f"The scrolling snip could not start: {exc}")
+
+    def _scrolled(self, image) -> None:
+        scroller, self.scroller = self.scroller, None
+        looks = scroller.stitcher.looks
+        if looks > 1:
+            self._made_of = f"a scrolling snip: {looks} looks at one area, joined into one picture"
+        self._take(image, scroller.area)
+        if scroller.note:
+            self.preview.set_status(scroller.note)
+        scroller.deleteLater()
+
+    def _scroll_cancelled(self, why: str) -> None:
+        scroller, self.scroller = self.scroller, None
+        if scroller is not None:
+            scroller.deleteLater()
+        self._on_cancelled()
+        if why:
+            self._warn(why)
+
     # -- pinned snips (1.5.0) --------------------------------------------------
     def _pin(self, image, name: str) -> None:
         if self.pins is None:
@@ -3589,6 +3680,12 @@ class ShadowSnipApp(QObject):
             self._grabs = []
             self._start_recording(rect)
             return
+        if getattr(self, "_purpose", "snip") == "scroll":
+            self._purpose = "snip"
+            self.controller = None
+            self._grabs = []
+            self._start_scrolling(rect)
+            return
         controller, self.controller = self.controller, None
         image = None
         try:
@@ -3619,7 +3716,12 @@ class ShadowSnipApp(QObject):
             self.autocopy.resume()
 
     def _handle_snip(self, image) -> None:
-        result = imageops.process(image, self.cfg)
+        cfg = self.cfg
+        limit = int(cfg.get("max_dimension", 0) or 0)
+        if limit and self._made_of.startswith("a scrolling"):
+            # "At most this big" is about the width here: 1920 high, ten screens are unreadable.
+            cfg = {**cfg, "max_dimension": round(limit * max(1.0, image.height() / image.width()))}
+        result = imageops.process(image, cfg)
         self._last_png = result.png
         self._last_image = result.image
         self._last_disk = (result.disk.data, result.disk.ext)
@@ -4236,6 +4338,8 @@ class ShadowSnipApp(QObject):
         """What closing right now would lose, in a few words, or ""."""
         if getattr(self, "recorder", None) is not None:
             return "a clip is being recorded"
+        if self.scroller is not None:
+            return "a scrolling snip is being taken"
         if self.busy:
             return "a snip is being taken"
         if self._pair_left is not None:

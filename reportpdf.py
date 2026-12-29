@@ -71,6 +71,8 @@ BASE_PT = 10
 # Images wider than this are downscaled before going in, to keep the file a
 # sensible size; they are drawn at most page width anyway.
 MAX_IMAGE_PX = 2000
+# Kept free on a page for the caption of a picture as high as the page (1.6.0).
+CAPTION_PX = 40
 
 _INK = "#1d1d22"
 _DIM = "#5c5c66"
@@ -103,6 +105,23 @@ class _Builder:
     def add(self, markup: str) -> None:
         self.parts.append(markup)
 
+    def images(self, path: str) -> list[str]:
+        """The markup for a picture, in pieces when it is too high for a page (1.6.0). Empty: not read."""
+        import vault
+
+        picture = vault.load_image(path)
+        if picture.isNull():
+            return []
+        room = self.doc.pageSize().height() - CAPTION_PX
+        highest = int(room * max(1.0, picture.width() / self.text_width))
+        if room < 200 or picture.height() <= highest:
+            return [self._put(picture, MAX_IMAGE_PX)]
+        import imageops
+        import tallpic
+
+        return [self._put(picture.copy(0, top, picture.width(), bottom - top), MAX_IMAGE_PX)
+                for top, bottom in tallpic.cuts(imageops.qimage_to_pil(picture), highest)]
+
     def image(self, path: str, most: int = MAX_IMAGE_PX) -> str | None:
         """Register the picture with the document; the markup to show it, or None.
 
@@ -111,8 +130,9 @@ class _Builder:
         import vault
 
         picture = vault.load_image(path)
-        if picture.isNull():
-            return None
+        return None if picture.isNull() else self._put(picture, most)
+
+    def _put(self, picture, most: int) -> str:
         if picture.width() > most:
             picture = picture.scaledToWidth(most, Qt.TransformationMode.SmoothTransformation)
         self._images += 1
@@ -200,8 +220,11 @@ def build(data: dict, document: QTextDocument, text_width: int, title: bool = Tr
                     f'<td style="padding:8px 12px; border:1px solid {_RULE};">{"".join(body)}</td></tr></table>')
         elif kind == "snip":
             url = report.linked(data, block)
-            picture = (out.image(block["path"], most=report.THUMB_PX if url else MAX_IMAGE_PX)
-                       if block["path"] else None)
+            picture = None
+            if block["path"]:
+                shown = [out.image(block["path"], most=report.THUMB_PX)] if url else out.images(block["path"])
+                shown = [one for one in shown if one]
+                picture = '</p><p style="margin-top:4px; margin-bottom:0;">'.join(shown) or None
             if picture is None:
                 out.add(f'<p style="color:#b00020;"><i>Snip {_esc(block["label"])}: {report.MISSING}</i></p>')
                 continue

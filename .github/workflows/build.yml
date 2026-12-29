@@ -5,6 +5,7 @@
 # tags the commit and publishes the release:
 #
 #   ShadowSnip-<tag>-windows.exe
+#   ShadowSnip-<tag>-windows-folder.zip (the same, not packed into one file: opens sooner, 1.6.0)
 #   ShadowSnip-<tag>-x86_64.AppImage (any Linux, 0.24.0: build_appimage.sh)
 #   ShadowSnip-<tag>-linux.tar.gz    (binary, install.sh, icon, README)
 #   shadowsnip_<version>_amd64.deb   (Kali / Debian / Ubuntu, 0.20.0: build_deb.sh)
@@ -125,7 +126,10 @@ jobs:
         run: python make_icon.py
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        run: pyinstaller ShadowSnip.spec
+        shell: bash
+        run: |
+          pyinstaller ShadowSnip.spec
+          SHADOWSNIP_FOLDER=1 pyinstaller --distpath dist/folder ShadowSnip.spec
       - name: Build (Linux)
         # Inside Ubuntu 22.04, so it starts on older systems too: see
         # build_linux.sh.
@@ -137,6 +141,8 @@ jobs:
         run: |
           mkdir out
           cp dist/ShadowSnip.exe "out/ShadowSnip-${TAG}-windows.exe"
+          cp README.md LICENSE dist/folder/ShadowSnip/
+          (cd dist/folder && 7z a -tzip -mx=9 "../../out/ShadowSnip-${TAG}-windows-folder.zip" ShadowSnip > /dev/null)
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -145,7 +151,7 @@ jobs:
           cp dist/ShadowSnip install.sh shadowsnip.png README.md "pkg/$name/"
           chmod +x "pkg/$name/ShadowSnip" "pkg/$name/install.sh"
           tar -C pkg -czf "out/$name.tar.gz" "$name"
-          bash build_deb.sh dist/ShadowSnip "${TAG}" out
+          bash build_deb.sh dist/folder/ShadowSnip "${TAG}" out
           bash build_appimage.sh dist/ShadowSnip "${TAG}" out
       - uses: actions/upload-artifact@v7
         with:

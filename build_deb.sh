@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Builds the Kali / Debian / Ubuntu package from a release build (0.20.0).
 #
-#   bash build_deb.sh dist/ShadowSnip 0.20.0 out/
+#   bash build_deb.sh dist/folder/ShadowSnip 0.20.0 out/
 #
 # makes out/shadowsnip_0.20.0_amd64.deb, which installs:
 #
-#   /opt/shadowsnip/ShadowSnip                       the program (PyInstaller, one file)
+#   /opt/shadowsnip/ShadowSnip                       the program (PyInstaller)
+#   /opt/shadowsnip/ShadowSnip-files/                what it needs, unpacked (1.6.0), so it
+#                                                    opens sooner. A one-file build has none
 #   /opt/shadowsnip/gio-modules/                     empty: see install.sh on GIO modules
 #   /usr/bin/shadowsnip                              the command, the same launcher install.sh writes
 #   /usr/share/applications/shadowsnip.desktop       the applications menu entry
@@ -21,13 +23,19 @@
 
 set -euo pipefail
 
-binary="${1:?usage: build_deb.sh <ShadowSnip binary> <version> <output folder>}"
+binary="${1:?usage: build_deb.sh <ShadowSnip folder or binary> <version> <output folder>}"
 version="${2:?version, e.g. 0.20.0}"
 out="${3:?output folder}"
 version="${version#v}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-[[ -x "$binary" ]] || { echo "Not an executable: $binary" >&2; exit 1; }
+files=""
+if [[ -d "$binary" ]]; then
+  files="$binary/ShadowSnip-files"
+  binary="$binary/ShadowSnip"
+  [[ -d "$files" ]] || { echo "Not a folder build: no $files" >&2; exit 1; }
+fi
+[[ -x "$binary" && -f "$binary" ]] || { echo "Not an executable: $binary" >&2; exit 1; }
 [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "Not a version: $version" >&2; exit 1; }
 
 root="$(mktemp -d)"
@@ -38,6 +46,10 @@ install -d "$root/DEBIAN" "$root/opt/shadowsnip/gio-modules" "$root/usr/bin" \
   "$root/usr/share/applications" "$root/usr/share/icons/hicolor/256x256/apps" \
   "$root/usr/share/doc/shadowsnip"
 install -m 755 "$binary" "$root/opt/shadowsnip/ShadowSnip"
+if [[ -n "$files" ]]; then
+  cp -a "$files" "$root/opt/shadowsnip/ShadowSnip-files"
+  chmod -R u+rwX,go+rX,go-w "$root/opt/shadowsnip/ShadowSnip-files"
+fi
 install -m 644 "$here/shadowsnip.png" "$root/usr/share/icons/hicolor/256x256/apps/shadowsnip.png"
 install -m 644 "$here/README.md" "$root/usr/share/doc/shadowsnip/README.md"
 install -m 644 "$here/LICENSE" "$root/usr/share/doc/shadowsnip/LICENSE"

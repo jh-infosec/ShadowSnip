@@ -17,14 +17,13 @@ empty windows and Undo after a removal. Still to do:
 
 ## Next
 
-From looking at what other tools do well (28 December 2026). 1.5.0 has the
-first three: the same area again, pins and the report check.
+From looking at what other tools do well (28 December 2026): all six are in,
+in 1.5.0 and 1.6.0. What is left is trying them for real.
 
-- [ ] Export to SysReptor, which has Hack The Box templates for CPTS and CJCA.
-      Its import has to be tried with a real account first.
-- [ ] A folder version that opens faster: the single .exe unpacks itself on
-      every start.
-- [ ] Scrolling snips: a long page or a terminal's output as one picture.
+- [ ] Import an export into SysReptor with a real account, both files, and see
+      the report come out. Its import code has been run here, not its website.
+- [ ] A scrolling snip in Burp Suite, VS Code, Windows Terminal and a remote
+      desktop, and on a screen at 125% or 150%.
 
 Left out on purpose, to keep it light: a photo editor, cloud storage, and
 more AI than the local caption suggestions.

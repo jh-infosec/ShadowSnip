@@ -43,6 +43,11 @@ If the build fails, the one you have is left alone. A ShadowSnip built this way
 also shows a popup when a newer version lands in the folder, which runs the
 same file with one click.
 
+Since 1.6.0 this makes the folder version: `dist\ShadowSnip.exe` with
+`dist\ShadowSnip-files` beside it. The two belong together. It opens sooner,
+because the single file unpacks itself at every start; it takes about 300 MB on
+the disk instead of 100.
+
 By hand:
 
 ```powershell
@@ -52,7 +57,8 @@ pyinstaller ShadowSnip.spec
 ```
 
 The result is `dist\ShadowSnip.exe`. The `.spec` sets no console and embeds
-`shadowsnip.ico`, so there is nothing more to pass.
+`shadowsnip.ico`, so there is nothing more to pass. For the folder version, set
+`$env:SHADOWSNIP_FOLDER = "1"` first; it is then in `dist\ShadowSnip\`.
 
 To run it at login: right-click `ShadowSnip.exe`, **Create shortcut**, then
 move the shortcut into `shell:startup` as above. A shortcut rather than the
@@ -112,8 +118,11 @@ folder set), a menu entry and the icon. Start at sign-in stays a per-user
 choice in Settings. To build one yourself from a PyInstaller build:
 
 ```bash
-bash build_deb.sh dist/ShadowSnip 0.20.0 out/
+SHADOWSNIP_FOLDER=1 pyinstaller --distpath dist/folder ShadowSnip.spec
+bash build_deb.sh dist/folder/ShadowSnip 1.6.0 out/
 ```
+
+A one-file `dist/ShadowSnip` works too, and opens a little slower.
 
 ## The AppImage (0.24.0)
 
@@ -249,5 +258,5 @@ clipboard writer and the mouse hook are still tested by using the application.
 - `make_icon.py` only needs running when the icon changes; the `.ico` can be
   committed so a fresh clone can build without it.
 - If antivirus flags the exe, that is the copy-on-select mouse hook plus
-  PyInstaller's bootloader, a common false-positive combination. Building
-  without `--onefile` (a `dist\ShadowSnip\` folder instead) often avoids it.
+  PyInstaller's bootloader, a common false-positive combination. The folder
+  version often avoids it.
