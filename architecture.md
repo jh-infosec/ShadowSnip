@@ -1691,7 +1691,8 @@ once in both looks vote for a distance, and the leading few are held against
 all that changed. It must explain nearly all of it, and much better than the
 next one. A wrong join is worse than none: a look that fits nothing is let go
 and the next is held against the last good one, so scrolling back always
-recovers. Tried on 611 pairs of unrelated screens it joined none.
+recovers. Where every row is like the next (bars in a chart), eight rows are
+hashed together and more has to fit (1.6.1).
 
 Each look is written over the body from its place in the page, so the newest
 drawing wins. `still_ends` leaves out rows that stood still, going by what each

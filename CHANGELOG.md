@@ -1,6 +1,24 @@
 # Changelog
 
-## Latest: 1.6.0
+## Latest: 1.6.1
+
+Scrolling snips, a SysReptor export and a faster start, now published.
+1.6.0 had all of this but never got its downloads: one of its tests needed
+fonts, and GitHub's Windows machine has none.
+
+- **Scrolling snip** (under **Tools** or **More**): a long page or a
+  terminal's output as one picture.
+- **Export to SysReptor**: your lab as notes and findings to import there.
+- **Opens faster**, and long pictures are cut between lines in reports.
+
+New since 1.6.0:
+
+- A scrolling snip of something with no text in it, such as a bar chart, is
+  joined too. Before, the bar kept saying it was too fast.
+- A sidebar with a lot in it no longer has its last lines repeated at the
+  bottom of the picture.
+
+## 1.6.0
 
 Scrolling snips, an export for SysReptor, and a faster start. Each part is
 loaded the first time it is used, and nothing new runs in the background.

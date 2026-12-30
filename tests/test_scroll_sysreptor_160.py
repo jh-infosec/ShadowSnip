@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from PySide6.QtCore import QObject, QRect, QSize, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPixmap, QTextDocument
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QTextDocument
 from PySide6.QtWidgets import QApplication
 
 import app as app_mod
@@ -42,20 +42,20 @@ def qapp():
 
 
 # -- a page to scroll -----------------------------------------------------------------
-def page(width=700, height=4000, seed=3, left=200, dark=True) -> np.ndarray:
+def page(width=700, height=4000, seed=3, left=200, dark=True, text=True) -> np.ndarray:
     pick = random.Random(seed)
     image = QImage(width, height, QImage.Format.Format_RGB32)
     image.fill(QColor("#101014" if dark else "#ffffff"))
     painter = QPainter(image)
-    font = QFont()
-    font.setPixelSize(13)
-    painter.setFont(font)
-    painter.setPen(QColor("#dddddd" if dark else "#222222"))
+    ink = QColor("#dddddd" if dark else "#222222")
     for y in range(18, height, 18):
         if pick.random() < 0.8:
-            # Blocks as well as text, for a machine that has no fonts.
             painter.fillRect(left + 300, y - 9, pick.randint(5, 150), 7, QColor("#77aa99"))
-            painter.drawText(left, y, f"{pick.randint(1, 65535)}/tcp  {pick.choice(['open', 'closed'])}  {y}")
+            if text:
+                # Drawn by hand: GitHub's Windows machine has no fonts (1.6.1).
+                for x in range(left, left + 9 * pick.randint(6, 20), 9):
+                    for row in range(9):
+                        painter.fillRect(x + pick.randint(0, 4), y - 9 + row, pick.randint(1, 3), 1, ink)
     painter.end()
     return scrollsnip.pixels(image).copy()
 
@@ -125,8 +125,18 @@ def test_too_fast_is_never_joined_and_scrolling_back_carries_on(rows):
     assert stitcher.lost == 0 and np.array_equal(stitcher.result(), look(rows, 0, 600))
 
 
-def test_unrelated_screens_are_not_joined(rows):
-    other = page(seed=99)
+def test_a_page_of_flat_bars_is_joined_too():
+    """Every row of a bar is like the next, so no single row is found just once (1.6.1)."""
+    bars = page(text=False)
+    stitcher = scrollsnip.Stitcher(look(bars, 100, **HEAD))
+    for at in range(154, 1200, 54):
+        assert stitcher.add(look(bars, at, **HEAD)) == "added"
+    assert np.array_equal(stitcher.result(), look(bars, 100, at + 300, **HEAD))
+
+
+@pytest.mark.parametrize("text", [True, False])
+def test_unrelated_screens_are_not_joined(rows, text):
+    rows, other = page(text=text), page(seed=99, text=text)
     pick = random.Random(5)
     for _ in range(40):
         a = scrollsnip.bands_of(look(rows, pick.randint(0, 3500)))

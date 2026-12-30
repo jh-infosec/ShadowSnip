@@ -11,8 +11,8 @@ remote desktop.
 Every row of pixels is cut into bands, and each band is summed up as one
 number. A number found exactly once in both looks says "this moved from there
 to here", and the distance most of them agree on is the answer. Rows that
-repeat (blank lines, rules) have no say, so they cannot mislead it, and
-neither can the parts that stand still: a header, a sidebar, a scroll bar, a
+repeat (blank lines, rules) have no say, so they cannot mislead it (where all
+of them do, as in a bar chart, a few rows are taken together), and neither can the parts that stand still: a header, a sidebar, a scroll bar, a
 blinking cursor.
 
 Text drawn halfway between two pixels, in the middle of a smooth scroll,
@@ -51,6 +51,7 @@ BANDS = 24
 NEEDED = 12                 # bands that must fit a distance, and did not before
 SIDEBAR = 40                # columns: narrower is a margin
 OPINION = 0.07               # of a row's bands
+RUN = 8                     # rows taken together where single ones repeat
 GUESSES = 6                 # distances looked into, those most rows speak for
 
 _WEIGHTS: dict[int, np.ndarray] = {}
@@ -83,6 +84,23 @@ def bands_of(rows: np.ndarray) -> np.ndarray:
 
 def shift(before: np.ndarray, after: np.ndarray) -> int:
     """How many rows the page moved up between two looks (down is negative); 0 if it cannot tell."""
+    return _shift(before, after) or _shift(_runs(before), _runs(after), NEEDED * RUN)
+
+
+def _runs(bands: np.ndarray) -> np.ndarray:
+    """Each row together with the next few (1.6.1).
+
+    A bar in a chart is many rows alike, so none of them is found just once.
+    With what comes after it, the row where the bar ends is.
+    """
+    out = bands.copy()
+    for step in range(1, RUN):
+        out[:-step] += bands[step:] * np.uint64(2 * step * 0x9E3779B1 + 1)
+    out[-RUN:] = 0          # nothing after these to tell them by
+    return out
+
+
+def _shift(before: np.ndarray, after: np.ndarray, needed: int = NEEDED) -> int:
     height = len(before)
     stood = before == after
     live = np.flatnonzero(stood.mean(axis=0) < 0.98)        # a sidebar that stands still has no say
@@ -126,7 +144,7 @@ def shift(before: np.ndarray, after: np.ndarray) -> int:
         return 0
     found.sort(reverse=True)
     fitting, asked, move = found[0]
-    if fitting < NEEDED or fitting < 0.8 * asked or (len(found) > 1 and fitting < 1.5 * found[1][0]):
+    if fitting < needed or fitting < 0.8 * asked or (len(found) > 1 and fitting < 1.5 * found[1][0]):
         return 0
     return move
 
@@ -161,6 +179,8 @@ def rough(before: np.ndarray, after: np.ndarray) -> int:
 def still_ends(before: np.ndarray, after: np.ndarray, move: int) -> tuple[int, int]:
     """How many rows at the top and at the bottom stood still while the rest moved."""
     height, far = len(before), abs(move)
+    live = (before == after).mean(axis=0) < 0.98        # nor has a sidebar a say here
+    before, after = before[:, live], after[:, live]
     stood = (before == after).mean(axis=1)
     first, second = (after, before) if move > 0 else (before, after)
     fits = (first[:height - far] == second[far:]).mean(axis=1)
