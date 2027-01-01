@@ -193,6 +193,30 @@ def test_gif_export_from_a_recorded_clip(tmp_path):
     assert gif.size[0] <= clips.GIF_MAX_WIDTH
 
 
+def test_a_clip_too_quick_for_a_busy_pc_is_read_again_at_normal_speed(monkeypatch):
+    """GitHub's Windows machine got no picture at all out of a 1.5 second clip once (1.6.2)."""
+    tried = []
+
+    def play(_video, speed, *_rest):
+        tried.append(speed)
+        return [("picture", 100)] if speed == 1.0 else []
+
+    monkeypatch.setattr(clips, "_play_through", play)
+    assert clips.frames_of(Path("a.mp4")) == [("picture", 100)] and tried == [8.0, 1.0]
+    tried.clear()
+    monkeypatch.setattr(clips, "_play_through", lambda _video, speed, *_rest: tried.append(speed) or [("p", 1)])
+    clips.frames_of(Path("a.mp4"))
+    assert tried == [8.0]               # the usual case is as quick as it was
+
+
+@pytest.mark.parametrize("speed", clips.GIF_SPEEDS)
+def test_a_clip_can_be_read_at_either_speed(tmp_path, speed):
+    _rec, done = _record(tmp_path)
+    frames = clips._play_through(Path(done[0][1]), speed, 10, 60, 800, None)
+    if speed == 1.0:
+        assert len(frames) >= 3
+
+
 # -- filed like snips ---------------------------------------------------------------------------
 @pytest.fixture
 def cfg(tmp_path):

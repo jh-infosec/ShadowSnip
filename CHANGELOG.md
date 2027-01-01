@@ -1,10 +1,10 @@
 # Changelog
 
-## Latest: 1.6.1
+## Latest: 1.6.2
 
-Scrolling snips, a SysReptor export and a faster start, now published.
-1.6.0 had all of this but never got its downloads: one of its tests needed
-fonts, and GitHub's Windows machine has none.
+Scrolling snips, a SysReptor export, a faster start and steadier GIFs.
+1.6.0 and 1.6.1 had most of this but never got their downloads: GitHub's
+checks stopped both.
 
 - **Scrolling snip** (under **Tools** or **More**): a long page or a
   terminal's output as one picture.
@@ -13,10 +13,17 @@ fonts, and GitHub's Windows machine has none.
 
 New since 1.6.0:
 
+- Saving a short clip as a GIF on a busy or slow PC no longer fails with "No
+  pictures could be read". It tries again at normal speed.
 - A scrolling snip of something with no text in it, such as a bar chart, is
   joined too. Before, the bar kept saying it was too fast.
 - A sidebar with a lot in it no longer has its last lines repeated at the
   bottom of the picture.
+
+## 1.6.1
+
+The changes above for charts and sidebars. Never published:
+a test of GIFs failed on GitHub's Windows machine.
 
 ## 1.6.0
 

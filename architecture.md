@@ -280,7 +280,7 @@ special case; the few places that act differently (play, copy, Save as GIF,
 remove, history pruning) ask `clips.clip_for(path)` for the video beside an
 image. Copying a clip puts a file on the clipboard (CF_HDROP through pywin32
 on Windows, a uri-list through Qt elsewhere). GIF export plays the clip muted
-at 8x into a `QVideoSink` and keeps a frame every 100 ms of the clip's own
+at 8x (and again at 1x if that gave nothing, 1.6.2) into a `QVideoSink` and keeps a frame every 100 ms of the clip's own
 clock.
 
 The frame input is created without a frame format: PySide6 6.11 refuses

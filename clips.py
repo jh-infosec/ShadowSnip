@@ -31,6 +31,10 @@ GIF_MAX_SECONDS = 60
 # Reading a clip gives up after this long with no new picture (ms): an empty
 # or damaged clip must not hold the window for half a minute.
 GIF_IDLE_MS = 6000
+# How many times normal speed it is played at to read its pictures. A busy PC
+# can be too slow to show a single one of a short clip at the first, so a try
+# that gives nothing is followed by one at the next (1.6.2).
+GIF_SPEEDS = (8.0, 1.0)
 
 
 def clip_for(image_path) -> Path | None:
@@ -217,6 +221,16 @@ def frames_of(video: Path, fps: int = GIF_FPS, max_seconds: int = GIF_MAX_SECOND
     a frame is kept each time the clip's own clock passes the next sample.
     `progress(seconds_done)` is called as it goes; returning False stops early.
     """
+    for speed in GIF_SPEEDS:
+        frames = _play_through(video, speed, fps, max_seconds, max_width, progress)
+        if frames:
+            break
+    return frames
+
+
+def _play_through(video: Path, speed: float, fps: int, max_seconds: int, max_width: int,
+                  progress) -> list[tuple[QImage, int]]:
+    """One go at `frames_of`."""
     from PySide6.QtCore import QEventLoop, QTimer, QUrl
     from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
 
@@ -268,7 +282,7 @@ def frames_of(video: Path, fps: int = GIF_FPS, max_seconds: int = GIF_MAX_SECOND
     import vault
 
     vault.media_source(player, video)
-    player.setPlaybackRate(8.0)
+    player.setPlaybackRate(speed)
     player.play()
     watchdog = QTimer()
     watchdog.setSingleShot(True)
