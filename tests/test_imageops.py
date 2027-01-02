@@ -12,7 +12,7 @@ import itertools
 import random
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 from PySide6.QtGui import QImage
 
 import imageops
@@ -233,3 +233,49 @@ def test_png_effort_is_honoured_rather_than_forced_to_nine():
     fast = imageops._to_png(image, 0)
     best = imageops._to_png(image, 9)
     assert len(fast) > len(best)
+
+
+# -- a faster palette (1.6.3) ---------------------------------------------------------------
+def _patches(colours, size=(320, 200)):
+    """A picture of blocks in exactly these colours."""
+    image = Image.new("RGB", size)
+    pixels = image.load()
+    for y in range(size[1]):
+        for x in range(size[0]):
+            pixels[x, y] = colours[(x // 4 + (y // 4) * 80) % len(colours)]
+    return image
+
+
+@pytest.mark.parametrize("count", [1, 2, 17, 255, 256])
+def test_up_to_256_colours_come_out_exactly_the_same(count):
+    # Neighbours one step apart, which a palette made for speed would merge.
+    source = _patches([(40 + i % 8, 60 + i // 8 % 8, 90 + i // 64) for i in range(count)])
+    reduced, exact = imageops.reduce_colours(source)
+    assert exact and reduced.mode == "P"
+    assert reduced.convert("RGB").tobytes() == source.tobytes()
+
+
+def test_more_colours_are_reduced_as_well_as_pillow_does_it():
+    source = _patches([(i % 64 * 4, i // 64 * 8, 128) for i in range(2000)])
+    reduced, exact = imageops.reduce_colours(source, 64)
+    assert not exact and len(reduced.getcolors()) <= 64
+
+    def error(image):
+        return sum(ImageStat.Stat(ImageChops.difference(image.convert("RGB"), source)).sum2)
+
+    pillow = source.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    assert error(reduced) <= error(pillow) * 1.25
+
+
+def test_an_exact_palette_is_not_compared_with_the_big_png(cfg, monkeypatch):
+    made = []
+    encode = imageops._to_png
+    monkeypatch.setattr(imageops, "_to_png", lambda image, level: made.append(image.mode) or encode(image, level))
+    source = _patches([(i, i, 200) for i in range(50)])
+    data = source.tobytes("raw", "BGRX")
+    grab = QImage(data, source.width, source.height, source.width * 4, QImage.Format.Format_RGB32)
+    result = imageops.process(grab, cfg)
+    assert made == ["P"] and result.image.convert("RGB").tobytes() == source.tobytes()
+    made.clear()
+    imageops.process(grab, {**cfg, "quantize_min_saving": 60})     # asked for more: then it is checked
+    assert made == ["P", "RGB"]

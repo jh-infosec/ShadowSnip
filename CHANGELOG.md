@@ -1,6 +1,20 @@
 # Changelog
 
-## Latest: 1.6.2
+## Latest: 1.6.3
+
+Snips finish up to five times faster, most of all on a big screen. Nothing
+looks or works differently.
+
+- Reducing a picture to 256 colours was more than half the work of a snip.
+  Most screenshots have no more than that to begin with, so now their own
+  colours are used as they are: the same picture and the same file size, in a
+  fraction of the time. Measured on Linux from letting go of the mouse until
+  all is done, on a screenshot with few colours: 1080p from 171 ms to 37, and
+  4K from 617 to 113.
+- A picture with thousands of colours (a photo, a busy web page) never went
+  through that step, and takes as long as it did.
+
+## 1.6.2
 
 Scrolling snips, a SysReptor export, a faster start and steadier GIFs.
 1.6.0 and 1.6.1 had most of this but never got their downloads: GitHub's

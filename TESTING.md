@@ -66,6 +66,9 @@ And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
 | Type half a note, then click the popup | It builds, then waits and says a note is not filed |
 | File the note | It closes, and the new version opens |
 
+And for 1.6.3: take a few snips of a terminal and an editor, paste them, and
+look for colours that are off. There should be none.
+
 And for 1.6.0: choose **Tools > Scrolling snip**, drag over a long web page,
 scroll it with the wheel and press **Done**: the page is one picture, with
 nothing missing or twice. The same in a terminal. Fling it with a touchpad: if

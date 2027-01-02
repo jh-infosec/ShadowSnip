@@ -1402,6 +1402,13 @@ and costs one pass; past it the image is kept truecolour. Under the ceiling
 both versions are still encoded and the palette one has to be a set percentage
 smaller before it is kept, rather than merely one byte smaller.
 
+**The palette is made the cheap way (1.6.3).** Up to 256 colours, the palette is
+those colours and nothing is lost, so the truecolour PNG is not made just to
+compare (unless more than 25% saving is asked for). Above that, Pillow chooses
+the palette from a small picture with each colour as often as it is used. Qt
+places the pixels either way. numpy would do as well, but loading it costs
+18 MB for every user.
+
 **Every disk write is atomic.** Config and images are written to a temp file
 in the destination directory and then `os.replace`d, so an interrupted write
 cannot leave a half-written `latest.png` for something else to read.
