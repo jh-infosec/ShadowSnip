@@ -1630,7 +1630,7 @@ window is never taller than the screen it opens on.
 
 | Setting | Effect |
 | --- | --- |
-| Skin | How ShadowSnip looks: **Original**, **Steel**, **Split** or **Console**. **Next** steps through them. Each one shows straight away, in a picture of the window under the list and on the window itself; **Save** keeps it, **Cancel** puts the old one back |
+| Skin | How ShadowSnip looks: **Original**, **Steel**, **Split**, **Console**, **Shadowfax**, **Faceplate** or **Copper**. **Next** steps through them. Each one shows straight away, in a picture of the window under the list and on the window itself; **Save** keeps it, **Cancel** puts the old one back |
 | Snip hotkey | Click the field and press the combination you want |
 | Also snip with the Print Screen key | Print Screen starts a snip too. On Windows 11, Windows keeps that key for its own screen capture until **Use the Print screen key to open screen capture** is turned off (Settings > Accessibility > Keyboard); the button under the checkbox opens that page, and ShadowSnip takes the key over within a few seconds of it being freed. On Xfce, remove the screenshot tool's Print shortcut first |
 | Same area again hotkey | The same, for taking the last area again |
@@ -1709,7 +1709,7 @@ the dialog back to the front. Close it and snip as usual.
 
 ### Skins
 
-Four looks, chosen on the Appearance tab of Settings:
+Seven looks, chosen on the Appearance tab of Settings:
 
 | Skin | Look |
 | --- | --- |
@@ -1717,12 +1717,15 @@ Four looks, chosen on the Appearance tab of Settings:
 | Steel | Brushed grey gradient, lighter at the top, with a red accent |
 | Split | A two-tone diagonal, graphite and black, divided by a thin red seam |
 | Console | A night console: deep navy, an electric blue accent, faint scanlines and a sparse network of points behind everything. Buttons are outlined in blue, New snip is filled blue and glows |
+| Shadowfax | After the sign-in screen of Shadowfax: steel keys, a bolted steel frame, carbon fibre, teal cables and a glass eye behind the snip list |
+| Faceplate | A lighter window of brushed steel with bolts in the corners, dark glass for the lists and boxes, and teal lights |
+| Copper | The same machine as Shadowfax in warm light, with a copper New snip |
 
 The skins keep the original button shape and font; they change colours and
 depth. The window background is painted (a gradient, soft light, a vignette
 and fine grain) and redrawn to fit as the window is resized. The panels are
 slightly see-through so the background carries through them, New snip glows
-softly in the skin's accent, and the lab button glows amber while a lab is recording. The
+softly in the skin's accent, and the lab button glows amber (teal in Copper) while a lab is recording. The
 ShadowSnip mark sits at the head of the toolbar. Tools, the full-size view,
 the right-click menus and the tool options all follow the skin.
 

@@ -1184,6 +1184,7 @@ class PreviewWindow(QWidget):
         self.tools.restyle()
         self.player.restyle()
         self.snips_panel.restyle()
+        self.recent.restyle()           # 1.7.0: it kept the last skin's colours until a restart
         for button in (self.btn_delay, self.btn_more, self.btn_help, self.btn_tools):
             button.menu().setStyleSheet(skins.style(annotate.MENU_STYLE))   # 1.1.0: they were the system's
         branded = not skins.is_original()
@@ -1217,7 +1218,7 @@ class PreviewWindow(QWidget):
 
         skinned = not skins.is_original()
         glow(self.btn_new, skins.accent() if skinned else None, 22, 95)
-        glow(self.btn_lab, skins.LAB if skinned and self.lab_running() else None, 20, 90)
+        glow(self.btn_lab, skins.lab_colour() if skinned and self.lab_running() else None, 20, 90)
 
     def paintEvent(self, event):
         if not skins.has_background():

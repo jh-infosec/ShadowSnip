@@ -1,4 +1,4 @@
-"""Skins: Original, Steel and Split, chosen in Settings and applied live."""
+"""Skins: chosen in Settings and applied live. Shadowfax, Faceplate and Copper came in 1.7.0."""
 
 from __future__ import annotations
 
@@ -17,17 +17,19 @@ def qapp():
 
 
 # -- choosing --------------------------------------------------------------------------------
-def test_four_skins_in_order_and_the_config_knows_them():
-    assert skins.NAMES == ("original", "steel", "split", "console")
+def test_the_skins_are_in_order_and_the_config_knows_them():
+    assert skins.NAMES == ("original", "steel", "split", "console", "shadowfax", "faceplate", "copper")
     assert config.SKIN_NAMES == skins.NAMES
-    assert [skins.LABELS[n] for n in skins.NAMES] == ["Original", "Steel", "Split", "Console"]
+    assert [skins.LABELS[n] for n in skins.NAMES] == [
+        "Original", "Steel", "Split", "Console", "Shadowfax", "Faceplate", "Copper"]
+    assert set(skins.DESCRIPTIONS) == set(skins.NAMES)
 
 
-def test_next_cycles_through_all_four():
-    assert skins.next_name("original") == "steel"
-    assert skins.next_name("steel") == "split"
-    assert skins.next_name("split") == "console"
-    assert skins.next_name("console") == "original"
+def test_next_cycles_through_them_all():
+    seen = ["original"]
+    for _ in skins.NAMES:
+        seen.append(skins.next_name(seen[-1]))
+    assert tuple(seen) == (*skins.NAMES, "original")
 
 
 @pytest.mark.parametrize("stored,expected", [
@@ -53,7 +55,7 @@ def test_original_leaves_every_stylesheet_and_colour_alone():
     assert skins.paint_background(200, 100) is None
 
 
-@pytest.mark.parametrize("name", ["steel", "split", "console"])
+@pytest.mark.parametrize("name", skins.NAMES[1:])
 def test_a_skin_recolours_and_adds_its_own_rules(name):
     import preview
 
@@ -63,7 +65,8 @@ def test_a_skin_recolours_and_adds_its_own_rules(name):
     assert "#1b1b1f" not in css           # the original window colour is replaced
     assert "QTabBar::tab:selected" in css  # the skin's own rules are on top
     assert "border-radius: 4px; padding: 6px 14px" in css  # the original button shape
-    assert skins.accent() == (skins.BLUE if name == "console" else skins.RED)
+    assert skins.accent() == {"console": skins.BLUE, "shadowfax": skins.TEAL, "faceplate": skins.TEAL,
+                              "copper": skins.COPPER}.get(name, skins.RED)
 
 
 def test_painted_colours_follow_the_skin_and_others_are_left_alone():
@@ -72,7 +75,7 @@ def test_painted_colours_follow_the_skin_and_others_are_left_alone():
     assert skins.color("#e81123").name() == "#e81123"  # a pen colour is never a skin colour
 
 
-@pytest.mark.parametrize("name", ["steel", "split", "console"])
+@pytest.mark.parametrize("name", skins.NAMES[1:])
 def test_the_background_is_painted_at_the_window_size(name):
     skins.set_current(name)
     image = skins.paint_background(640, 400)
@@ -121,6 +124,75 @@ def test_the_selected_row_uses_the_skin_accent():
     skins.set_current("steel")
     fill, edge = labsnips.select_colours()
     assert edge.name() == skins.RED
+
+
+# -- the machine: Shadowfax, Faceplate and Copper (1.7.0) --------------------------------------
+MACHINES = ["shadowfax", "faceplate", "copper"]
+
+
+def _light(colour) -> float:
+    def part(v):
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * part(colour.redF()) + 0.7152 * part(colour.greenF()) + 0.0722 * part(colour.blueF())
+
+
+def _contrast(one, two) -> float:
+    a, b = sorted((_light(one), _light(two)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+@pytest.mark.parametrize("name", MACHINES)
+def test_a_machine_has_a_steel_frame_inside_the_window_margin(name):
+    skins.set_current(name)
+    image = skins.paint_background(900, 600)
+    assert _light(image.pixelColor(450, 3)) > 1.5 * _light(image.pixelColor(450, 14))
+    assert skins.FRAME + 3 < 12           # the window's margin: no button touches it
+
+
+@pytest.mark.parametrize("name", MACHINES)
+def test_a_machine_paints_at_any_size_and_the_same_each_time(name):
+    skins.set_current(name)
+    for size in ((1, 1), (60, 40), (300, 900), (1600, 300)):
+        image = skins.paint_background(*size)
+        assert (image.width(), image.height()) == size
+    assert skins.paint_background(500, 400) == skins.paint_background(500, 400)
+
+
+@pytest.mark.parametrize("name", MACHINES)
+def test_quiet_words_can_be_read_on_a_machine(name):
+    """The status line and the labels are written straight onto the picture."""
+    from PySide6.QtGui import QColor
+
+    skins.set_current(name)
+    image = skins.paint_background(1285, 780)
+    words = QColor(skins._palette(name)["dim"])
+    for ys, xs in ((range(56, 68), range(776, 850)), (range(503, 516), range(776, 1082)),
+                   (range(519, 531), range(12, 48)), (range(757, 770), range(12, 1275))):
+        found = sorted(_contrast(words, image.pixelColor(x, y)) for y in ys for x in xs)
+        assert found[len(found) // 2] >= 4.5
+        assert found[len(found) // 50] >= 3
+
+
+@pytest.mark.parametrize("name", MACHINES)
+def test_a_machines_keys_are_steel_and_its_words_are_readable_on_them(name):
+    from PySide6.QtGui import QColor
+
+    import preview
+
+    skins.set_current(name)
+    css = skins.style(preview.STYLE)
+    assert "QPushButton { background: qlineargradient" in css
+    s = skins._SKINS[name]
+    for key in s["keys"]:
+        assert _contrast(QColor(s["text"]), QColor(key)) >= 4
+    for key in s["bright"][:2]:
+        assert _contrast(QColor("#0b1214"), QColor(key)) >= 4.5
+
+
+def test_a_running_lab_is_amber_but_teal_on_copper():
+    for name in skins.NAMES:
+        skins.set_current(name)
+        assert skins.lab_colour() == (skins.TEAL if name == "copper" else skins.LAB)
 
 
 # -- the window --------------------------------------------------------------------------------
@@ -185,13 +257,27 @@ def test_the_tool_strip_and_viewer_follow_the_skin(window):
     assert window.tools.styleSheet() != annotate.STRIP_STYLE
 
 
+def test_the_recent_strip_follows_a_skin_change_at_once(window):
+    """Before 1.7.0 it kept the colours it started with until a restart."""
+    import recentstrip
+
+    assert window.recent.styleSheet() == recentstrip.STYLE
+    skins.set_current("copper")
+    window.apply_skin()
+    assert skins.COPPER in window.recent.styleSheet() and "#2f8cff" not in window.recent.styleSheet()
+    skins.set_current("original")
+    window.apply_skin()
+    assert window.recent.styleSheet() == recentstrip.STYLE
+
+
 # -- settings ----------------------------------------------------------------------------------
-def test_settings_offers_all_four_and_next_cycles():
+def test_settings_offers_them_all_and_next_cycles():
     from settings_dialog import SettingsDialog
 
     dialog = SettingsDialog(config._sanitise(dict(config.DEFAULTS)))
     combo = dialog.skin_combo
-    assert [combo.itemText(i) for i in range(combo.count())] == ["Original", "Steel", "Split", "Console"]
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        skins.LABELS[n] for n in skins.NAMES]
     assert dialog.values()["skin"] == "original"
     dialog.skin_next.click()
     assert dialog.values()["skin"] == "steel"
@@ -201,6 +287,10 @@ def test_settings_offers_all_four_and_next_cycles():
     dialog.skin_next.click()
     assert dialog.values()["skin"] == "console"
     assert "navy" in dialog.skin_about.text()
+    for name in ("shadowfax", "faceplate", "copper"):
+        dialog.skin_next.click()
+        assert dialog.values()["skin"] == name
+        assert dialog.skin_about.text() == skins.DESCRIPTIONS[name]
     dialog.skin_next.click()
     assert dialog.values()["skin"] == "original"
 

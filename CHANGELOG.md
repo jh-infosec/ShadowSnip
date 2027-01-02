@@ -1,6 +1,21 @@
 # Changelog
 
-## Latest: 1.6.3
+## Latest: 1.7.0
+
+Three new skins, after the sign-in screen of Shadowfax.
+
+- **Shadowfax**: steel keys and a bolted steel frame, carbon fibre, teal
+  cables and a glass eye behind the snip list.
+- **Faceplate**: a lighter window of brushed steel, with dark glass for the
+  lists and boxes and teal lights.
+- **Copper**: the Shadowfax machine in warm light. The lab button is teal
+  there, so that a running lab still stands out.
+- They are drawn by the program and add no picture files. Pick one under
+  Settings, **Appearance**. Your skin stays as it is until you do.
+- Fixed: the **Recent** strip kept the old skin's colours after a change of
+  skin, until ShadowSnip was started again.
+
+## 1.6.3
 
 Snips finish up to five times faster, most of all on a big screen. Nothing
 looks or works differently.

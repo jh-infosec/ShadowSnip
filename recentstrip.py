@@ -53,6 +53,17 @@ QLabel#RecentTitle { color: #9aa3ad; font-size: 11px; }
 """
 
 
+def _style() -> str:
+    """The strip in the current skin: what is selected is in its accent, focus a lighter one."""
+    css = STYLE
+    if not skins.is_original():
+        accent = skins.accent()
+        css = (css.replace("rgba(47, 140, 255, 0.18)", skins.rgba(accent, 46))
+               .replace("#6fb0ff", skins.mix(accent, "#ffffff", 0.35))
+               .replace("#9aa3ad", skins.color("#9a9aa6").name()))
+    return skins.style(css)
+
+
 def _is_clip(row: dict) -> bool:
     import clips
 
@@ -134,7 +145,7 @@ class RecentStrip(QWidget):
         return [tile for tile in self._pool if tile.filename]
 
     def restyle(self) -> None:
-        self.setStyleSheet(skins.style(STYLE))
+        self.setStyleSheet(_style())
 
     def set_rows(self, rows) -> None:
         """Show the newest snips from these rows (oldest first, as the list takes them)."""

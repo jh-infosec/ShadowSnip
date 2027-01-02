@@ -102,7 +102,7 @@ labsnips.py          lab panel: snip list, report outline, rendered preview,
                      full-size viewer with the mark-up tools; the
                      click-to-edit caption field
 settings_dialog.py   tabbed settings form (fits the screen) and hotkey recorder
-skins.py             the Original, Steel, Split and Console looks: recoloured stylesheets,
+skins.py             the seven looks, Original to Copper: recoloured stylesheets,
                      the painted window background, colours for painted parts
 install.sh           Linux installer: launcher, menu entry, autostart
 build_linux.sh       the Linux program, built inside Ubuntu 22.04 so it starts on older systems (0.44.9)
@@ -1408,6 +1408,14 @@ compare (unless more than 25% saving is asked for). Above that, Pillow chooses
 the palette from a small picture with each colour as often as it is used. Qt
 places the pixels either way. numpy would do as well, but loading it costs
 18 MB for every user.
+
+**The Shadowfax skins are drawn, not pictures (1.7.0).** Its sign-in art is some
+hundreds of KB and made for one screen size. Carbon fibre and brushed steel are
+small tiles made once; the cables, the eye and the frame are paths, seeded so
+they are the same each time. It is painted once per window size and kept. The
+frame is thinner than the window's margin, so no layout changes for it, and the
+picture is darkened where words are written straight onto it: a test measures
+the contrast there.
 
 **Every disk write is atomic.** Config and images are written to a temp file
 in the destination directory and then `os.replace`d, so an interrupted write

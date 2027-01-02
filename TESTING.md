@@ -69,6 +69,10 @@ And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
 And for 1.6.3: take a few snips of a terminal and an editor, paste them, and
 look for colours that are off. There should be none.
 
+And for 1.7.0: go through Shadowfax, Faceplate and Copper under Settings,
+Appearance. Every word should be easy to read, the bolts should sit in the
+corners at any window size, and the Recent strip should change at once.
+
 And for 1.6.0: choose **Tools > Scrolling snip**, drag over a long web page,
 scroll it with the wheel and press **Done**: the page is one picture, with
 nothing missing or twice. The same in a terminal. Fling it with a touchpad: if

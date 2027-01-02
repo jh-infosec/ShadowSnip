@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "ShadowSnip"
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 
 
 def config_dir() -> Path:
@@ -47,7 +47,7 @@ def default_save_dir() -> Path:
 
 CONFIG_PATH = config_dir() / "config.json"
 
-SKIN_NAMES = ("original", "steel", "split", "console")
+SKIN_NAMES = ("original", "steel", "split", "console", "shadowfax", "faceplate", "copper")
 
 DEFAULTS = {
     # Global hotkey that starts a snip. Modifiers: ctrl, alt, shift, win.
