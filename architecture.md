@@ -104,6 +104,9 @@ labsnips.py          lab panel: snip list, report outline, rendered preview,
 settings_dialog.py   tabbed settings form (fits the screen) and hotkey recorder
 skins.py             the seven looks, Original to Copper: recoloured stylesheets,
                      the painted window background, colours for painted parts
+machine.py           what Shadowfax, Faceplate and Copper are built from: frames, keys, the eye (1.8.0)
+skinart/             those parts, as pictures, and the typeface; its own LICENSE.txt
+tools/skinart/       how they were rendered and packed; not needed to run or build
 install.sh           Linux installer: launcher, menu entry, autostart
 build_linux.sh       the Linux program, built inside Ubuntu 22.04 so it starts on older systems (0.44.9)
 build_deb.sh         the .deb, from the PyInstaller binary (0.20.0)
@@ -1409,13 +1412,18 @@ the palette from a small picture with each colour as often as it is used. Qt
 places the pixels either way. numpy would do as well, but loading it costs
 18 MB for every user.
 
-**The Shadowfax skins are drawn, not pictures (1.7.0).** Its sign-in art is some
-hundreds of KB and made for one screen size. Carbon fibre and brushed steel are
-small tiles made once; the cables, the eye and the frame are paths, seeded so
-they are the same each time. It is painted once per window size and kept. The
-frame is thinner than the window's margin, so no layout changes for it, and the
-picture is darkened where words are written straight onto it: a test measures
-the contrast there.
+**The Shadowfax skins are built from rendered parts (1.8.0).** In 1.7.0 they were
+drawn in code, and looked it. Now `skinart/` holds parts rendered in Blender
+from Shadowfax's own scene, for ShadowSnip: frames, keys up, down and lit,
+lamps, the room, and the eye with its own words. `machine.py` puts them
+together. A frame keeps its corners and stretches its sides, in the background
+picture for the window's parts and with the stylesheet's `border-image` for
+keys. The window gives the frames room by wider margins (`_make_room`) and says
+what is to be framed (`_framed`), so the background is painted again when a part
+moves, such as the splitter. It is painted at the screen's own resolution.
+Nothing in `skinart/` is read until one of the three is chosen (about 35 MB in
+memory then), and it is let go of when another is. `tools/skinart/` has the
+scripts that made the parts.
 
 **Every disk write is atomic.** Config and images are written to a temp file
 in the destination directory and then `os.replace`d, so an interrupted write

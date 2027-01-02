@@ -1,6 +1,22 @@
 # Changelog
 
-## Latest: 1.7.0
+## Latest: 1.8.0
+
+Shadowfax, Faceplate and Copper are rebuilt from Shadowfax's real 3D steel.
+
+- In 1.7.0 these three skins were drawn in code and looked it. Now each part is
+  rendered in 3D from the scene behind Shadowfax's own sign-in.
+- **Shadowfax**: a bolted steel frame round each part of the window, steel
+  keys that go down when pressed, carbon fibre behind, and a lit lamp for a
+  running lab. Before the first snip the eye looks out of the empty picture,
+  its ring engraved *Evidence captured, Custody verified*.
+- **Faceplate**: bolted plates of brushed steel, pale steel keys and teal light.
+- **Copper**: the same machine in copper and candle light, with a teal lamp.
+- Sharp at 125% and 150% screen scale too.
+- The parts add about 2 MB and are only read when one of the three is chosen.
+  These three need a window 30 pixels taller than the original look.
+
+## 1.7.0
 
 Three new skins, after the sign-in screen of Shadowfax.
 

@@ -53,6 +53,7 @@ from PySide6.QtGui import (
     QFontMetricsF,
     QIcon,
     QImage,
+    QLinearGradient,
     QPainter,
     QPainterPath,
     QPainterPathStroker,
@@ -2327,9 +2328,25 @@ class AnnotCanvas(QWidget):
         painter.setPen(QPen(skins.color("#2c2c33"), 1))
         painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         if self._rendered is None:
+            words, says = self.rect().adjusted(16, 8, -16, -8), self._message
+            if skins.is_machine():
+                import machine
+
+                # 1.8.0: nothing to show yet, so the eye looks out, with the words under it.
+                side = round(min(self.width() * 1.1, self.height() * 1.75, 1100))
+                machine.eye(painter, skins.current(), self.rect().adjusted(1, 1, -1, -1).translated(0, -14), side,
+                            self.devicePixelRatioF())
+                says = says.replace("\n\n", "\n")
+                tall = 18 * (says.count("\n") + 1) + 14
+                words.setTop(self.height() - tall)
+                words.setBottom(self.height() - 8)
+                fade = QLinearGradient(0, self.height() - tall - 46, 0, self.height() - tall + 6)
+                fade.setColorAt(0, QColor(0, 0, 0, 0))
+                fade.setColorAt(1, QColor(2, 5, 6, 225))
+                painter.fillRect(self.rect().adjusted(1, 0, -1, -1), fade)
             painter.setPen(skins.color("#9a9aa6"))
-            painter.drawText(self.rect().adjusted(16, 8, -16, -8),
-                             int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), self._message)
+            painter.drawText(words,
+                             int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap), says)
             return
 
         target = self._target()

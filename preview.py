@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -262,6 +262,7 @@ class PreviewWindow(QWidget):
             self.setWindowIcon(icon)
         self.setStyleSheet(skins.style(STYLE))
         self._skin_bg = None  # the painted background, cached at one size
+        self._skin_bg_for = None
         self.resize(1100, 760)
 
         # The snip, and the tools to mark it up. See annotate.py.
@@ -513,12 +514,16 @@ class PreviewWindow(QWidget):
         layout.setSpacing(10)
         layout.addLayout(bar)
         layout.addWidget(self.splitter, 1)
+        self._bar, self._image_pane = bar, image_pane       # 1.8.0: what the machine's skins frame
         caption_row = QHBoxLayout()
         caption_row.setSpacing(6)
         caption_row.addWidget(self.caption, 1)
         caption_row.addWidget(self.btn_suggest)
-        layout.addLayout(caption_row)
-        layout.addWidget(self.lab_panel)
+        self._lower = QVBoxLayout()
+        self._lower.setSpacing(10)
+        self._lower.addLayout(caption_row)
+        self._lower.addWidget(self.lab_panel)
+        layout.addLayout(self._lower)
         # The version sits bottom-right, out of the way of the status text but
         # always there when you need to say which build you are running.
         self.version = QLabel(f"ShadowSnip v{config.APP_VERSION}")
@@ -1192,6 +1197,7 @@ class PreviewWindow(QWidget):
                                    and not self.brand_icon.pixmap().isNull())
         self.brand.setVisible(branded)
         self._skin_bg = None
+        self._make_room()
         self._apply_glows()
         self.canvas.update()
         self.update()
@@ -1220,11 +1226,53 @@ class PreviewWindow(QWidget):
         glow(self.btn_new, skins.accent() if skinned else None, 22, 95)
         glow(self.btn_lab, skins.lab_colour() if skinned and self.lab_running() else None, 20, 90)
 
+    def _make_room(self) -> None:
+        """Space for the steel frames in the skins that have them; the usual spacing in the others."""
+        import machine
+
+        layout = self.layout()
+        if skins.is_machine():
+            pad, gap = machine.PAD, machine.GAP
+            layout.setContentsMargins(pad + gap, pad + gap, pad + gap, 7)
+            layout.setSpacing(pad + gap)
+            self._lower.setSpacing(6)
+            self._bar.setContentsMargins(0, 0, 0, pad)
+            self._bar.setSpacing(5)
+            self._lower.setContentsMargins(0, pad, 0, 0)
+            self.splitter.setHandleWidth(2 * pad + gap)
+        else:
+            layout.setContentsMargins(12, 12, 12, 10)
+            layout.setSpacing(10)
+            self._lower.setSpacing(10)
+            self._bar.setContentsMargins(0, 0, 0, 0)
+            self._bar.setSpacing(8)
+            self._lower.setContentsMargins(0, 0, 0, 0)
+            self.splitter.setHandleWidth(6)
+
+    def _framed(self) -> tuple:
+        """What gets a frame, and which: (kind, where it is in the window)."""
+        if not skins.is_machine():
+            return ()
+        import machine
+
+        def inside(widget):
+            return QRect(widget.mapTo(self, QPoint(0, 0)), widget.size())
+
+        parts = [("strip", self._bar.contentsRect()), ("wide", inside(self._image_pane))]
+        if self.snips_panel.isVisibleTo(self):
+            parts.append(("box", inside(self.snips_panel)))
+        if not self._lower.isEmpty():
+            parts.append(("strip", self._lower.geometry().adjusted(0, machine.PAD, 0, 0)))
+        return tuple((kind, rect) for kind, rect in parts)
+
     def paintEvent(self, event):
         if not skins.has_background():
             return super().paintEvent(event)
-        if self._skin_bg is None or self._skin_bg.size() != self.size():
-            self._skin_bg = skins.paint_background(self.width(), self.height())
+        ratio = self.devicePixelRatioF() if skins.is_machine() else 1.0
+        wanted = (self.size(), ratio, self._framed())
+        if self._skin_bg is None or self._skin_bg_for != wanted:
+            self._skin_bg = skins.paint_background(self.width(), self.height(), wanted[2], ratio)
+            self._skin_bg_for = wanted
         painter = QPainter(self)
         if self._skin_bg is not None:
             painter.drawImage(0, 0, self._skin_bg)

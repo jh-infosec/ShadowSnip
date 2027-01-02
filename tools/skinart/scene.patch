@@ -1,0 +1,110 @@
+--- a/model.py
++++ b/model.py
+@@ -33,8 +33,23 @@
+     n=t.nodes.new(k)
+     for a,b in kw.items(): setattr(n,a,b)
+     return n
++LOOK=os.environ.get("LOOK","")
++def metal(b):
++    if LOOK=="copper" and max(b)>.03:
++        l=sum(b)/3
++        if l<.26: return (l*1.16,l*.97,l*.86)      # the dark keys: bronze, near black
++        return (min(.95,l*1.62),l*.86,l*.52)
++    if LOOK=="face" and sys.argv[1].startswith("case"): return tuple(v*.34 for v in b)
++    if LOOK=="face" and sys.argv[1].startswith("keyl"): return (.15,.52,.46)
++    return b
++def lamp(c):
++    """Cold light turned to candle light, for the copper."""
++    if LOOK=="copper" and c[2]>c[0]:
++        return (1.0,.90,.78) if c[1]-c[0]<.5 else (1.0,.50,.16)
++    return c
+ def steel(name,base=(.56,.62,.63),rough=.27,brush=None,wear=.5,bump=.06,aniso=0.0,scale=1.0,pits=.05,scratch=.5,wave=0.0,rust=0.0):
+     """Brushed steel: long noise along `brush` ('x','y' or 'ring'), patches worn dull and dark."""
++    base=metal(base)
+     m,t,out=nodes(name); p=N(t,"ShaderNodeBsdfPrincipled"); L(t,p.outputs[0],out.inputs[0])
+     p.inputs["Metallic"].default_value=1
+     tc=N(t,"ShaderNodeTexCoord"); geo=N(t,"ShaderNodeNewGeometry"); pos=geo.outputs["Position"]
+@@ -86,6 +101,7 @@
+     if emit: p.inputs["Emission Color"].default_value=(*emit,1); p.inputs["Emission Strength"].default_value=power
+     return m
+ def glow(name,color,power):
++    color=lamp(color)
+     m,t,out=nodes(name); e=N(t,"ShaderNodeEmission"); e.inputs[0].default_value=(*color,1); e.inputs[1].default_value=power; L(t,e.outputs[0],out.inputs[0]); return m
+ M=dict(
+  bezel=steel("bezel",(.74,.79,.80),.20,"ring",.95,.05,.5,pits=.2,scratch=.6), channel=steel("channel",(.22,.245,.25),.30,"ring",.4,.05), part=steel("part",(.52,.57,.58),.24,"x",.5,.04,pits=.08),
+@@ -287,7 +303,7 @@
+     # engraved words
+     if FONT:
+         font=bpy.data.fonts.load(FONT); cut=[]
+-        for word,at,dr in (("AGENTS",-.25,1),("WATCHED",-.125,1),("LEDGER",.375,-1),("VERIFIED",.25,-1)):
++        for word,at,dr in (("EVIDENCE",-.25,1),("CAPTURED",-.125,1),("CUSTODY",.375,-1),("VERIFIED",.25,-1)):
+             size=.094; r=.899; per=min(size*.86/r,.58/len(word)); a=at*tau-dr*per*(len(word)-1)/2
+             for ch in word:
+                 c=bpy.data.curves.new("ch","FONT"); c.body=ch; c.font=font; c.size=size*1.02; c.align_x="CENTER"; c.align_y="CENTER"; c.extrude=.02; c.resolution_u=4
+@@ -306,7 +322,7 @@
+         while bz.modifiers[0].name!="cut": bz.modifiers.move(len(bz.modifiers)-1,0)
+ # ---------- lights, wall, camera ----------
+ def area(name,loc,to,sx,sy,color,power,cam=False):
+-    l=bpy.data.lights.new(name,"AREA"); l.shape="RECTANGLE"; l.size=sx; l.size_y=sy; l.color=color; l.energy=power; o=bpy.data.objects.new(name,l); COL.objects.link(o); o.location=loc
++    l=bpy.data.lights.new(name,"AREA"); l.shape="RECTANGLE"; l.size=sx; l.size_y=sy; l.color=lamp(color); l.energy=power; o=bpy.data.objects.new(name,l); COL.objects.link(o); o.location=loc
+     d=Vector(to)-Vector(loc); o.rotation_euler=d.to_track_quat("-Z","Y").to_euler(); o.visible_camera=cam; return o
+ def card(name,loc,to,sx,sy,color,power):
+     """A panel of light the metal and glass can reflect."""
+@@ -330,10 +346,10 @@
+         o=card(nm,(x,y,8.7),(x*.5,y*.5,.2),sx,sy,co,pw)
+     card("softtop",(-.7,3.3,2.7),(0,0,.2),2.8,.34,(.80,.95,1),7.5); card("softleft",(-3.1,1.3,2.2),(0,0,.2),.28,1.7,(.70,.92,1),4.6); card("softright",(2.7,.8,1.4),(0,0,.2),.34,1.3,(1,.54,.26),6.0); card("low",(.3,-2.7,1.5),(0,0,.2),2.0,.12,(.55,1,.9),2.6)
+     if orb:
+-        l=bpy.data.lights.new("orb","POINT"); l.color=(.16,1,.72); l.energy=7; l.shadow_soft_size=.42; o=bpy.data.objects.new("orb",l); COL.objects.link(o); o.location=(0,0,.42); o.visible_camera=False; o.visible_glossy=False; o.visible_transmission=False
++        l=bpy.data.lights.new("orb","POINT"); l.color=lamp((.16,1,.72)); l.energy=7; l.shadow_soft_size=.42; o=bpy.data.objects.new("orb",l); COL.objects.link(o); o.location=(0,0,.42); o.visible_camera=False; o.visible_glossy=False; o.visible_transmission=False
+     n=36
+     for i in range(n):
+-        a=i/n*tau; l=bpy.data.lights.new("halo","POINT"); l.color=(.06,.86,.56); l.energy=1.9; l.shadow_soft_size=.05; o=bpy.data.objects.new("halo",l); COL.objects.link(o); o.location=(cos(a)*1.10,sin(a)*1.10,.075); o.visible_camera=False; o.visible_glossy=False
++        a=i/n*tau; l=bpy.data.lights.new("halo","POINT"); l.color=lamp((.06,.86,.56)); l.energy=1.9; l.shadow_soft_size=.05; o=bpy.data.objects.new("halo",l); COL.objects.link(o); o.location=(cos(a)*1.10,sin(a)*1.10,.075); o.visible_camera=False; o.visible_glossy=False
+ def camera(x0,x1,y0,y1,px,dof=None,D0=D):
+     """The page's own window on the scene: x0..x1, y0..y1 in ring radii at z=0."""
+     c=bpy.data.cameras.new("c"); o=bpy.data.objects.new("c",c); COL.objects.link(o); S.camera=o; o.location=(0,0,D0); w=x1-x0; h=y1-y0; big=max(w,h); c.sensor_fit="AUTO"; c.sensor_width=36; c.lens=36*D0/big; c.shift_x=(x0+x1)/2/big; c.shift_y=(y0+y1)/2/big; c.clip_end=60
+@@ -488,6 +504,6 @@
+     if mode!="ring": lathe("dome",a+b[::-1],"glass",M["domeglass"],256,smooth=180)
+     if mode in("look","ring"):
+         # A stand-in for the orb, for the glass and steel to mirror.
+-        m,t,o=nodes("orbm"); e=N(t,"ShaderNodeEmission"); e.inputs[0].default_value=(.22,1,.76,1); tc=N(t,"ShaderNodeNewGeometry"); wv=N(t,"ShaderNodeTexWave",bands_direction="Y"); wv.inputs["Scale"].default_value=3.4; wv.inputs["Distortion"].default_value=5; wv.inputs["Detail"].default_value=4; L(t,tc.outputs["Position"],wv.inputs["Vector"]); r=N(t,"ShaderNodeMapRange"); r.inputs["From Min"].default_value=.82; r.inputs["From Max"].default_value=1; r.inputs["To Min"].default_value=.06; r.inputs["To Max"].default_value=3.2; L(t,wv.outputs[0],r.inputs[0]); L(t,r.outputs[0],e.inputs[1]); L(t,e.outputs[0],o.inputs[0])
++        m,t,o=nodes("orbm"); e=N(t,"ShaderNodeEmission"); e.inputs[0].default_value=(*lamp((.22,1,.76)),1); tc=N(t,"ShaderNodeNewGeometry"); wv=N(t,"ShaderNodeTexWave",bands_direction="Y"); wv.inputs["Scale"].default_value=3.4; wv.inputs["Distortion"].default_value=5; wv.inputs["Detail"].default_value=4; L(t,tc.outputs["Position"],wv.inputs["Vector"]); r=N(t,"ShaderNodeMapRange"); r.inputs["From Min"].default_value=.82; r.inputs["From Max"].default_value=1; r.inputs["To Min"].default_value=.06; r.inputs["To Max"].default_value=3.2; L(t,wv.outputs[0],r.inputs[0]); L(t,r.outputs[0],e.inputs[1]); L(t,e.outputs[0],o.inputs[0])
+         bpy.ops.mesh.primitive_uv_sphere_add(segments=96,ring_count=48,radius=.50,location=(0,0,.30)); q=bpy.context.object; q.data.materials.append(m); q.visible_diffuse=False; q.visible_shadow=False
+         if mode=="ring": q.visible_camera=False; q.visible_transmission=False
+--- a/console.py
++++ b/console.py
+@@ -38,6 +38,25 @@
+     for sx in (-1,1):
+         for sy in (-1,1): bolt(f"s{sx}{sy}",sx*(W/2-e*.66),sy*(H/2-e*.66),.105*260,5.4,.4+sx*.5+sy*.27)
+     catch(0); room(W,H,1.35); lens(W,H,14)
++if what in ("keyn","keyl","keyld","keyd"):
++    # ShadowSnip: the same key in light steel (New snip), and both pushed in.
++    W,H=210,48; lit=what.startswith("keyl"); deep=what.endswith("d") and what!="keyl"; d=.045 if deep else .115
++    m=steel("cap",(.50,.585,.605) if lit or LOOK=="face" else (.20,.235,.25),.27,"x",.10 if lit else .08,.05,pits=.03 if lit else -1,scratch=.45); bevelled("k",P(rrect(-W/2,-H/2,W/2,H/2,6,6)),d,"kit",m,.009,6,z=.0); room(W*2.2,H*3,(1.25 if not lit else 1.05)*(.72 if deep else 1),.6); lens(W,H,16)
++    S.camera.location=(0,-2.5,D); S.camera.rotation_euler=(atan2(2.5,D),0,0); area("front",(0,-3.2,1.2),(0,0,0),3.0,.5,(.55,.85,.86),26*(.4 if deep else 1))
++if what=="inner":
++    # Inside Faceplate's frames: one clean plate, so nothing runs behind the words.
++    W,H=1200,800; pl=steel("fp",(.30,.36,.38),.34,"x",.22,.06,pits=-.1,scratch=.7,wave=.10); bevelled("p",P(rrect(-W/2-90,-H/2-90,W/2+90,H/2+90,6,6)),.05,"kit",pl,.009,3,z=0); room(W,H,.62,.35); lens(W,H,0)
++if what=="face":
++    # ShadowSnip's Faceplate: the front of a machine in brushed steel, its plates bolted side by side.
++    W,H=1600,1000; xs=[-820,-330,290,820]; ys=[-520,-150,210,520]; pl=steel("fp",(.40,.475,.50),.33,"x",.55,.07,pits=.16,scratch=.9,wave=.12); bevelled("bk",P(rrect(-900,-600,900,600,4)),.02,"kit",M["black"],.002,1,z=-.03)
++    for a in range(3):
++        for b in range(3):
++            x0,x1,y0,y1=xs[a]+1.6,xs[a+1]-1.6,ys[b]+1.6,ys[b+1]-1.6; bevelled(f"p{a}{b}",P(rrect(x0,y0,x1,y1,5,5)),.06,"kit",pl,.008,4,z=0)
++            for x in (x0+15,x1-15):
++                for y in (y0+15,y1-15): bolt(f"b{a}{b}{x:.0f}{y:.0f}",x,y,.06*260,5.4,hsh(int(x),int(y))*3)
++    world(.03); sh=lambda n,x0,x1,co,pw: (lambda k:(k.data.materials.__setitem__(0,soft(n,co,pw,.35,1,.35)),setattr(k,"visible_diffuse",False)))(card(n,((x0+x1)/2,0,8.7),((x0+x1)/2,0,0),x1-x0,9,co,1))
++    sh("a",-7,-3.0,(.80,.95,1),.80); sh("b",-2.7,.4,(.72,.91,.97),.52); sh("c",.7,3.2,(.72,.90,.95),.36); sh("d",3.5,7,(.95,.86,.76),.40)
++    area("key",(-3.5,6,3.6),(0,0,0),3.4,.8,(.80,.95,1.0),420); area("graze",(-7,2,2.0),(-1,0,0),1.2,3.0,(.66,.90,.96),160); area("warm",(6,.7,1.8),(2,0,.1),.6,2.6,(1.0,.52,.24),150); lens(W,H,0)
+ if what=="key":
+     # Dark brushed steel with a front edge, as SIGN IN is: a cap standing out of its slot, seen from a little below.
+     W,H=210,48; m=steel("cap",(.20,.235,.25),.27,"x",.08,.05,pits=-1,scratch=.35); bevelled("k",P(rrect(-W/2,-H/2,W/2,H/2,6,6)),.115,"kit",m,.009,6,z=.0); room(W*2.2,H*3,1.25,.6); lens(W,H,16)
+@@ -49,7 +68,7 @@
+     # A tile of the panel's carbon: four by four tows is 16.12 pixels; eight across, and as many down.
+     W=H=8*.062/u; bevelled("k",P(rrect(-W,-H,W,H,6,6)),.01,"kit",M["twill"],.001,1,z=0); world(.05); card("all",(0,0,8.7),(0,0,0),30,30,(.75,.95,1),.35); area("key",(-6,9,14),(0,0,0),6,6,(.80,.95,1.0),420); lens(W,H,0); S.camera.data.type="ORTHO"; S.camera.data.ortho_scale=W*u
+ if what.startswith("lamp"):
+-    co={"c":(1,.012,.03),"h":(1,.20,.006),"m":(1,.62,.0),"l":(.03,.36,1),"i":(.32,.42,.46)}[what[-1]]; W,H=104,30; rim=steel("rim",(.12,.145,.155),.26,"x",.1,.05,pits=-1,scratch=.3)
++    co={"c":(1,.012,.03),"h":(1,.20,.006),"m":(1,.62,.0),"l":(.03,.36,1),"i":(.32,.42,.46),"t":(.01,.80,.42)}[what[-1]]; W,H=104,30; rim=steel("rim",(.12,.145,.155),.26,"x",.1,.05,pits=-1,scratch=.3)
+     bevelled("r",P(rrect(-W/2,-H/2,W/2,H/2,8,8)),.05,"kit",rim,.010,5,holes=(P(rrect(-W/2+4,-H/2+4,W/2-4,H/2-4,5,8)),),z=0)
+     m,t,o2=nodes("lens"); p=N(t,"ShaderNodeBsdfPrincipled"); L(t,p.outputs[0],o2.inputs[0]); p.inputs["Base Color"].default_value=(co[0]*.5,co[1]*.5,co[2]*.5,1); p.inputs["Roughness"].default_value=.16; p.inputs["Coat Weight"].default_value=1; p.inputs["Coat Roughness"].default_value=.04; p.inputs["Emission Color"].default_value=(*co,1)
+     g=N(t,"ShaderNodeNewGeometry"); sp=N(t,"ShaderNodeSeparateXYZ"); L(t,g.outputs["Position"],sp.inputs[0]); mr=N(t,"ShaderNodeMapRange"); mr.inputs["From Min"].default_value=H/2*u; mr.inputs["From Max"].default_value=-H/2*u; mr.inputs["To Min"].default_value=.16; mr.inputs["To Max"].default_value=1.05; L(t,sp.outputs[1],mr.inputs[0]); L(t,mr.outputs[0],p.inputs["Emission Strength"])

@@ -1717,12 +1717,13 @@ Seven looks, chosen on the Appearance tab of Settings:
 | Steel | Brushed grey gradient, lighter at the top, with a red accent |
 | Split | A two-tone diagonal, graphite and black, divided by a thin red seam |
 | Console | A night console: deep navy, an electric blue accent, faint scanlines and a sparse network of points behind everything. Buttons are outlined in blue, New snip is filled blue and glows |
-| Shadowfax | After the sign-in screen of Shadowfax: steel keys, a bolted steel frame, carbon fibre, teal cables and a glass eye behind the snip list |
-| Faceplate | A lighter window of brushed steel with bolts in the corners, dark glass for the lists and boxes, and teal lights |
-| Copper | The same machine as Shadowfax in warm light, with a copper New snip |
+| Shadowfax | The steel of Shadowfax's own sign-in and dashboard: a bolted frame round each part, steel keys that go down when pressed, carbon fibre, a lit lamp for a running lab, and the eye in the picture's place before the first snip |
+| Faceplate | Bolted plates of brushed steel, pale steel keys, dark wells for the lists and boxes, and teal light |
+| Copper | The same machine as Shadowfax in copper and candle light, with a teal lamp for a running lab |
 
-The skins keep the original button shape and font; they change colours and
-depth. The window background is painted (a gradient, soft light, a vignette
+Steel, Split and Console keep the original button shape and font; they change
+colours and depth. The last three are built from rendered parts in `skinart/`
+(see machine.py) and use Shadowfax's typeface, Sora. The window background is painted (a gradient, soft light, a vignette
 and fine grain) and redrawn to fit as the window is resized. The panels are
 slightly see-through so the background carries through them, New snip glows
 softly in the skin's accent, and the lab button glows amber (teal in Copper) while a lab is recording. The

@@ -462,6 +462,24 @@ class OutlinedTree(QTreeWidget):
         self.setPalette(palette)
         self.viewport().update()
 
+    def paintEvent(self, event):
+        # 1.8.0: in the machine's skins the eye sits in the free space under the last row.
+        if skins.is_machine():
+            last = self.topLevelItem(self.topLevelItemCount() - 1) if self.topLevelItemCount() else None
+            while last is not None and last.isExpanded() and last.childCount():
+                last = last.child(last.childCount() - 1)
+            free = self.viewport().rect()
+            if last is not None:
+                free.setTop(self.visualItemRect(last).bottom() + 8)
+            if last is not None and free.height() >= 110:       # with no rows, the big one is on show beside it
+                import machine
+
+                side = round(min(free.width() * 0.95, free.height() * 1.5, 460))
+                painter = QPainter(self.viewport())
+                machine.eye(painter, skins.current(), free, side, self.devicePixelRatioF(), 0.85)
+                painter.end()
+        super().paintEvent(event)
+
     def drawRow(self, painter, option, index):
         selected = self.selectionModel() is not None and self.selectionModel().isSelected(index)
         rect = option.rect.adjusted(1, 1, -2, -1)
@@ -2130,7 +2148,7 @@ class LabSnipsPanel(QWidget):
         if row is None:
             return
         size = QSize(max(120, self.thumb.width() - 4),
-                     max(DETAIL_THUMB_HEIGHT, self.thumb.height()) - 4)
+                     max(self.thumb.minimumHeight(), self.thumb.height()) - 4)
         pixmap = self._thumbs.get(row.get("path", ""), size, self.devicePixelRatioF())
         if pixmap.isNull():
             self.thumb.setText("Image not found")
@@ -2233,6 +2251,8 @@ class LabSnipsPanel(QWidget):
     def restyle(self) -> None:
         """Re-apply stylesheets and selection colours in the current skin."""
         self.setStyleSheet(skins.style(STYLE))
+        # 1.8.0: the steel frames take some height; a small screen gets it back from the picture.
+        self.thumb.setMinimumHeight(DETAIL_THUMB_HEIGHT - 60 if skins.is_machine() else DETAIL_THUMB_HEIGHT)
         self.list.apply_selection_colours()
         self.outline.apply_selection_colours()
         if self.viewer is not None:

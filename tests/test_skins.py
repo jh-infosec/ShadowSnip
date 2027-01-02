@@ -141,52 +141,157 @@ def _contrast(one, two) -> float:
     return (a + 0.05) / (b + 0.05)
 
 
+PARTS = ("room", "eye", "wide", "box", "strip", "sheet", "key", "key-hover", "key-down", "key-on",
+         "main", "main-hover", "main-down")
+
+
+def test_every_part_is_there_and_goes_into_the_program():
+    """A missing picture would show as a button with no face."""
+    import re
+    from pathlib import Path
+
+    import machine
+
+    for name in MACHINES:
+        for part in PARTS:
+            if (name, part) != ("faceplate", "eye"):     # the same teal eye as Shadowfax's
+                assert not machine.image(f"{name}-{part}").isNull(), f"{name}-{part}"
+        skins.set_current(name)
+        for path in re.findall(r'url\("(.+?)"\)', skins._extra_css()):
+            assert Path(path).is_file()
+    for part in ("weave", "faceplate-inner", "lamp-amber", "lamp-teal"):
+        assert not machine.image(part).isNull()
+    spec = (Path(machine.__file__).parent / "ShadowSnip.spec").read_text(encoding="utf-8")
+    assert '("skinart/*.webp", "skinart")' in spec and '("skinart/*.ttf", "skinart")' in spec
+
+
+def test_the_parts_are_only_read_when_wanted_and_then_let_go():
+    import machine
+
+    skins.set_current("shadowfax")
+    skins.paint_background(300, 200)
+    assert machine._images
+    skins.set_current("steel")
+    assert not machine._images and not machine._eyes
+
+
 @pytest.mark.parametrize("name", MACHINES)
-def test_a_machine_has_a_steel_frame_inside_the_window_margin(name):
+def test_a_frame_goes_round_each_part(name):
+    from PySide6.QtCore import QRect
+
+    import machine
+
     skins.set_current(name)
-    image = skins.paint_background(900, 600)
-    assert _light(image.pixelColor(450, 3)) > 1.5 * _light(image.pixelColor(450, 14))
-    assert skins.FRAME + 3 < 12           # the window's margin: no button touches it
+    part = QRect(100, 100, 500, 300)
+    plain = skins.paint_background(700, 500)
+    framed = skins.paint_background(700, 500, (("wide", part),))
+    middle = machine.PAD - machine.STEEL // 2        # of the steel, out from the part
+    for x, y in ((100 - middle, 330), (350, 400 + middle - 1)):
+        assert framed.pixelColor(x, y) != plain.pixelColor(x, y)
+        if name == "faceplate":
+            continue            # dark steel round a paler plate
+        assert _light(framed.pixelColor(x, y)) > _light(framed.pixelColor(x + (20 if y == 330 else 0), y - (0 if y == 330 else 20)))
+    assert framed.pixelColor(20, 20) == plain.pixelColor(20, 20)
 
 
 @pytest.mark.parametrize("name", MACHINES)
-def test_a_machine_paints_at_any_size_and_the_same_each_time(name):
+def test_a_machine_paints_at_any_size_and_scale(name):
     skins.set_current(name)
     for size in ((1, 1), (60, 40), (300, 900), (1600, 300)):
         image = skins.paint_background(*size)
         assert (image.width(), image.height()) == size
-    assert skins.paint_background(500, 400) == skins.paint_background(500, 400)
+    image = skins.paint_background(400, 300, (), 1.5)
+    assert (image.width(), image.height(), image.devicePixelRatio()) == (600, 450, 1.5)
 
 
 @pytest.mark.parametrize("name", MACHINES)
-def test_quiet_words_can_be_read_on_a_machine(name):
-    """The status line and the labels are written straight onto the picture."""
+def test_quiet_words_can_be_read_on_a_machine(window, name):
+    """The labels are written straight onto the carbon or the plate, and the status line onto the room."""
+    from PySide6.QtCore import QPoint, QRect
     from PySide6.QtGui import QColor
 
     skins.set_current(name)
-    image = skins.paint_background(1285, 780)
+    window.set_lab_name("htb-lame")
+    window.apply_skin()
+    window.show()
+    window.resize(1400, 900)
+    QApplication.processEvents()
+    window.grab()
     words = QColor(skins._palette(name)["dim"])
-    for ys, xs in ((range(56, 68), range(776, 850)), (range(503, 516), range(776, 1082)),
-                   (range(519, 531), range(12, 48)), (range(757, 770), range(12, 1275))):
-        found = sorted(_contrast(words, image.pixelColor(x, y)) for y in ys for x in xs)
-        assert found[len(found) // 2] >= 4.5
-        assert found[len(found) // 50] >= 3
+    for widget in (window.snips_title, window.recent.title, window.status, window.version):
+        at = QRect(widget.mapTo(window, QPoint(0, 0)), widget.size())
+        found = sorted(_contrast(words, window._skin_bg.pixelColor(x, y))
+                       for y in range(max(0, at.top()), min(900, at.bottom()))
+                       for x in range(max(0, at.left()), min(1400, at.right()), 3))
+        if found:
+            assert found[len(found) // 2] >= 4.5
+            assert found[len(found) // 50] >= 3
 
 
 @pytest.mark.parametrize("name", MACHINES)
-def test_a_machines_keys_are_steel_and_its_words_are_readable_on_them(name):
+def test_words_can_be_read_on_every_key(name):
     from PySide6.QtGui import QColor
 
-    import preview
+    import machine
 
-    skins.set_current(name)
-    css = skins.style(preview.STYLE)
-    assert "QPushButton { background: qlineargradient" in css
-    s = skins._SKINS[name]
-    for key in s["keys"]:
-        assert _contrast(QColor(s["text"]), QColor(key)) >= 4
-    for key in s["bright"][:2]:
-        assert _contrast(QColor("#0b1214"), QColor(key)) >= 4.5
+    pale = skins._SKINS[name]["pale"]
+    dark, light = QColor("#071012"), QColor("#eafff9")
+    for part in PARTS[6:]:
+        face = machine.image(f"{name}-{part}")
+        words = (light if part.startswith("main") else dark) if pale else (dark if part.startswith("main") else light)
+        found = sorted(_contrast(words, face.pixelColor(x, y)) for y in range(28, 70, 2) for x in range(40, 370, 5))
+        assert found[len(found) // 2] >= 4.5, part
+    for lamp in ("lamp-amber", "lamp-teal"):
+        assert _contrast(dark, machine.image(lamp).pixelColor(107, 33)) >= 4.5
+
+
+def test_the_window_makes_room_for_the_frames_and_takes_it_back(window):
+    import machine
+
+    def spacing():
+        m = window.layout().contentsMargins()
+        return m.left(), m.top(), m.right(), m.bottom(), window.layout().spacing(), window.splitter.handleWidth()
+
+    usual = spacing()
+    skins.set_current("shadowfax")
+    window.apply_skin()
+    QApplication.processEvents()
+    assert spacing() != usual and window.splitter.handleWidth() >= 2 * machine.PAD
+    kinds = [kind for kind, _rect in window._framed()]
+    assert kinds[:2] == ["strip", "wide"]
+    rects = [rect.adjusted(-machine.PAD, -machine.PAD, machine.PAD, machine.PAD) for _kind, rect in window._framed()]
+    assert all(window.rect().contains(rect) for rect in rects)
+    assert not any(a.intersects(b) for a in rects for b in rects if a is not b)
+    skins.set_current("steel")
+    window.apply_skin()
+    assert spacing() == usual and window._framed() == ()
+
+
+def test_the_frames_follow_the_splitter(window):
+    skins.set_current("copper")
+    window.snips_panel.setVisible(True)
+    window.apply_skin()
+    window.grab()
+    before = window._skin_bg_for
+    window.splitter.setSizes([300, 600])
+    QApplication.processEvents()
+    window.grab()
+    assert window._skin_bg_for != before
+
+
+def test_the_eye_looks_out_until_there_is_a_snip(window):
+    from PySide6.QtGui import QImage
+
+    skins.set_current("shadowfax")
+    window.apply_skin()
+    seen = window.canvas.grab().toImage()
+    ring = [seen.pixelColor(x, seen.height() // 2 - 14).value() for x in range(0, seen.width(), 2)]
+    assert max(ring) > 120
+    image = QImage(60, 40, QImage.Format.Format_RGB32)
+    image.fill(0)
+    window.canvas.load(image)
+    seen = window.canvas.grab().toImage()
+    assert max(seen.pixelColor(x, seen.height() // 4).value() for x in range(4, seen.width() - 4, 2)) < 60
 
 
 def test_a_running_lab_is_amber_but_teal_on_copper():

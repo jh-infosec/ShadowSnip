@@ -69,9 +69,11 @@ And for 1.3.0, on Windows, with a ShadowSnip built from its folder:
 And for 1.6.3: take a few snips of a terminal and an editor, paste them, and
 look for colours that are off. There should be none.
 
-And for 1.7.0: go through Shadowfax, Faceplate and Copper under Settings,
-Appearance. Every word should be easy to read, the bolts should sit in the
-corners at any window size, and the Recent strip should change at once.
+And for 1.8.0: go through Shadowfax, Faceplate and Copper under Settings,
+Appearance. Every word should be easy to read, keys should go down when
+pressed, the frames should follow the line between the picture and the list when
+it is dragged, and the eye should show before the first snip and under a short
+list. Look once at 125% or 150% screen scale.
 
 And for 1.6.0: choose **Tools > Scrolling snip**, drag over a long web page,
 scroll it with the wheel and press **Done**: the page is one picture, with
